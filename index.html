@@ -1160,7 +1160,20 @@ body[data-rm-tab="week"] #view-week .v95-amanda-greeting{
 #view-week #secondaryWorkQueues#secondaryWorkQueues,
 #view-week #v134LoadNotice#v134LoadNotice{display:none!important}
 #view-week #rm350Workboard:not(.rmExecReady):not(.rmExecFallback) #rm490Score{visibility:hidden!important}
-</style><link rel="stylesheet" href="./ui/transaction-imports-classic.css?v=20261110-classic1"><style id="rm-uniform-prospecting-row">#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step{background:#fff!important;background-image:none!important;border:0!important;border-bottom:1px solid #eee8f3!important;border-radius:0!important;box-shadow:none!important;padding:12px 0!important;margin:0!important}#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step .rm-daily-step-num{background:#f1e8fa!important;color:#67468e!important}#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step .rm-daily-step-copy b{color:inherit!important}</style><style id="rmAeStaticStyles">.rm-ae-static{margin:12px 0;padding:14px 16px;border:1px solid #dcd3eb;border-left:4px solid #7651ae;border-radius:12px;background:#fbfafe;color:#32273b;font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.rm-ae-static h3{margin:0 0 5px;font-size:15px;font-weight:700;color:#39294d}.rm-ae-static p{margin:4px 0}.rm-ae-static summary{color:#60418b;font-weight:650;cursor:pointer;padding:6px 0}.rm-ae-static details{margin-top:7px}.rm-ae-static li{margin:5px 0}.rm-ae-static button{border:1px solid #7651ae;color:#60418b;background:#fff;padding:8px 12px;border-radius:8px;font-weight:650;cursor:pointer;margin-top:5px}@media(max-width:600px){.rm-ae-static{padding:12px;margin:8px 0}}</style></head>
+</style><link rel="stylesheet" href="./ui/transaction-imports-classic.css?v=20261110-classic1"><style id="rm-uniform-prospecting-row">#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step{background:#fff!important;background-image:none!important;border:0!important;border-bottom:1px solid #eee8f3!important;border-radius:0!important;box-shadow:none!important;padding:12px 0!important;margin:0!important}#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step .rm-daily-step-num{background:#f1e8fa!important;color:#67468e!important}#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step .rm-daily-step-copy b{color:inherit!important}</style><style id="rmAeStaticStyles">.rm-ae-static{margin:12px 0;padding:14px 16px;border:1px solid #dcd3eb;border-left:4px solid #7651ae;border-radius:12px;background:#fbfafe;color:#32273b;font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.rm-ae-static h3{margin:0 0 5px;font-size:15px;font-weight:700;color:#39294d}.rm-ae-static p{margin:4px 0}.rm-ae-static summary{color:#60418b;font-weight:650;cursor:pointer;padding:6px 0}.rm-ae-static details{margin-top:7px}.rm-ae-static li{margin:5px 0}.rm-ae-static button{border:1px solid #7651ae;color:#60418b;background:#fff;padding:8px 12px;border-radius:8px;font-weight:650;cursor:pointer;margin-top:5px}@media(max-width:600px){.rm-ae-static{padding:12px;margin:8px 0}}</style><script>document.documentElement.classList.add('rm-secure-pending');</script>
+<style>
+html.rm-secure-pending body>*:not(#rmSecureAccess){visibility:hidden!important}
+#rmSecureAccess{position:fixed;inset:0;z-index:2147483000;background:#f6f8f6;display:grid;place-items:center;padding:18px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#1d2b22}
+#rmSecureAccess .rm-secure-card{width:min(100%,480px);background:#fff;border:1px solid #dce5dd;border-radius:16px;padding:24px;box-shadow:0 20px 70px #182b1d22}
+#rmSecureAccess h1{font-size:22px;margin:0 0 8px}#rmSecureAccess p{line-height:1.5;color:#526258}
+#rmSecureAccess label{display:block;font-weight:650;margin:14px 0 6px}
+#rmSecureAccess input{width:100%;box-sizing:border-box;border:1px solid #c8d4ca;border-radius:8px;padding:11px;font:inherit}
+#rmSecureAccess button{border:0;border-radius:8px;background:#315b40;color:#fff;padding:11px 14px;font:inherit;font-weight:700;cursor:pointer;margin-top:9px}
+#rmSecureAccess .rm-secure-status{min-height:22px;color:#315b40;font-size:13px;margin-top:12px}
+#rmSecureAccess .rm-secure-divider{border-top:1px solid #e5ebe6;margin:20px 0 14px}
+@media(max-width:420px){#rmSecureAccess .rm-secure-card{padding:20px}#rmSecureAccess h1{font-size:20px}}
+</style>
+</head>
 <body>
 <input accept="image/*" id="v95ProfilePhotoInput" onchange="v95HandlePhotoUpload(event)" style="display:none" type="file"/>
 <style>
@@ -3184,6 +3197,46 @@ function rmConnectionErrorKind(err){
   if((err&&err.code==="RM_NETWORK")||/Failed to fetch|NetworkError|Load failed/i.test(msg))return "offline";
   return "error";
 }
+const RM_SECURE_TABLES=new Set(["amanda_activities","rm_director_insights","face_time_events","powerbi_import_log"]);
+const RM_SECURE_API=SB_URL+"/functions/v1/rm-secure-api";
+let rmSecureClient=null,rmSecureIdentity=null,rmSecureRole=null;
+try{rmSecureClient=window.supabase?.createClient(SB_URL,SB_KEY,{auth:{storageKey:"core-tracker-team-auth-v1",detectSessionInUrl:true}})||null;}catch(e){}
+function rmSecureGate(message){
+ if(!document.body)return;
+ let gate=document.getElementById("rmSecureAccess");
+ if(!gate){
+  gate=document.createElement("div");gate.id="rmSecureAccess";
+  gate.innerHTML='<main class="rm-secure-card"><h1>Secure RM Tracker sign-in</h1><p>Sign in with your approved RM email, or use the existing Director access key. Tracker records stay protected until your role is verified.</p><form id="rmSecureEmailForm"><label for="rmSecureEmail">Approved RM email</label><input id="rmSecureEmail" type="email" autocomplete="username" required><button type="submit">Email me a sign-in link</button></form><div class="rm-secure-divider"></div><form id="rmSecureDirectorForm"><label for="rmSecureDirectorKey">Director access key</label><input id="rmSecureDirectorKey" type="password" autocomplete="current-password" required><button type="submit">Verify Director access</button></form><div class="rm-secure-status" id="rmSecureStatus" role="status"></div></main>';
+  document.body.appendChild(gate);
+  gate.querySelector("#rmSecureEmailForm").addEventListener("submit",async e=>{e.preventDefault();const email=gate.querySelector("#rmSecureEmail").value.trim();const status=gate.querySelector("#rmSecureStatus");status.textContent="Sending secure sign-in link…";if(!rmSecureClient){status.textContent="Sign-in service is unavailable. Refresh and retry.";return;}const result=await rmSecureClient.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}});status.textContent=result.error?"Could not send a link to this approved account. Check the email and retry.":"Check your email for a sign-in link, then return here.";
+  });
+  gate.querySelector("#rmSecureDirectorForm").addEventListener("submit",async e=>{e.preventDefault();const key=gate.querySelector("#rmSecureDirectorKey").value.trim();const status=gate.querySelector("#rmSecureStatus");status.textContent="Checking Director access…";try{const res=await fetch(RM_SECURE_API,{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json","x-core-access-key":key},body:JSON.stringify({action:"session-check"})});const payload=await res.json().catch(()=>({}));if(!res.ok||payload.role!=="director"){status.textContent="That key does not have Director access.";return;}sessionStorage.setItem("rm_director_access_key",key);location.reload();}catch(err){status.textContent="Could not verify access. Check your connection and retry.";}}
+  );
+ }
+ if(message)gate.querySelector("#rmSecureStatus").textContent=message;
+}
+async function rmCheckIdentity(token,coreKey){
+ const headers={apikey:SB_KEY,Authorization:"Bearer "+(token||SB_KEY),"Content-Type":"application/json"};
+ if(coreKey)headers["x-core-access-key"]=coreKey;
+ const response=await fetch(RM_SECURE_API,{method:"POST",headers,body:JSON.stringify({action:"session-check"})});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||!["director","rm"].includes(result.role))return null;
+ return {token:token||"",coreKey:coreKey||"",role:result.role};
+}
+const rmSecureReady=(async()=>{
+ let token="",key="";
+ try{
+  key=sessionStorage.getItem("rm_director_access_key")||"";
+  const sessionResult=rmSecureClient?await rmSecureClient.auth.getSession():{data:{session:null}};
+  token=sessionResult?.data?.session?.access_token||"";
+  if(token){rmSecureIdentity=await rmCheckIdentity(token,"");}
+  if(!rmSecureIdentity&&key){rmSecureIdentity=await rmCheckIdentity("",key);}
+ }catch(e){}
+ if(rmSecureIdentity){rmSecureRole=rmSecureIdentity.role;document.documentElement.classList.remove("rm-secure-pending");return rmSecureIdentity;}
+ rmSecureGate("Sign in is required to load RM Tracker records.");
+ return null;
+})();
+async function rmGetSecureIdentity(){const identity=await rmSecureReady;if(!identity){rmSecureGate("Sign in is required to load RM Tracker records.");const error=new Error("RM Tracker sign-in required");error.status=401;throw error;}return identity;}
 async function sbFetch(path,options={}){
   const originalPath=path;
   const originalOptions={...options};
@@ -3193,7 +3246,7 @@ async function sbFetch(path,options={}){
   delete options.headers;delete options.prefer;
   if(!options.signal)options.signal=controller.signal;
   try{
-    const res=await fetch(SB_URL+"/rest/v1/"+path,{headers,...options});
+    let res;const protectedTable=String(path||"").split("?")[0];if(RM_SECURE_TABLES.has(protectedTable)){const identity=await rmGetSecureIdentity();const safeBody=options.body?JSON.parse(options.body):undefined;const proxyHeaders={apikey:SB_KEY,Authorization:"Bearer "+(identity.token||SB_KEY),"Content-Type":"application/json"};if(identity.coreKey)proxyHeaders["x-core-access-key"]=identity.coreKey;res=await fetch(RM_SECURE_API,{method:"POST",headers:proxyHeaders,body:JSON.stringify({path:String(path),method:String(options.method||"GET").toUpperCase(),prefer:originalOptions.prefer||"return=representation",body:safeBody})});}else{res=await fetch(SB_URL+"/rest/v1/"+path,{headers,...options});}
     rmMarkServerReachable();
     const text=await res.text();
     let body;
