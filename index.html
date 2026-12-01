@@ -15383,7 +15383,7 @@ window.rmV234AddTransactionRule=addRule;
     if(r.group==='RELATIONSHIP')return 45-(r.tier==='CHANNEL'?8:r.tier==='A'?6:r.tier==='B'?3:0);
     return 90+(r.zeroLead?10:0);
   }
-  function weekStart(value){const d=new Date(value+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10)}
+  function weekStart(value){const ny=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),d=new Date((value||ny)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10)}
   async function allRows(query){const rows=[];for(let offset=0;;offset+=500){const page=await sbFetch(query+'&limit=500&offset='+offset);if(!Array.isArray(page))throw new Error('Could not read the complete call list');rows.push(...page);if(page.length<500)return rows}}
   async function fetchState(){
     const todayStr=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()), currentDay=typeof today==='function'?today():todayStr,week=weekStart(currentDay);
@@ -17013,7 +17013,8 @@ function renderCurrent(){
   const badge=document.getElementById('rmV1TuesdayBadge');if(badge){badge.textContent=String(due);badge.title=due+' outstanding listing-agent update'+(due===1?'':'s')+' this week'}
 }
 let rmV319RenderSeq=0;async function render(){const host=document.getElementById('rm-v1-tuesday-host');if(!host)return;const seq=++rmV319RenderSeq;try{const next=await state();if(seq!==rmV319RenderSeq)return;S=next;renderCurrent();host.classList.add('rm-v319-ready')}catch(e){console.error('RM Tuesday render failed',e);if(seq!==rmV319RenderSeq)return;host.innerHTML='<section class="rm-v312-card"><div class="rm-v312-empty">Tuesday Updates could not load. Refresh once; if this remains, verify the RM weekly list in Core Team Weekly Data Hub.</div></section>';host.classList.add('rm-v319-ready')}}
-window.rmV312RenderTuesday=render;window.rmEnsureTuesdayUpdates=render;window.v265RefreshListingUpdates=render;
+if(!window.__rmTuesdayAutoRefresh){window.__rmTuesdayAutoRefresh=true;document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});window.addEventListener('focus',()=>{if(!document.hidden)render()});setInterval(()=>{if(!document.hidden)render()},60000)}
+  window.rmV312RenderTuesday=render;window.rmEnsureTuesdayUpdates=render;window.v265RefreshListingUpdates=render;
 window.rmV313ListingClassDirty=function(sel){const wrap=sel&&sel.closest('.rm-v312-actions'),btn=wrap&&wrap.querySelector('.rm-v313-save-class');if(btn){btn.classList.remove('saved');btn.disabled=false;btn.textContent='Save status'}};
 window.rmV313SaveListingClass=async function(enc,btn){
   const key=decodeURIComponent(enc||''),wrap=btn&&btn.closest('.rm-v312-actions'),sel=wrap&&wrap.querySelector('.rm-v312-class'),value=sel&&sel.value;
