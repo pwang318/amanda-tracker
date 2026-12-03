@@ -302,6 +302,7 @@ function rmActivityMountInWorkday(){
  const plan=document.getElementById('rmExecutionPlan');
  if(!card||!plan)return;
  // Activity belongs in the real Today snapshot, not the hidden legacy view root.
+ const supporting=plan.querySelector('#execSupporting');if(supporting){if(card.parentElement!==supporting)supporting.append(card);card.hidden=false;card.style.removeProperty('display');return;}
  const quick=plan.querySelector('#execQuickLog');
  if(quick&&card.previousElementSibling!==quick)quick.after(card);
  else if(!quick&&card.parentElement!==plan)plan.prepend(card);
@@ -441,5 +442,6 @@ function openFaceTime(){
  tryFocus();
  setTimeout(tryFocus,250);
 }
-window.rmGrowthCommand={refresh,open,openFaceTime,mountActivityCard:rmActivityMountInWorkday,view,state};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',create);else create();
+function dashboardSummary(){if(!state.loaded)return {ready:false};const ranked=[...state.rows].sort((a,b)=>todayRank(b)-todayRank(a)||a.name.localeCompare(b.name));const protection=ranked.filter(p=>protectionReasons(p).length);const growth=ranked.filter(p=>p.closings===1);const describe=p=>({name:p.name,sourceName:p.sourceName,reason:protectionReasons(p).join(' · '),action:p.action});return {ready:true,sourceDate:state.lastSeen,protectionCount:protection.length,growthCount:growth.length,referralCount:ranked.filter(p=>p.leads>0).length,missingCount:ranked.filter(p=>!String(p.next_growth_opportunity||'').trim()).length,protection:protection.slice(0,3).map(describe),growth:growth.slice(0,2).map(p=>({...describe(p),reason:'One verified annual closing away from B',action:'Coordinate with the assigned LP on the next buyer or closing opportunity.'}))};}
+window.rmGrowthCommand={refresh,open,openFaceTime,mountActivityCard:rmActivityMountInWorkday,view,state,dashboardSummary};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',create);else create();
 })();
