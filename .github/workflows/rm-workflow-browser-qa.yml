@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +19,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tests/rm-browser-qa.cjs
       - name: Verify live deployed JS
+        if: always()
         run: |
           node - <<'NODE'
           const fs=require('node:fs'),crypto=require('node:crypto');
