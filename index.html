@@ -2468,7 +2468,7 @@ A real live conversation with an Amanda-owned active partner triggers Portfolio 
 <div class="modal-sub" style="margin-bottom:12px">Use this when something from an RM conversation needs the assigned LP's attention. The LP will see it in their Core Team tab and notification bell.</div>
 <div class="field"><label>Agent</label><input id="rmToLpAgent" list="rmToLpAgentList" oninput="rmToLpResolveOwner()" placeholder="Agent name" type="text"/><datalist id="rmToLpAgentList"></datalist></div>
 <div class="field"><label>LP owner</label><select id="rmToLpOwner"><option value="">Select LP...</option><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Jordan</option><option>Said</option></select><div id="rmToLpOwnerHint" style="font-size:10.5px;color:var(--text-3);margin-top:4px"></div></div>
-<div class="field"><label>What does the LP need to know / do?</label><textarea id="rmToLpNote" placeholder="Example: Agent asked for updated payment options and wants Gavin to call her this afternoon." rows="4"></textarea></div>
+<div class="field"><label>Handoff type</label><select id="rmToLpNote"><option value="">Choose actual outcome</option><option>Referral opportunity identified</option><option>Buyer introduction received</option><option>Service concern — coordinate securely</option><option>Agent requests LP follow-up</option></select><small>Share buyer names, contacts and service details through the approved secure CRM only. Do not enter them here.</small></div>
 <input id="rmToLpCreatedBy" type="hidden" value="Amanda"/>
 <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn-sm" onclick="closeRmToLpFlag()">Cancel</button><button class="btn-primary" id="rmToLpSendBtn" onclick="sendRmToLpFlag()">Send to LP</button></div>
 <div id="rmToLpMsg" style="display:none;font-size:11.5px;font-weight:700;color:var(--success);margin-top:8px;text-align:right"></div>
@@ -8390,23 +8390,40 @@ async function rmToLpResolveOwner(){
   }catch(e){if(hint)hint.textContent="Could not look up ownership — choose the LP manually.";}
 }
 async function sendRmToLpFlag(){
-  const agent=(document.getElementById("rmToLpAgent")?.value||"").trim(),lp=document.getElementById("rmToLpOwner")?.value||"",note=(document.getElementById("rmToLpNote")?.value||"").trim(),by=document.getElementById("rmToLpCreatedBy")?.value||"Amanda",btn=document.getElementById("rmToLpSendBtn"),msg=document.getElementById("rmToLpMsg");
-  if(!agent){toast("Add the agent name.","error");return;}if(!lp){toast("Choose the LP.","error");return;}if(countWords(note)<3){toast("Add a quick note so the LP knows what needs attention.","error");return;}
-  if(btn){btn.disabled=true;btn.textContent="Sending...";}
-  try{
-    await sbFetch("rm_lp_flags",{method:"POST",prefer:"return=minimal",body:JSON.stringify({agent_name:agent,lp,note,created_by:by,resolved:false})});
-    if(msg){msg.style.display="block";msg.textContent="Sent to "+lp+" ✓";}toast("Flag sent to "+lp+" ✓","success");
-    setTimeout(()=>closeRmToLpFlag(),900);loadRmToLpHistory();
-  }catch(e){toast("Could not send LP flag. Run the RM↔LP handoff SQL setup, then try again.","error",6000);console.error("RM→LP flag failed",e);}
-  finally{if(btn){btn.disabled=false;btn.textContent="Send to LP";}}
+ const agent=(document.getElementById("rmToLpAgent")?.value||"").trim(),lp=document.getElementById("rmToLpOwner")?.value||"",note=document.getElementById("rmToLpNote")?.value||"",by=document.getElementById("rmToLpCreatedBy")?.value||"Amanda",btn=document.getElementById("rmToLpSendBtn"),msg=document.getElementById("rmToLpMsg");
+ if(!agent||!lp||!note){toast("Choose the agent, assigned LP and handoff type.","error");return;}
+ if(btn){btn.disabled=true;btn.textContent="Saving…";}
+ try{
+  const matches=await sbFetch("agent_assignments?select=agent_name,lp&agent_name=ilike."+encodeURIComponent(agent)+"&limit=10");
+  const exact=(matches||[]).filter(x=>String(x.agent_name).trim().toLowerCase()===agent.toLowerCase()&&x.lp===lp);
+  if(exact.length!==1)throw Error("Choose an exact shared agent assignment and their assigned LP.");
+  const name=exact[0].agent_name;
+  const open=await sbFetch("rm_lp_flags?select=id,note,resolved&agent_name=eq."+encodeURIComponent(name)+"&lp=eq."+encodeURIComponent(lp)+"&resolved=eq.false");
+  if(!Array.isArray(open))throw Error("Could not verify existing handoffs.");
+  const isReferral=x=>["Referral opportunity identified","Buyer introduction received"].includes(x);
+  const existing=open.find(x=>isReferral(note)?isReferral(x.note):x.note===note);
+  let saved;
+  if(existing){
+    if(existing.note==="Referral opportunity identified"&&note==="Buyer introduction received"){
+      saved=await sbFetch("rm_lp_flags?id=eq."+encodeURIComponent(existing.id)+"&resolved=eq.false",{method:"PATCH",body:JSON.stringify({note}),prefer:"return=representation"});
+      if(!Array.isArray(saved)||!saved.length||saved[0].note!==note)throw Error("Stage update not verified. Refresh and retry.");
+    }else{toast("An open handoff already exists. Continue that record rather than creating a duplicate.","warning");return;}
+  }else{
+    saved=await sbFetch("rm_lp_flags",{method:"POST",prefer:"return=representation",body:JSON.stringify({agent_name:name,lp,note,created_by:by})});
+    if(!Array.isArray(saved)||!saved.length||!saved[0].id)throw Error("Shared save not confirmed.");
+  }
+  if(msg){msg.style.display="block";msg.textContent="Saved to "+lp+" handoff inbox ✓";}
+  toast("Shared handoff saved ✓","success");window.dispatchEvent(new Event("rm-handoff-changed"));setTimeout(()=>closeRmToLpFlag(),700);loadRmToLpHistory();
+ }catch(e){toast("Handoff not saved: "+(e.message||"Refresh and retry"),"error",6000);}
+ finally{if(btn){btn.disabled=false;btn.textContent="Send to LP";}}
 }
 let rmToLpHistoryCache=[];
 async function loadRmToLpHistory(){
   const host=document.getElementById("rmToLpHistoryList");if(!host)return;
   host.innerHTML='<div class="no-data">Loading RM → LP handoffs...</div>';
   try{
-    rmToLpHistoryCache=await sbFetch("rm_lp_flags?select=*&order=created_at.desc&limit=200").catch(()=>[]);
-    const rows=Array.isArray(rmToLpHistoryCache)?rmToLpHistoryCache:[];
+    rmToLpHistoryCache=await sbFetch("rm_lp_flags?select=*&order=created_at.desc&limit=200");
+    if(!Array.isArray(rmToLpHistoryCache))throw Error("Handoff source unavailable");const rows=rmToLpHistoryCache;
     if(!rows.length){host.innerHTML='<div class="no-data">No RM → LP flags yet.</div>';return;}
     host.innerHTML='<div style="max-height:360px;overflow-y:auto">'+rows.slice(0,60).map(r=>{
       const handled=r.resolved===true,status=handled?"Handled":"Open",statusColor=handled?"var(--success)":"var(--warning)";
