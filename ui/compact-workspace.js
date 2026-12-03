@@ -188,7 +188,7 @@ const navFor=k=>document.querySelector(k==='face'?'.tabs .rmFaceTimeNav':k==='tx
 function go(k){
  if(k==='contract'||k==='ctc'){
   const open=()=>{const btn=[...document.querySelectorAll('#execCategoryGrid button')].find(b=>b.querySelector('span')?.textContent.trim()===(k==='contract'?'New contract calls':'CTC calls'));if(btn){btn.click();return true}return false};
-  window.switchTab?.('week');if(!open())setTimeout(()=>{if(!open())window.switchTab?.('tuesday')},500);return;
+  window.switchTab?.('week');if(!open())setTimeout(()=>{if(!open())window.alert('Call list is still loading. Open Today and refresh live activity.');},500);return;
  }
  const n=navFor(k);if(n){n.click();return}window.switchTab?.(k);
 }
@@ -212,10 +212,10 @@ function mount(){
   bar.dataset.group=group.key;bar.replaceChildren();
   for(const [key,label] of group.items){const btn=document.createElement('button');btn.type='button';btn.dataset.route=key;btn.textContent=label;btn.onclick=()=>go(key);bar.append(btn)}
  }
- for(const b of bar.children){if(b.dataset.route===route)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
+ for(const b of bar.children){if(b.dataset.route===route)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}window.dispatchEvent(new Event('rm-outstanding-changed'));
 }
 let pending=false;function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;mount()})}
-function start(){mount();new MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:['data-rm-tab']});const nav=document.querySelector('.tabs');if(nav)new MutationObserver(schedule).observe(nav,{childList:true,subtree:true});}
+function start(){mount();window.addEventListener('rm-workspace-changed',schedule);window.addEventListener('rm-work-queue-changed',schedule);window.addEventListener('focus',schedule);[300,1200,3500,7000].forEach(ms=>setTimeout(mount,ms));}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 window.addEventListener('load',mount);window.addEventListener('rm-execution-plan-ready',mount);window.addEventListener('rm-growth-updated',mount);
 document.addEventListener('click',()=>setTimeout(mount,50),true);
@@ -246,7 +246,7 @@ function paint(){
  const overdue=number(document.querySelector('#execOverdueList strong')?.textContent),due=number(document.querySelector('#execDueList strong')?.textContent);
  const tx=[tue,contract,ctc];const known=tx.filter(n=>n!==null);const total=known.reduce((a,b)=>a+b,0);
  const nav=k=>document.querySelector('.tabs [data-rm-main="'+k+'"]');
- badge(nav('week'),overdue===null?null:overdue||due,'overdue','Overdue or due today');
+ badge(nav('week'),overdue===null||due===null?null:overdue+due,overdue>0?'overdue':'open','Overdue and due today');
  badge(nav('tuesday'),known.length===3?total:null,'open','Transaction calls and Tuesday updates');
  const txBadge=nav('tuesday')?.querySelector('.rmOutstandingBadge');if(txBadge&&known.length<3&&total>0){const v=total+'+';if(txBadge.textContent!==v)txBadge.textContent=v;txBadge.title=total+' verified outstanding; other counts unavailable';txBadge.setAttribute('aria-label',txBadge.title)}
  const account=statusFor('Portfolio attention reviews'),follow=statusFor('Relationship follow-ups'),campaign=statusFor('4-week campaigns');
@@ -261,7 +261,7 @@ function paint(){
  }
 }
 let timer;function schedule(){clearTimeout(timer);timer=setTimeout(paint,100)}
-function start(){paint();new MutationObserver(records=>{if(records.some(r=>{const el=r.target.nodeType===1?r.target:r.target.parentElement;return el&&!el.closest('.rmOutstandingBadge')&&(el.closest('#rmV1TuesdayBadge,#execCategoryGrid,#execPriorities,.rmGroupSubnav,.tabs')||[...r.addedNodes].some(n=>n.nodeType===1&&n.matches?.('#execPriorities,#rmExecutionPlan,.rmGroupSubnav')))}))schedule()}).observe(document.body,{childList:true,subtree:true,characterData:true});}
+function start(){paint();window.addEventListener('rm-workspace-changed',schedule);window.addEventListener('rm-outstanding-changed',schedule);[300,1200,3500,7000].forEach(ms=>setTimeout(paint,ms));}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 window.addEventListener('rm-work-queue-changed',schedule);window.addEventListener('rm-execution-plan-ready',schedule);window.addEventListener('focus',schedule);document.addEventListener('click',schedule,true);
 })();
