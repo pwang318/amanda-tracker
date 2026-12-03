@@ -247,7 +247,7 @@ async function refreshWeekly(){
  sbFetch('rm_weekly_growth?owner=eq.Amanda&week_start=eq.'+week+'&select=owner,week_start,agent_names,revision,updated_at&limit=1'),
  paged('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date&act_date=gte.'+week+'&act_date=lte.'+end+'&order=id.asc'),
  paged('velocify_leads?select=lead_key,referral_partner_name,date_added&date_added=gte.'+week+'&date_added=lte.'+end+'&order=id.asc'),
- paged('rm_recovery_cases?select=id,agent_name,opened_at,risk_type,next_action,followup_date,recovery_action_at,revision&order=id.asc')
+ paged('rm_recovery_cases?select=id,agent_name,opened_at,risk_type,next_action,followup_date,recovery_action_at,closed_at,verified_referral_date,revision&order=id.asc')
  ]);
  if(weeklyState.week!==week)return;
  const good=x=>x.status==='fulfilled'&&Array.isArray(x.value);
@@ -326,11 +326,11 @@ function renderRecoveryCases(){
  let section=document.getElementById('rmRecoveryLifecycle');if(!section){section=node('details');section.id='rmRecoveryLifecycle';section.className='rmGrowList';anchor.after(section)}
  section.replaceChildren();
  const result=weeklyResult(),cases=result.cases;
- section.append(node('summary',cases?'Recovery cases · '+cases.filter(c=>!c.evidence.length).length+' unresolved · '+cases.filter(c=>c.evidence.length).length+' verified retention':'Recovery cases · shared status'));
+ section.append(node('summary',cases?'Recovery cases · '+cases.filter(c=>!c.closed_at&&!c.evidence.length).length+' unresolved · '+cases.filter(c=>c.evidence.length||c.closed_at).length+' verified retention':'Recovery cases · shared status'));
  if(!result.ready||!cases){section.append(node('p','Recovery records unavailable. Refresh; do not interpret this as no risk.'));return}
  section.append(node('p','A call is not retention. Verified retention requires a distinct Velocify referral dated after the saved recovery action. Same-day referrals are not credited without timestamp evidence.'));
  const select=node('select');select.setAttribute('aria-label','Select at-risk agent');const blank=node('option','Choose assigned agent…');blank.value='';select.append(blank);
- const candidates=state.profiles.filter(p=>getOwner(p)==='Amanda'&&p.do_not_contact!==true&&p.relationship_status!=='inactive'&&p.display_name!=='__HIDDEN__'&&!cases.some(c=>key(c.agent_name)===key(p.agent_name)));
+ const candidates=state.profiles.filter(p=>getOwner(p)==='Amanda'&&p.do_not_contact!==true&&p.relationship_status!=='inactive'&&p.display_name!=='__HIDDEN__'&&!cases.some(c=>!c.closed_at&&key(c.agent_name)===key(p.agent_name)));
  for(const p of candidates.sort((a,b)=>a.agent_name.localeCompare(b.agent_name))){const o=node('option',rmNameLabel(p.agent_name));o.value=p.agent_name;select.append(o)}
  const choose=(values,selected)=>{const e=node('select');for(const v of values){const o=node('option',v);o.value=v;e.append(o)}e.value=selected||values[0];return e};
  const risk=choose(riskKinds),next=choose(recoveryActions),due=node('input');due.type='date';due.value=easternToday();due.setAttribute('aria-label','Recovery follow-up date');
@@ -339,15 +339,17 @@ function renderRecoveryCases(){
  const form=node('div');form.className='rmGrowFilters';form.append(select,risk,next,due,create);section.append(form,feedback);
  for(const c of cases){
  const row=node('div');row.style.cssText='display:grid;gap:5px;border-top:1px solid #eee9f3;padding:10px 0';
- row.append(node('strong',rmNameLabel(c.agent_name)+' · '+c.risk_type),node('small',c.stage+' · Opened '+date(c.opened_at)+' · '+(c.evidence.length?c.evidence.length+' subsequent keyed referrals':'No subsequent business verified')));
+ row.append(node('strong',rmNameLabel(c.agent_name)+' · '+c.risk_type),node('small',(c.closed_at?'Verified retention · archived '+date(c.closed_at):c.stage)+' · Opened '+date(c.opened_at)+' · '+(c.evidence.length?c.evidence.length+' subsequent keyed referrals':c.verified_referral_date?'Verified referral '+c.verified_referral_date:'No subsequent business verified')));
  if(!result.caseActivityVerified)row.append(node('small','Activity history unavailable; outreach stage cannot be verified.'));
  const p=state.profiles.find(x=>key(x.agent_name)===key(c.agent_name));row.append(node('small','Recovery plan: '+(p?.recovery_plan||'Not documented')+' · Last meaningful contact '+(p?.last_meaningful_contact_date||'Unknown')));
+ if(c.closed_at){section.append(row);continue}
  const controls=node('div');controls.className='rmGrowFilters';
  const next=choose(recoveryActions,c.next_action),due=node('input');due.type='date';due.value=c.followup_date;due.setAttribute('aria-label','Next recovery follow-up date');const status=node('small');
  async function save(mark){const patch={next_action:next.value,followup_date:due.value};if(mark)patch.recovery_action_at=new Date().toISOString();const rows=await sbFetch('rm_recovery_cases?id=eq.'+encodeURIComponent(c.id)+'&revision=eq.'+c.revision,{method:'PATCH',prefer:'return=representation',body:JSON.stringify(patch)});if(!rows?.length)throw Error('Not saved; refresh this record before retrying');await refreshWeekly()}
  const saveBtn=actionBtn('Save next step',async()=>{saveBtn.disabled=true;try{await save(false)}catch(e){status.textContent=e.message;saveBtn.disabled=false}});
  controls.append(next,due,saveBtn,actionBtn('Open recovery plan',()=>window.rmGrowthDeepDive?.edit(c.agent_name)));
  if(!c.recovery_action_at){const mark=actionBtn('Record completed recovery action',async()=>{if(!p?.recovery_plan?.trim()){status.textContent='Document the recovery plan in the agent profile first.';return}mark.disabled=true;try{await save(true)}catch(e){status.textContent=e.message;mark.disabled=false}});controls.append(mark)}
+ if(c.evidence.length){const archive=actionBtn('Archive verified retention',async()=>{archive.disabled=true;try{const result=await sbFetch('rm_recovery_cases?id=eq.'+encodeURIComponent(c.id)+'&revision=eq.'+c.revision,{method:'PATCH',prefer:'return=representation',body:JSON.stringify({closed_at:new Date().toISOString()})});if(!result?.[0]?.closed_at||!result[0].verified_referral_date)throw Error('Verified archive not confirmed');await refreshWeekly()}catch(e){status.textContent=e.message;archive.disabled=false}});controls.append(archive)}
  row.append(controls,status);section.append(row);
  }
 }
