@@ -220,3 +220,48 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 window.addEventListener('load',mount);window.addEventListener('rm-execution-plan-ready',mount);window.addEventListener('rm-growth-updated',mount);
 document.addEventListener('click',()=>setTimeout(mount,50),true);
 })();
+
+
+/* Outstanding badges: reuse authoritative visible worklist statuses; never infer zero from missing data. */
+(function(){
+'use strict';
+const css=document.createElement('style');css.textContent='.rmOutstandingBadge{display:inline-flex!important;align-items:center;justify-content:center;min-width:20px;padding:2px 6px;margin-left:auto;border-radius:12px;background:#fff0cc;color:#754400;font-size:11px;font-weight:750;line-height:1.4;white-space:nowrap}.rmOutstandingBadge[data-tone="overdue"]{background:#fee2e2;color:#991b1b}.rmOutstandingBadge[data-tone="unknown"]{background:#e9e8ec;color:#55515d}.rmOutstandingBadge[data-tone="done"]{background:#e0f3e6;color:#21633b}.rmGroupSubnav button .rmOutstandingBadge{margin-left:6px}.tabs.rmGroupedNav #rmV1TuesdayBadge{display:none!important}#rmDeskAssignmentDetails>summary .rmOutstandingBadge{margin-left:8px}';document.head.append(css);
+const number=raw=>/^\d+$/.test(String(raw??'').trim())?Number(raw):null;
+const statusFor=label=>{const b=[...document.querySelectorAll('#execCategoryGrid [data-category]')].find(x=>x.querySelector('span')?.textContent.trim()===label);const t=b?.querySelector('strong')?.textContent.trim()||'';const m=t.match(/^(\d+)\s+(?:calls outstanding|outstanding|open)/i);return m?Number(m[1]):/^(?:✓\s*)?Complete$/i.test(t)?0:null};
+function badge(el,value,tone='open',label='',showDone=false){
+ if(!el)return;
+ let b=el.querySelector(':scope > .rmOutstandingBadge');
+ const display=value===null?'?':value===0?(showDone?'✓':''):String(value);
+ if(!display){b?.remove();return}
+ if(!b){b=document.createElement('span');b.className='rmOutstandingBadge';el.append(b)}
+ if(b.textContent!==display)b.textContent=display;
+ b.dataset.tone=value===null?'unknown':value===0?'done':tone;
+ const title=value===null?label+': unable to verify':value===0?label+': complete':label+': '+value+' outstanding';
+ if(b.title!==title)b.title=title;
+ b.setAttribute('aria-label',title);
+}
+function paint(){
+ const tue=number(document.getElementById('rmV1TuesdayBadge')?.textContent);
+ const contract=statusFor('New contract calls'),ctc=statusFor('CTC calls');
+ const overdue=number(document.querySelector('#execOverdueList strong')?.textContent),due=number(document.querySelector('#execDueList strong')?.textContent);
+ const tx=[tue,contract,ctc];const known=tx.filter(n=>n!==null);const total=known.reduce((a,b)=>a+b,0);
+ const nav=k=>document.querySelector('.tabs [data-rm-main="'+k+'"]');
+ badge(nav('week'),overdue===null?null:overdue||due,'overdue','Overdue or due today');
+ badge(nav('tuesday'),known.length===3?total:null,'open','Transaction calls and Tuesday updates');
+ const txBadge=nav('tuesday')?.querySelector('.rmOutstandingBadge');if(txBadge&&known.length<3&&total>0){const v=total+'+';if(txBadge.textContent!==v)txBadge.textContent=v;txBadge.title=total+' verified outstanding; other counts unavailable';txBadge.setAttribute('aria-label',txBadge.title)}
+ const account=statusFor('Portfolio attention reviews'),follow=statusFor('Relationship follow-ups'),campaign=statusFor('4-week campaigns');
+ badge(nav('portfolio'),account,'open','Portfolio attention assignments');
+ const sub=k=>document.querySelector('.rmGroupSubnav [data-route="'+k+'"]');
+ badge(sub('tuesday'),tue,'open','Tuesday updates',true);badge(sub('contract'),contract,'open','New contract calls',true);badge(sub('ctc'),ctc,'open','CTC calls',true);
+ badge(sub('portfolio'),account,'open','Portfolio attention assignments',true);
+ badge(document.querySelector('#rmDeskAssignmentDetails>summary'),overdue,'overdue','Overdue assignments');
+ for(const [label,n] of [['Relationship follow-ups',follow],['4-week campaigns',campaign],['Weekly Realtor calls',statusFor('Weekly Realtor calls')],['Meetings and growth plans',statusFor('Meetings and growth plans')],['Portfolio attention reviews',account],['Tuesday transaction updates',tue],['New contract calls',contract],['CTC calls',ctc]]){
+  const el=[...document.querySelectorAll('#execCategoryGrid [data-category]')].find(x=>x.querySelector('span')?.textContent.trim()===label);
+  if(el){el.classList.toggle('rmWorkOutstanding',n!==null&&n>0);if(n!==null&&n>0){el.querySelector('strong')?.style.setProperty('color','#815000','important')}else el.querySelector('strong')?.style.removeProperty('color')}
+ }
+}
+let timer;function schedule(){clearTimeout(timer);timer=setTimeout(paint,100)}
+function start(){paint();new MutationObserver(records=>{if(records.some(r=>{const el=r.target.nodeType===1?r.target:r.target.parentElement;return el&&!el.closest('.rmOutstandingBadge')&&(el.closest('#rmV1TuesdayBadge,#execCategoryGrid,#execPriorities,.rmGroupSubnav,.tabs')||[...r.addedNodes].some(n=>n.nodeType===1&&n.matches?.('#execPriorities,#rmExecutionPlan,.rmGroupSubnav')))}))schedule()}).observe(document.body,{childList:true,subtree:true,characterData:true});}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+window.addEventListener('rm-work-queue-changed',schedule);window.addEventListener('rm-execution-plan-ready',schedule);window.addEventListener('focus',schedule);document.addEventListener('click',schedule,true);
+})();
