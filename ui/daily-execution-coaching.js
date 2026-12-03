@@ -895,6 +895,31 @@ function executionDates(d){
  const rows=executionTemplate.map(x=>({...x,date:addDays(start,x.day)}));
  return d<='2026-12-13'?[catchupPlan,...rows]:rows;
 }
+
+async function showReferralHandoffStatus(){
+ const detail=$('execDetailArea'),home=$('execHomeWork'),list=$('execTaskSummary');
+ if(!detail||!home||!list)return;
+ activeDetail=null;home.hidden=true;detail.hidden=false;
+ if($('execAssignmentAction'))$('execAssignmentAction').hidden=true;
+ $('execDetailTitle').textContent='Outgoing RM → LP referral handoffs';
+ list.replaceChildren();
+ const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Checking shared outgoing handoff source…';list.append(status);
+ try{
+ const rows=await sbFetch('rm_lp_flags?select=id,agent_name,lp,resolved,created_at&created_by=eq.Amanda&resolved=eq.false&order=created_at.asc&limit=1000');
+ if(!Array.isArray(rows))throw Error('Outgoing handoffs unavailable');
+ status.textContent=rows.length+' open RM → LP flags. Flag resolution alone does not confirm buyer contact.';
+ for(const row of rows){const el=document.createElement('p');el.textContent=(row.agent_name||'Agent not recorded')+' · LP '+(row.lp||'Unassigned')+' · Sent '+String(row.created_at||'').slice(0,10);list.append(el)}
+ const button=document.createElement('button');button.type='button';button.textContent='Notify assigned LP';button.onclick=()=>{if(typeof window.openRmToLpFlag==='function')window.openRmToLpFlag('Amanda');else status.textContent='Outgoing flag editor unavailable.'};list.append(button);
+ }catch(e){status.textContent='Outgoing handoff source unavailable. Do not assume that introductions or LP confirmations are complete. Coordinate directly with the assigned LP using the approved secure communication channel.'}
+ detail.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function updateGrowthTileCounts(){
+ const summary=window.rmGrowthCommand?.dashboardSummary?.();
+ for(const [id,key,suffix] of [['execProtectCount','protectionCount',' to review ↗'],['execGrowthCount','growthCount',' near B ↗']]){
+ const node=$(id);if(node)node.textContent=summary?.ready?summary[key]+suffix:'Not verified · View ↗';
+ }
+}
+
 function executionRoute(route){
  if(route==='tuesday')return window.switchTab('tuesday');
  if(route==='contract'||route==='ctc')return openManagementTemplate(route);
@@ -902,8 +927,8 @@ function executionRoute(route){
  if(route==='campaign')return showDetail('category:0');
  if(route==='prospect')return openProspectList();
  if(route==='meetings')return openActivityDetail('meetings');
- if(route==='handoff'){const e=$('weekFlagged');if(e&&e.getClientRects().length){e.scrollIntoView({behavior:'smooth',block:'center'});return}return window.switchTab('portfolio')}
- if(route==='protect'||route==='grow'){const g=window.rmGrowthCommand;if(g){g.open();g.view(route);return}return window.switchTab('portfolio')}
+ if(route==='handoff')return showReferralHandoffStatus();
+ if(['protect','grow','near'].includes(route)){const g=window.rmGrowthCommand;if(g){g.open();g.view(route);return}return window.switchTab('portfolio')}
 }
 function renderExecutionDates(d){
  const root=$('rmExecutionPlan');if(!root)return;
@@ -1130,12 +1155,11 @@ function render(){
  const addWorkTile=(label,value,action)=>{const b=document.createElement('button');b.type='button';b.className='execCategoryBtn';const name=document.createElement('span');name.textContent=label;const count=document.createElement('strong');count.textContent=value;b.append(name,count);b.onclick=action;grid.append(b)};
  addWorkTile('Overdue commitments',sourceWarnings.length?'Check source ↗':late.length+' open ↗',()=>showDetail('section:0'));
  addWorkTile('Daily prospecting',offNow?'PTO':Math.max(0,25-cold)+' calls left ↗',()=>openProspectList());
- addWorkTile('Meetings held today',sourceWarnings.includes('Logged activities')?'Unavailable':(newMeetingFor(d)+breadFor(d))+' / 2 ↗',()=>openActivityDetail('meetings'));
- const growth=window.rmGrowthCommand?.state;
- const growthRows=growth?.loaded&&Array.isArray(growth.rows)?growth.rows:null;
- addWorkTile('Growth opportunities',growthRows?growthRows.filter(x=>x.closings===1).length+' near B ↗':'View ↗',()=>executionRoute('grow'));
- addWorkTile('Account protection','Review ↗',()=>executionRoute('protect'));
- addWorkTile('Referral handoffs','Review ↗',()=>executionRoute('handoff'));
+ addWorkTile('Meetings held today',sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openActivityDetail('meetings'));
+ addWorkTile('Growth opportunities','Checking ↗',()=>executionRoute('near'));grid.lastElementChild.querySelector('strong').id='execGrowthCount';
+ addWorkTile('Account protection','Checking ↗',()=>executionRoute('protect'));grid.lastElementChild.querySelector('strong').id='execProtectCount';
+ updateGrowthTileCounts();
+ addWorkTile('Referral handoffs','Verify ↗',()=>executionRoute('handoff'));
  paintImportedCallCounters();
  if(!rmImportSummary.checked&&!rmImportSummary.busy)refreshImportedCallCounters(true);
  else if(Date.now()-rmImportSummary.checked>60000&&!rmImportSummary.busy)refreshImportedCallCounters(true);
@@ -1449,7 +1473,7 @@ function init(){
  let scheduled=false;
  const root=document.getElementById('view-week')||document.body;
  new MutationObserver(()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;try{mount()}catch(e){console.error('RM daily plan mount failed',e)}})}).observe(root,{childList:true,subtree:false});
- window.addEventListener('rm-growth-updated',mount);
+ window.addEventListener('rm-growth-updated',()=>{mount();updateGrowthTileCounts()});
  window.addEventListener('focus',()=>refresh(false));
  // While the page is open, refresh source data and advance the checkpoint banner.
  setInterval(()=>{if(!document.hidden&&!working)refresh(false)},15*60*1000);
