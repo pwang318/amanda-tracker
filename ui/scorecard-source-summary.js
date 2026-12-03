@@ -52,6 +52,18 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let busy=false, lastFetch=0,refreshing=false;
 const num=x=>{const n=Number(x);return Number.isFinite(n)?n:NaN};
 const points=(count,target,weight)=>Number.isFinite(count)&&Number.isFinite(target)&&target>0?Math.min(weight,Math.max(0,count)/target*weight):NaN;
+
+function officialReceipt(row){
+ if(!row||String(row.errors??'0')!=='0')throw Error('Latest import failed');
+ const source=String(row.source_app||'');
+ if(!source.startsWith('core-team-tracker;'))throw Error('Not a Power BI import receipt');
+ const tiers=Object.fromEntries([...source.matchAll(/(?:^|;)(Channel|A|B|C|blank|other|raw)=(\d+)(?=;|$)/g)].map(m=>[m[1],Number(m[2])]));
+ if(!['Channel','A','B','C','blank','other','raw'].every(k=>Number.isSafeInteger(tiers[k])&&tiers[k]>=0))throw Error('Incomplete tier breakdown');
+ const total=tiers.A+tiers.B+tiers.C;
+ if(tiers.Channel>tiers.A||total+tiers.blank+tiers.other!==tiers.raw||tiers.raw!==Number(row.rows_processed))throw Error('Import totals do not reconcile');
+ return {tiers,total,raw:tiers.raw};
+}
+
 function liveScoreFromNative(){
  const d=window.rmV429ScoreData;
  if(!d||!d.target||!d.counts)return null;
@@ -78,31 +90,31 @@ function renderPathTo85(live){
   continue;
  }
  const t=data.target,k=data.counts,percent=live.total;
- const deficit=Math.max(0,85.1-percent);
+ const deficit=Math.max(0,80-percent);
  const channelNow=Math.max(0,num(k.Channel)),aNow=Math.max(0,num(k.A)),bNow=Math.max(0,num(k.B));
  const channelGoal=num(t.Channel),aGoal=num(t.A),bGoal=num(t.B);
  const active=num(data.activePartnerCount),denom=num(data.total),ratio=num(data.ratioTarget),projected=num(data.projectedLeadCount);
  const valid=[channelNow,aNow,bNow,channelGoal,aGoal,bGoal,active,denom,ratio,projected].every(Number.isFinite)&&ratio>0&&denom>0;
- if(!valid){host.innerHTML='<h3>Path to 85%+</h3><p>Waiting for current tier and referral data.</p>';continue}
+ if(!valid){host.innerHTML='<h3>Path to 80%+</h3><p>Waiting for current tier and referral data.</p>';continue}
  const tierGoal=points(channelGoal,channelGoal,15)+points(aGoal,aGoal,15)+points(bGoal,bGoal,20);
  const activePts=points(active,200,20);
- const neededLeadPoints=Math.max(0,85.11-tierGoal-activePts);
+ const neededLeadPoints=Math.max(0,80-tierGoal-activePts);
  const requiredProjection=Math.ceil(neededLeadPoints/30*ratio*denom);
  const possible=neededLeadPoints<=30;
  const referralsNeeded=Math.max(0,requiredProjection-Math.round(projected));
  const leadGoal=Math.ceil(ratio*denom);
- const gapText=deficit>0?deficit.toFixed(1)+' points to reach 85%+':'Target reached — protect the result and keep growing';
+ const gapText=deficit>0?deficit.toFixed(1)+' points to reach 80%+':'Target reached — protect the result and keep growing';
  const wasOpen=!!host.querySelector('details.rm85Disclosure[open]');
- const summary=deficit>0?'Scorecard plan · '+deficit.toFixed(1)+' points to 85%+':'Scorecard plan · Target reached';
+ const summary=deficit>0?'Scorecard plan · '+deficit.toFixed(1)+' points to 80%+':'Scorecard plan · Target reached';
  const overview='<span class="rm85SummaryText">'+esc(summary)+'</span><span class="rm85SummaryHint">View action plan</span>';
- host.innerHTML='<details class="rm85Disclosure"'+(wasOpen?' open':'')+'><summary>'+overview+'</summary><div class="rm85DetailBody">'+ '<h3>Path to 85%+</h3>'+
+ host.innerHTML='<details class="rm85Disclosure"'+(wasOpen?' open':'')+'><summary>'+overview+'</summary><div class="rm85DetailBody">'+ '<h3>Path to 80%+</h3>'+
  '<div class="rm85Gap">'+esc(gapText)+'</div>'+
  '<p><strong>Amanda’s focus:</strong> Move C agents toward B, earn more agent referrals, protect active relationships, and complete scheduled follow-ups. Daily calls and meetings create opportunities; they do not earn points directly.</p>'+
- '<p><strong>Daily:</strong> Complete due and overdue commitments first; protect a full 60-minute prospecting block with at least 25 new-agent calls. <strong>Weekly:</strong> Hold 3 new Realtor meetings and 3 Break Breads, review every C agent near B, and confirm which meetings produced referrals or next steps.</p>'+
+ '<p><strong>Daily:</strong> Complete due and overdue commitments first; protect a full 60-minute prospecting block with at least 25 new-agent calls. <strong>Weekly:</strong> Hold one new Realtor meeting and one Break Bread each workday, review every C agent near B, and confirm which meetings produced referrals or next steps.</p>'+
  '<p><strong>Current milestones:</strong> B '+esc(bNow)+' / '+esc(bGoal)+' ('+Math.max(0,bGoal-bNow)+' to go); A '+esc(aNow)+' / '+esc(aGoal)+'; Channel '+esc(channelNow)+' / '+esc(channelGoal)+'; active agents '+esc(active)+' / 200.</p>'+
- (possible?'<p class="rm85Scenario"><strong>Illustrative team path:</strong> If Channel, A and B reach their current milestones, and active agents remain at '+esc(active)+', projected month-end referrals must reach approximately <strong>'+esc(requiredProjection)+'</strong> to exceed 85%. Current projection: '+esc(Math.round(projected))+'. This is '+esc(referralsNeeded)+' more projected referrals than today. The full referral-ratio target is '+esc(leadGoal)+' projected leads. These are planning scenarios, not guaranteed outcomes.</p>':
- '<p class="rm85Scenario">Even full tier and referral points would not reach 85% at this active-agent count. Growing the active roster must be part of the plan.</p>')+
- '<p><strong>Friday scorecard review:</strong> Compare the actual weighted score with 85, verify newly referred leads, C-to-B conversions and active-agent growth, then set next week’s priority agent list. A call or meeting only counts as scorecard progress when it leads to a measurable result.</p>'+
+ (possible?'<p class="rm85Scenario"><strong>Illustrative team path:</strong> If Channel, A and B reach their current milestones, and active agents remain at '+esc(active)+', projected month-end referrals must reach approximately <strong>'+esc(requiredProjection)+'</strong> to reach 80%. Current projection: '+esc(Math.round(projected))+'. This is '+esc(referralsNeeded)+' more projected referrals than today. The full referral-ratio target is '+esc(leadGoal)+' projected leads. These are planning scenarios, not guaranteed outcomes.</p>':
+ '<p class="rm85Scenario">Even full tier and referral points would not reach 80% at this active-agent count. Growing the active roster must be part of the plan.</p>')+
+ '<p><strong>Friday scorecard review:</strong> Compare the actual weighted score with 80, verify newly referred leads, C-to-B conversions and active-agent growth, then set next week’s priority agent list. A call or meeting only counts as scorecard progress when it leads to a measurable result.</p>'+
  '<p><strong>Ownership:</strong> Amanda drives C-to-B opportunities and C-agent referrals. Director-led Channel, A and existing B account results contribute to the same team scorecard.</p>'+
  '<div class="rm85Actions"><button type="button" data-rm85-action="growth">Open C-to-B opportunities</button><button type="button" data-rm85-action="prospects">Open prospect list</button><button type="button" data-rm85-action="leads">Review referred leads</button></div></div></details>';
  host.querySelector('[data-rm85-action="growth"]').onclick=()=>{if(typeof window.rmOpenCWork==='function')window.rmOpenCWork('near');else if(typeof window.v350OpenLane==='function')window.v350OpenLane('growth');else if(typeof window.switchTab==='function')window.switchTab('growth')};
@@ -133,22 +145,19 @@ async function refreshTodayImportedCounts(force=false){
  try{
   const result=await sbFetch('powerbi_import_log?select=imported_at,source_app,rows_processed,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');
   if(!Array.isArray(result)||!result.length||String(result[0].errors||'0')!=='0')throw Error('Latest report receipt missing or failed');
-  const row=result[0],source=String(row.source_app||'');
-  const vals=Object.fromEntries([...source.matchAll(/(?:^|;)(Channel|A|B|C)=(\d+)/g)].map(m=>[m[1],Number(m[2])]));
-  const total=Number(row.rows_processed);
-  if(!Number.isFinite(total)||!Number.isFinite(vals.B))throw Error('Tier totals missing in receipt');
+  const row=result[0],{tiers:vals,total}=officialReceipt(row);
   receiptStamp=String(row.imported_at||'');
   // Display read-only imported counts, explicitly not a substitute for reconciled scorecard.
   if(!liveScoreFromNative()){
    const mappings=[['rm490ValueB',String(vals.B),'rm490GapB','Imported B-tier total · roster validation pending'],
-     ['rm490Valueactive',String(total),'rm490Gapactive','Imported agent rows · roster validation pending'],
+     ['rm490Valueactive',String(total),'rm490Gapactive','Official A/B/C total · roster validation pending'],
      ['rm490Valueleads','Pending','rm490Gapleads','Referral lead reconciliation pending']];
    for(const [valueId,value,noteId,note] of mappings){
     const el=document.getElementById(valueId),sub=document.getElementById(noteId);
     if(el)el.textContent=value;if(sub)sub.textContent=note;
    }
    const box=document.getElementById('rmTodayWeighted');
-   if(box)box.innerHTML='Weighted score · verification pending<strong>Not yet reconciled</strong><small>Power BI import: '+esc(total)+' rows · A '+esc(vals.A??'—')+' · B '+esc(vals.B)+' · C '+esc(vals.C??'—')+'. These counts are imported, not yet matched to the full agent roster. Referral and weighted results remain unverified.</small>';
+   if(box)box.innerHTML='Weighted score · verification pending<strong>Not yet reconciled</strong><small>Power BI import: '+esc(total)+ ' A/B/C agents · A '+esc(vals.A??'—')+' · B '+esc(vals.B)+' · C '+esc(vals.C??'—')+'. These counts are imported, not yet matched to the full agent roster. Referral and weighted results remain unverified.</small>';
   }
   lastReceiptCheck=Date.now();
  }catch(e){
@@ -174,7 +183,7 @@ function mountTodayScore(){
  if(!heading||document.getElementById('rmTodayWeighted'))return;
  const div=document.createElement('div');div.id='rmTodayWeighted';div.className='rmCurrentWeighted';div.setAttribute('role','status');div.textContent='Updating weighted score…';
  heading.insertAdjacentElement('afterend',div);
- const roadmap=document.createElement('section');roadmap.id='rm85Roadmap';roadmap.className='rm85Roadmap';roadmap.setAttribute('aria-label','Plan for an 85 percent scorecard');div.insertAdjacentElement('afterend',roadmap);
+ const roadmap=document.createElement('section');roadmap.id='rm85Roadmap';roadmap.className='rm85Roadmap';roadmap.setAttribute('aria-label','Plan for an 80 percent scorecard');div.insertAdjacentElement('afterend',roadmap);
 }
 function mount(){
  mountTodayScore();
@@ -188,7 +197,7 @@ function mount(){
   panel.querySelector('#rmActualRefresh').onclick=()=>load(true);
  }
  if(!document.getElementById('rm85RoadmapScorecard')){
-  const roadmap=document.createElement('section');roadmap.id='rm85RoadmapScorecard';roadmap.className='rm85Roadmap';roadmap.setAttribute('aria-label','Plan for an 85 percent scorecard');panel.querySelector('#rmCurrentWeighted')?.insertAdjacentElement('afterend',roadmap);
+  const roadmap=document.createElement('section');roadmap.id='rm85RoadmapScorecard';roadmap.className='rm85Roadmap';roadmap.setAttribute('aria-label','Plan for an 80 percent scorecard');panel.querySelector('#rmCurrentWeighted')?.insertAdjacentElement('afterend',roadmap);
  }
  if(Date.now()-lastFetch>60000&&!busy)load(false);
  tidy();
@@ -212,15 +221,12 @@ async function load(force){
   const imports=await sbFetch('powerbi_import_log?select=imported_at,source_app,rows_processed,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');
   if(!Array.isArray(imports)||!imports.length)throw Error('Power BI import receipt not available');
   if(String(imports[0].errors||'0')!=='0')throw Error('Latest import did not finish cleanly');
-  const log=imports[0],text=String(log.source_app||'');
-  const tiers=Object.fromEntries([...text.matchAll(/(?:^|;)(Channel|A|B|C)=(\d+)/g)].map(m=>[m[1],Number(m[2])]));
-  const total=Number(log.rows_processed);
-  if(!Number.isFinite(total)||!Number.isFinite(tiers.A)||!Number.isFinite(tiers.B)||!Number.isFinite(tiers.C))throw Error('Tier figures missing in latest report');
-  const vals=[['Active agents',total],['A tier',tiers.A],['B tier',tiers.B],['C tier',tiers.C]];
+  const log=imports[0],{tiers,total,raw}=officialReceipt(log);
+  const vals=[['Active agents',total],['Channel',tiers.Channel],['A tier',tiers.A],['B tier',tiers.B],['C tier',tiers.C]];
   await refreshNativeScore();
-  grid.innerHTML=vals.map(([label,value])=>'<button type="button" class="rmActualTile" data-score-detail="'+esc(label==='Active agents'?'active':label==='A tier'?'A':label==='B tier'?'B':'C')+'"><strong>'+esc(value)+'</strong><span>'+esc(label)+' · View agents ↗</span></button>').join('');
+  grid.innerHTML=vals.map(([label,value])=>'<button type="button" class="rmActualTile" data-score-detail="'+esc(label==='Active agents'?'active':label==='Channel'?'Channel':label==='A tier'?'A':label==='B tier'?'B':'C')+'"><strong>'+esc(value)+'</strong><span>'+esc(label)+' · View agents ↗</span></button>').join('');
   grid.querySelectorAll('[data-score-detail]').forEach(button=>button.onclick=()=>{const key=button.dataset.scoreDetail;if(typeof window.rmV429OpenScoreDetail==='function')window.rmV429OpenScoreDetail(key)});
-  footer.textContent='Latest Power BI import: '+new Date(log.imported_at).toLocaleString()+'.';
+  footer.textContent='Latest Power BI import: '+new Date(log.imported_at).toLocaleString()+'. '+total+' official A/B/C agents; '+raw+' source rows, including '+(raw-total)+' blank/other. Channel is included in A. The official totals are independent of the managed roster. Monthly referral minimum: 100; full ratio target: '+Math.ceil(total*1.15)+' leads (1.15 per active agent). Weighted result requires verified referral reconciliation.';
   lastFetch=Date.now();
  }catch(e){grid.innerHTML='<div class="rmActualTile" style="grid-column:1/-1">Current totals could not be refreshed.</div>';footer.textContent='Select Refresh to try again.';renderLiveScore();}
  finally{busy=false;tidy()}
