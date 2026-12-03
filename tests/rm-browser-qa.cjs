@@ -55,10 +55,18 @@ async function setup(page){
   await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});
   const titles=await page.locator('#execCategoryGrid button').allTextContents();
   for(const title of ['New contract calls','CTC calls','Tuesday transaction updates','4-week campaigns','Daily prospecting','Account protection','Growth opportunities','Referral handoffs','Overdue commitments','Meetings held today'])assert(titles.some(x=>x.includes(title)),'Missing tile '+title);
-  await page.locator('#execCategoryGrid button').filter({hasText:'Referral handoffs'}).click();
+  async function home(){await page.evaluate(()=>window.switchTab('week'));const back=page.locator('#execBack');if(await back.isVisible())await back.click();await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});}
+  async function tile(label){await home();await page.locator('#execCategoryGrid button').filter({hasText:label}).click();}
+  await tile('Tuesday transaction updates');await page.locator('#view-tuesday').waitFor({state:'visible',timeout:15000});
+  for(const label of ['New contract calls','CTC calls']){await tile(label);await page.locator('#execWhatsAppTemplate').waitFor({state:'visible'});await page.locator('#execWaClose').click();}
+  for(const label of ['4-week campaigns','Overdue commitments','Meetings held today']){await tile(label);await page.locator('#execDetailArea').waitFor({state:'visible'});assert((await page.locator('#execDetailTitle').innerText()).length>0);await page.locator('#execBack').click();}
+  await tile('Daily prospecting');await page.locator('#view-pipeline').waitFor({state:'visible',timeout:15000});
+  await tile('Growth opportunities');await page.locator('#view-growth-command').waitFor({state:'visible',timeout:15000});
+  await tile('Account protection');await page.locator('#rmRecoveryLifecycle').waitFor({state:'visible',timeout:15000});
+  await tile('Referral handoffs');
   await page.getByText('Outgoing RM → LP handoffs',{exact:true}).waitFor({state:'visible',timeout:15000});
   await page.getByRole('button',{name:'New handoff / introduction'}).waitFor({state:'visible'});
-  console.log('PASS all ten tiles rendered; outgoing handoff drilldown opens');
+  console.log('PASS all ten primary worklist tiles navigate to their respective destinations');
   console.log('Browser uncaught errors (desktop/mobile): '+errors.length+'/'+mobileErrors.length+'; blocked unrelated fixture writes: '+unexpectedWrites);
   if(errors.length||mobileErrors.length)throw Error('Browser exceptions: '+[...new Set([...errors,...mobileErrors])].slice(0,8).join(' | '));
  }finally{await browser.close();server.close();}
