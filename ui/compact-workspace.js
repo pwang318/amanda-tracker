@@ -158,3 +158,65 @@ setTimeout(mount,7000);
 window.addEventListener('load',mount);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)mount()});
 })();
+
+/* Grouped workspace navigation: original routes and actions remain authoritative. */
+(function(){
+'use strict';
+const groups=[
+ {key:'week',label:'Today',routes:['week']},
+ {key:'log',label:'Log Activity',routes:['log','feed'],items:[['log','Log activity'],['feed','Activity history']]},
+ {key:'tuesday',label:'Transactions',routes:['tuesday','txnimports'],items:[['tuesday','Tuesday updates'],['txnimports','Transaction imports'],['contract','New contract calls'],['ctc','CTC calls']]},
+ {key:'portfolio',label:'My Accounts',routes:['portfolio','growth-command','growth','history','contacts'],items:[['portfolio','Portfolio'],['growth-command','Protect & grow'],['face','Face time'],['contacts','Contacts'],['history','Agent history'],['growth','Tier history']]},
+ {key:'pipeline',label:'Prospecting',routes:['pipeline','reconnect'],items:[['pipeline','New agents'],['reconnect','Reconnect']]},
+ {key:'scorecard',label:'My Scorecard',routes:['scorecard']},
+ {key:'standard',label:'Resources',routes:['standard','learn'],items:[['standard','Operating standard'],['learn','Scripts & training']]}
+];
+const style=document.createElement('style');style.id='rmGroupedWorkspaceCss';style.textContent=
+'.tabs.rmGroupedNav>.tab:not([data-rm-main]),.tabs.rmGroupedNav>.nav-group-label{display:none!important}'+
+'.tabs.rmGroupedNav>.tab[data-rm-main]{display:flex!important;min-height:42px!important;margin-bottom:3px!important}'+
+'.tabs.rmGroupedNav>.tab[data-rm-main].rmGroupActive{background:#5942a5!important;color:#fff!important}'+
+'.rmGroupSubnav{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 14px;padding:6px;background:#f5f3f8;border:1px solid #e5e0ed;border-radius:9px;max-width:100%;box-sizing:border-box}'+
+'.rmGroupSubnav button{font:inherit;font-size:12px;font-weight:600;color:#514367;background:transparent;border:0;border-radius:6px;padding:8px 11px;cursor:pointer;min-height:34px}'+
+'.rmGroupSubnav button[aria-current="page"]{background:white;color:#352458;box-shadow:0 1px 3px #24184318}'+
+'.rmGroupSubnav button:focus-visible{outline:2px solid #8060b0;outline-offset:2px}'+
+'#view-portfolio .pf390-card{min-height:0!important;align-self:start!important}#view-portfolio .pf390-card-head{margin-bottom:8px!important}'+
+'#view-portfolio .pf390-head-actions,#view-portfolio .pf390-action-banner{gap:8px!important}'+
+'#view-portfolio .pf390-action-banner{padding:9px 12px!important}'+
+'@media(max-width:600px){.rmGroupSubnav{gap:3px;margin-bottom:10px}.rmGroupSubnav button{font-size:11px;padding:7px 8px}}';
+document.head.append(style);
+const navFor=k=>document.querySelector(k==='face'?'.tabs .rmFaceTimeNav':k==='txnimports'?'.tabs .rm-txnimport-nav':'.tabs .tab[data-tab="'+k+'"]');
+function go(k){
+ if(k==='contract'||k==='ctc'){
+  const open=()=>{const btn=[...document.querySelectorAll('#execCategoryGrid button')].find(b=>b.querySelector('span')?.textContent.trim()===(k==='contract'?'New contract calls':'CTC calls'));if(btn){btn.click();return true}return false};
+  window.switchTab?.('week');if(!open())setTimeout(()=>{if(!open())window.switchTab?.('tuesday')},500);return;
+ }
+ const n=navFor(k);if(n){n.click();return}window.switchTab?.(k);
+}
+function mount(){
+ const nav=document.querySelector('.tabs');if(!nav)return;
+ nav.classList.add('rmGroupedNav');
+ const route=document.body.dataset.rmTab||document.querySelector('.tabs .tab.active')?.dataset.tab||'week';
+ const group=groups.find(g=>g.routes.includes(route));
+ for(const g of groups){
+  const n=navFor(g.key);if(!n)continue;
+  n.dataset.rmMain=g.key;
+  const label=n.querySelector('span:nth-child(2)');if(label&&label.textContent!==g.label)label.textContent=g.label;
+  n.classList.toggle('rmGroupActive',g===group);
+ }
+ const view=document.getElementById('view-'+route)||document.querySelector('.view.active');
+ document.querySelectorAll('.rmGroupSubnav').forEach(el=>{if(el.parentElement!==view||!group?.items)el.remove()});
+ if(!view||!group?.items)return;
+ let bar=view.querySelector(':scope > .rmGroupSubnav');
+ if(!bar){bar=document.createElement('nav');bar.className='rmGroupSubnav';bar.setAttribute('aria-label',group.label+' sections');view.prepend(bar)}
+ if(bar.dataset.group!==group.key){
+  bar.dataset.group=group.key;bar.replaceChildren();
+  for(const [key,label] of group.items){const btn=document.createElement('button');btn.type='button';btn.dataset.route=key;btn.textContent=label;btn.onclick=()=>go(key);bar.append(btn)}
+ }
+ for(const b of bar.children){if(b.dataset.route===route)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
+}
+let pending=false;function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;mount()})}
+function start(){mount();new MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:['data-rm-tab']});const nav=document.querySelector('.tabs');if(nav)new MutationObserver(schedule).observe(nav,{childList:true,subtree:true});}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+window.addEventListener('load',mount);window.addEventListener('rm-execution-plan-ready',mount);window.addEventListener('rm-growth-updated',mount);
+document.addEventListener('click',()=>setTimeout(mount,50),true);
+})();
