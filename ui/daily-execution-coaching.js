@@ -229,7 +229,7 @@ const activeFor=d=>activities.filter(x=>String(x.act_date||'').slice(0,10)===d);
 const coldFor=d=>activeFor(d).filter(x=>String(x.act_type||'').trim()==='Cold Calls').length;
 const meetingFor=d=>activeFor(d).filter(x=>/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting)$/i.test(x.act_type||'')).length;
 // Only genuinely held meetings count; booked or cancelled items do not.
-const heldMeeting=a=>/held|completed|positive/i.test(String(a.outcome||''))&&!/cancel|no.show|reschedul/i.test(String(a.outcome||''));
+const heldMeeting=a=>/\bheld\b|\bcompleted\b|^positive$/i.test(String(a.outcome||''))&&!/not held|cancel|no.show|reschedul|scheduled|booked/i.test(String(a.outcome||''));
 const newMeetingFor=d=>activeFor(d).filter(a=>/^New Realtor Meeting$/i.test(String(a.act_type||'').trim())&&heldMeeting(a)).length;
 const breadFor=d=>activeFor(d).filter(a=>/^Break Breads?$/i.test(String(a.act_type||'').trim())&&heldMeeting(a)).length;
 const weekStart=d=>{const day=new Date(d+'T12:00:00Z').getUTCDay();return addDays(d,-((day+6)%7))};
@@ -467,7 +467,7 @@ function readTuesdayOutstanding(){
  // after reconciling its active-file snapshot and logged contact outcomes.
  const badge=$('rmV1TuesdayBadge');
  const raw=String(badge?.textContent||'').trim();
- return /^\\d+$/.test(raw)?Number(raw):null;
+ return /^\d+$/.test(raw)?Number(raw):null;
 }
 function paintTuesdayCompletion(){
  const grid=$('execCategoryGrid');
@@ -598,7 +598,7 @@ function openTask(q){
  if(!panel){panel=document.createElement('section');panel.id='execAssignmentAction';panel.className='execAssignmentAction';list.before(panel)}
  panel.innerHTML='<div class="execRow"><div><strong>Complete assignment · '+safe(name||'Unassigned Realtor')+'</strong><p>'+safe(type)+'</p></div><button type="button" id="execAssignmentProfile">View Realtor profile</button></div>'+
  '<p><strong>Why here:</strong> '+safe(q.reason||'Saved outstanding assignment')+'</p>'+
- '<div class="execForm"><label>Contact outcome<select id="execAssignmentOutcome"><option value="">Choose actual outcome</option><option>Talked</option><option>Voicemail</option><option>Text sent</option><option>No answer</option><option>Meeting scheduled</option><option>Completed non-call task</option></select></label><label>Next follow-up (optional)<input type="date" id="execAssignmentFollowup"></label></div>'+
+ '<div class="execForm"><label>Contact outcome<select id="execAssignmentOutcome"><option value="">Choose actual outcome</option><option>Talked</option><option>Voicemail</option><option>Text sent</option><option>No answer</option><option>Meeting scheduled</option><option>Completed non-call task</option></select></label><label>Next follow-up date<input type="date" id="execAssignmentFollowup"></label></div>'+
  '<label>Notes / next steps<textarea id="execAssignmentNotes" rows="3" maxlength="2000" placeholder="What happened and what needs to happen next?"></textarea></label>'+
  '<div class="execRow"><button type="button" id="execAssignmentSave">'+'Save activity and complete this assignment'+'</button><button type="button" id="execAssignmentCancel">Cancel</button></div><p role="status" id="execAssignmentStatus"></p>'+
  (!q.id?'<small>This item comes from the portfolio worklist. After saving, its completed activity will be used to clear this exact generated assignment.</small>':'');
@@ -613,6 +613,7 @@ function openTask(q){
   if(!name||!outcome){status.textContent='Choose a contact outcome and verify the Realtor name.';return}
  
   if(!notes&&outcome==='Completed non-call task'){status.textContent='Describe the completed task before saving.';return}
+  if(outcome!=='Completed non-call task'&&(!follow||follow<iso()||!notes)){status.textContent='Record the result, next action and a current or future follow-up date before saving.';return}
   button.disabled=true;status.textContent='Saving activity to the shared tracker…';
   try{
    const activityType=/\bctc\b|clear[ -]?to[ -]?close/i.test(type)?'CTC Call':/new[ -]?contract|under contract/i.test(type)?'New Contract':/tuesday/i.test(type)?'Listing Agent Update':type;
@@ -845,6 +846,7 @@ function showOutreachDetail(scroll=true){
 }
 function showDetail(key,scroll=true){
  if(key==='outreach')return openProspectList();
+ if(key==='handoffs'){if(scroll)return showReferralHandoffStatus();return}
  if(typeof key==='string'&&key.startsWith('activity:'))return openActivityDetail(key.slice(9),scroll);
  activeDetail=key;
  const detail=$('execDetailArea'),home=$('execHomeWork'),list=$('execTaskSummary');
@@ -896,21 +898,30 @@ function executionDates(d){
  return d<='2026-12-13'?[catchupPlan,...rows]:rows;
 }
 
+
+let handoffRows=null,handoffBusy=false,handoffChecked=0;
+async function fetchHandoffRows(force=false){
+ if(handoffBusy||(!force&&Date.now()-handoffChecked<30000))return;
+ handoffBusy=true;try{
+  let out=[];for(let offset=0;offset<20000;offset+=1000){const page=await sbFetch('rm_lp_flags?select=id,agent_name,lp,note,lp_note,resolved,created_at,due_date,introduction_at,lp_note_at,resolved_at&created_by=eq.Amanda&order=id.asc&limit=1000&offset='+offset);if(!Array.isArray(page))throw Error('Handoff source unavailable');out.push(...page);if(page.length<1000){handoffRows=out;break}if(offset===19000)throw Error('Handoff list exceeded safe limit')}
+ }catch(e){handoffRows=null}finally{handoffBusy=false;handoffChecked=Date.now();updateHandoffCount();renderBusinessResults()}
+}
+function updateHandoffCount(){const count=$('execHandoffCount');if(count)count.textContent=handoffRows===null?'Not verified ↗':handoffRows.filter(x=>!x.resolved).length+' open ↗'}
+function partnerLabel(n){return typeof window.rmFormatPartnerName==='function'?window.rmFormatPartnerName(n):String(n||'Agent not recorded')}
 async function showReferralHandoffStatus(){
- const detail=$('execDetailArea'),home=$('execHomeWork'),list=$('execTaskSummary');
- if(!detail||!home||!list)return;
- activeDetail=null;home.hidden=true;detail.hidden=false;
- if($('execAssignmentAction'))$('execAssignmentAction').hidden=true;
- $('execDetailTitle').textContent='Outgoing RM → LP referral handoffs';
- list.replaceChildren();
- const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Checking shared outgoing handoff source…';list.append(status);
- try{
- const rows=await sbFetch('rm_lp_flags?select=id,agent_name,lp,resolved,created_at&created_by=eq.Amanda&resolved=eq.false&order=created_at.asc&limit=1000');
- if(!Array.isArray(rows))throw Error('Outgoing handoffs unavailable');
- status.textContent=rows.length+' open RM → LP flags. Flag resolution alone does not confirm buyer contact.';
- for(const row of rows){const el=document.createElement('p');el.textContent=(row.agent_name||'Agent not recorded')+' · LP '+(row.lp||'Unassigned')+' · Sent '+String(row.created_at||'').slice(0,10);list.append(el)}
- const button=document.createElement('button');button.type='button';button.textContent='Notify assigned LP';button.onclick=()=>{if(typeof window.openRmToLpFlag==='function')window.openRmToLpFlag('Amanda');else status.textContent='Outgoing flag editor unavailable.'};list.append(button);
- }catch(e){status.textContent='Outgoing handoff source unavailable. Do not assume that introductions or LP confirmations are complete. Coordinate directly with the assigned LP using the approved secure communication channel.'}
+ const detail=$('execDetailArea'),home=$('execHomeWork'),list=$('execTaskSummary');if(!detail||!home||!list)return;
+ activeDetail='handoffs';home.hidden=true;detail.hidden=false;if($('execAssignmentAction'))$('execAssignmentAction').hidden=true;
+ $('execDetailTitle').textContent='Outgoing RM → LP handoffs';
+ list.replaceChildren();const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Checking shared handoffs…';list.append(status);
+ await fetchHandoffRows(true);
+ if(activeDetail!=='handoffs')return;
+ list.replaceChildren();status.textContent=handoffRows===null?'Handoff source unavailable; do not assume introductions are complete.':handoffRows.filter(x=>!x.resolved).length+' open · '+handoffRows.filter(x=>x.lp_note==='Buyer contact confirmed'&&x.resolved).length+' confirmed buyer conversations in available history.';list.append(status);
+ const add=document.createElement('button');add.type='button';add.textContent='New handoff / introduction';add.onclick=()=>window.openRmToLpFlag?.('Amanda');list.append(add);
+ const open=handoffRows?.filter(r=>!r.resolved).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))||[];
+ for(const row of open){const card=document.createElement('div');card.className='execNotice';const title=document.createElement('strong');title.textContent=partnerLabel(row.agent_name)+' · LP '+row.lp;const text=document.createElement('p');text.textContent=row.note+' · '+(row.lp_note||'Awaiting LP confirmation')+' · Follow up '+row.due_date;card.append(title,text);
+ if(row.note==='Referral opportunity identified'){const advance=document.createElement('button');advance.type='button';advance.textContent='Introduction received · notify LP';advance.onclick=async()=>{advance.disabled=true;try{const changed=await sbFetch('rm_lp_flags?id=eq.'+encodeURIComponent(row.id)+'&resolved=eq.false&note=eq.'+encodeURIComponent(row.note),{method:'PATCH',prefer:'return=representation',body:JSON.stringify({note:'Buyer introduction received'})});if(!changed?.length||!changed[0].introduction_at)throw Error('Shared save not confirmed');await showReferralHandoffStatus()}catch(e){text.textContent='Not saved: '+e.message;advance.disabled=false}};card.append(advance)}list.append(card)}
+ if(handoffRows!==null&&!open.length){const p=document.createElement('p');p.textContent='No open handoffs in the shared source.';list.append(p)}
+ if(handoffRows?.some(x=>x.resolved)){const history=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Final outcomes';history.append(sum);for(const row of handoffRows.filter(x=>x.resolved)){const p=document.createElement('p');p.textContent=partnerLabel(row.agent_name)+' · '+row.lp+' · '+row.lp_note+' · '+String(row.resolved_at||'').slice(0,10);history.append(p)}list.append(history)}
  detail.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function updateGrowthTileCounts(){
@@ -928,6 +939,8 @@ function executionRoute(route){
  if(route==='prospect')return openProspectList();
  if(route==='meetings')return openActivityDetail('meetings');
  if(route==='handoff')return showReferralHandoffStatus();
+ if(route==='grow'&&window.rmGrowthCommand?.openWeekly)return window.rmGrowthCommand.openWeekly();
+ if(route==='protect'&&window.rmGrowthCommand?.openRecovery)return window.rmGrowthCommand.openRecovery();
  if(['protect','grow','near'].includes(route)){const g=window.rmGrowthCommand;if(g){g.open();g.view(route);return}return window.switchTab('portfolio')}
 }
 function renderExecutionDates(d){
@@ -954,7 +967,7 @@ function renderExecutionDates(d){
 
 function render(){
  if(!$('execNotice'))return;const d=iso(),offNow=isOff(d),cold=coldFor(d),next=nextWorkday(d);renderExecutionDates(d);
- const cleanFull=fullWork.filter(r=>{const due=String(r['Due Date']||'').slice(0,10);return !due||due>=COACHING_START});
+ const cleanFull=fullWork.filter(r=>r&&typeof r==='object');
  // Imported transaction snapshots with placeholders (e.g. "None None") are not Realtor calls.
  // Keep the loan metadata in the transaction history, but never create an actionable RM card without a real agent.
  const validAssignedAgent=name=>{
@@ -1159,7 +1172,7 @@ function render(){
  addWorkTile('Growth opportunities','Checking ↗',()=>executionRoute('near'));grid.lastElementChild.querySelector('strong').id='execGrowthCount';
  addWorkTile('Account protection','Checking ↗',()=>executionRoute('protect'));grid.lastElementChild.querySelector('strong').id='execProtectCount';
  updateGrowthTileCounts();
- addWorkTile('Referral handoffs','Verify ↗',()=>executionRoute('handoff'));
+ addWorkTile('Referral handoffs','Checking ↗',()=>executionRoute('handoff'));grid.lastElementChild.querySelector('strong').id='execHandoffCount';updateHandoffCount();void fetchHandoffRows();
  paintImportedCallCounters();
  if(!rmImportSummary.checked&&!rmImportSummary.busy)refreshImportedCallCounters(true);
  else if(Date.now()-rmImportSummary.checked>60000&&!rmImportSummary.busy)refreshImportedCallCounters(true);
@@ -1199,17 +1212,18 @@ function render(){
 
 const nameKey=s=>String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'');
 const scheduledActivity=a=>/meeting scheduled|meeting booked|appointment scheduled/i.test(String(a.outcome||''))&&!!String(a.agent_name||'').trim();
+function meetingFamily(a){return String(a.act_type||'').toLowerCase().trim().replace(/break breads?$/,'break bread')}
 function linkBookedToHeld(booked,held){
  const used=new Set(),matched=[];
- for(const b of booked){
-  const target=String(b.follow_up_date||'').slice(0,10);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(target))continue;
-  const h=held.find(x=>{
-   if(used.has(x.id)||nameKey(x.agent_name)!==nameKey(b.agent_name))return false;
-   const delta=(Date.parse(String(x.act_date).slice(0,10)+'T12:00:00')-Date.parse(target+'T12:00:00'))/86400000;
+ const sorted=booked.slice().sort((a,b)=>String(a.follow_up_date||'').localeCompare(String(b.follow_up_date||'')));
+ for(const b of sorted){
+  const target=String(b.follow_up_date||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(target)||!b.agent_name)continue;
+  const matches=held.filter(x=>{
+   if(!x.id||used.has(x.id)||nameKey(x.agent_name)!==nameKey(b.agent_name)||meetingFamily(x)!==meetingFamily(b))return false;
+   const delta=(Date.parse(String(x.act_date).slice(0,10)+'T12:00:00Z')-Date.parse(target+'T12:00:00Z'))/86400000;
    return delta>=-7&&delta<=14&&String(x.act_date).slice(0,10)>=String(b.act_date).slice(0,10);
-  });
-  if(h){used.add(h.id);matched.push({booked:b,held:h})}
+  }).sort((a,b)=>Math.abs(Date.parse(a.act_date)-Date.parse(target))-Math.abs(Date.parse(b.act_date)-Date.parse(target)));
+  const h=matches[0];if(h){used.add(h.id);matched.push({booked:b,held:h})}
  }
  return matched;
 }
@@ -1245,28 +1259,56 @@ async function refreshBusinessResults(){
  }catch(e){businessResults={loading:false,error:String(e.message||e),data:null}}
  renderBusinessResults();
 }
+let directorWeek=null, directorMetric=null;
 function renderBusinessResults(){
  const host=$('execBusinessResults');if(!host)return;
- if(businessResults.loading){host.textContent='Loading business outcomes…';return}
- const data=businessResults.data;
- const now=iso(),start=weekStart(now),from=start>COACHING_START?start:COACHING_START;
- const week=activities.filter(a=>String(a.act_date||'').slice(0,10)>=from&&String(a.act_date||'').slice(0,10)<=now);
- const bookings=week.filter(scheduledActivity);
- const held=week.filter(a=>/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting)$/i.test(a.act_type||'')&&heldMeeting(a));
- const linked=linkBookedToHeld(activities.filter(scheduledActivity),activities.filter(a=>/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting)$/i.test(a.act_type||'')&&heldMeeting(a))).filter(pair=>String(pair.held.act_date||'').slice(0,10)>=from).length;
- const nextStepHeld=held.filter(a=>/^\d{4}-\d{2}-\d{2}$/.test(String(a.follow_up_date||'').slice(0,10)));
- const open=queue.filter(q=>String(q.status||'').toLowerCase()==='open'&&/follow.up|campaign|weekly.*call|growth/i.test(String(q.activity_type||'')));
- const completed=completedQueue.filter(q=>/^(worked|complete|completed|done|closed|resolved)$/i.test(String(q.status||''))&&/follow.up|campaign|weekly.*call|growth/i.test(String(q.activity_type||'')));
- const row=(label,value)=>'<div class="execMetric execOutcomeMetric" style="display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:12px!important"><strong style="display:block!important">'+safe(value)+'</strong><div style="display:block!important;line-height:1.5!important;font-size:13px!important;white-space:normal!important">'+safe(label)+'</div></div>';
- host.innerHTML='<div class="execMetrics">'+
-  row('Meetings booked',bookings.length)+
-  row('Meetings held',held.length)+
-  row('Meetings matched to bookings',linked)+
-  row('Held with a next step',nextStepHeld.length+' / '+held.length)+
-  row('C-agent referrals this week',data?.referrals?data.referrals.filter(r=>String(r.date_added||'').slice(0,10)>=from&&String(r.date_added||'').slice(0,10)<=now).length:'Unavailable')+
-  row('C-to-B growth this week',data?.migrations?data.migrations.filter(r=>String(r.migration_date||'').slice(0,10)>=from&&String(r.migration_date||'').slice(0,10)<=now).length:'Unavailable')+
-  '</div><p><strong>Open relationship follow-ups:</strong> '+open.length+' in the saved queue; '+completed.length+' completed records in the available history.</p><small>Follow-up completion rate cannot be confirmed without a verified due-date cohort. Missing outcome sources show Unavailable. No zero substituted.</small>';
-
+ const now=iso(),week=directorWeek||weekStart(now),end=addDays(week,6),cutoff=end<now?end:now;
+ const range=x=>String(x||'').slice(0,10)>=week&&String(x||'').slice(0,10)<=cutoff;
+ const ok=loaded&&!sourceWarnings.includes('Logged activities')&&week>=COACHING_START;
+ const rows=ok?activities.filter(a=>range(a.act_date)):null;
+ const meetingTypes=/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting)$/i;
+ const bookings=rows?.filter(a=>meetingTypes.test(a.act_type||'')&&scheduledActivity(a))??null;
+ const held=rows?.filter(a=>meetingTypes.test(a.act_type||'')&&heldMeeting(a))??null;
+ const linked=held?linkBookedToHeld(activities.filter(a=>meetingTypes.test(a.act_type||'')&&scheduledActivity(a)),held):null;
+ const cold=rows?.filter(a=>String(a.act_type||'').trim()==='Cold Calls')??null;
+ const live=rows?.filter(a=>{try{return typeof window.rmCountsAsTalkTo==='function'&&window.rmCountsAsTalkTo(a)&&!/meeting scheduled|meeting booked|appointment scheduled|no answer|voicemail/i.test(a.outcome||'')}catch{return false}})??null;
+ const newHeld=held?.filter(a=>/^New Realtor Meeting$/i.test(a.act_type||''))??null;
+ const newRelationships=newHeld?[...new Map(newHeld.filter(a=>a.agent_name).map(a=>[nameKey(a.agent_name),a])).values()]:null;
+ const g=window.rmGrowthCommand?.weeklyResult?.(), data=businessResults.data;
+ const sameWeek=g?.ready&&g.week===week;
+ const ownerMap=window.rmGrowthCommand?.state?.loaded?window.rmGrowthCommand.state.ownerMap:null;
+ const refs=sameWeek&&g.referrals!==null&&ownerMap?g.referrals.filter(r=>String(ownerMap[String(r.referral_partner_name||'').trim().toLowerCase().replace(/\s+/g,' ')]?.rm||'').toLowerCase()==='amanda'):null;
+ const intros=handoffRows?.filter(r=>range(r.introduction_at))??null;
+ const pending=handoffRows?.filter(r=>!r.resolved)??null;
+ const contacts=handoffRows?.filter(r=>r.resolved&&r.lp_note==='Buyer contact confirmed'&&range(r.resolved_at))??null;
+ const cases=g?.ready?g.cases:null;
+ const verified=cases?.filter(c=>c.evidence?.some(l=>range(l.date_added)))??null;
+ const overdue=loaded&&fullVerified&&sourceWarnings.length===0?(detailGroups[0]?.[1]||[]):null;
+ const tiles=[
+ ['Referrals received · assigned accounts',refs,r=>partnerLabel(r.referral_partner_name)+' · '+String(r.date_added).slice(0,10)],
+ ['Buyer introductions received',intros,r=>partnerLabel(r.agent_name)+' · LP '+r.lp+' · '+String(r.introduction_at).slice(0,10)],
+ ['Outstanding handoffs · current',pending,r=>partnerLabel(r.agent_name)+' · '+r.note+' · '+(r.lp_note||'Awaiting LP')+' · Due '+r.due_date],
+ ['Buyer contact confirmed by LP',contacts,r=>partnerLabel(r.agent_name)+' · '+r.lp+' · '+String(r.resolved_at).slice(0,10)],
+ ['Cold-call attempts',cold],['Live phone conversations',live],['Meetings booked',bookings],['Meetings held',held],
+ ['Booked-to-held matched',linked,r=>partnerLabel(r.held.agent_name)+' · '+r.held.act_type+' · Held '+r.held.act_date+' · Booked '+r.booked.act_date],
+ ['New Realtor meetings · distinct agents',newRelationships],
+ ['Recovery cases · current',cases,r=>partnerLabel(r.agent_name)+' · '+r.stage+' · Follow up '+r.followup_date],
+ ['Verified retention · later referral',verified,r=>partnerLabel(r.agent_name)+' · '+r.evidence.filter(l=>range(l.date_added)).length+' subsequent keyed referral(s)'],
+ ['Top 10 documented plans',sameWeek?g.plans:null,r=>partnerLabel(r)],
+ ['Priority agents with live conversations',sameWeek?g.contact:null,r=>partnerLabel(g.names.find(n=>String(n).trim().toLowerCase().replace(/\s+/g,' ')===r)||r)],
+ ['Overdue commitments · current',overdue,r=>partnerLabel(r.agent_name||r['Agent / Item'])+' · '+(r.activity_type||r.Category||'Follow-up')+' · '+(r.work_date||r['Due Date']||'Date missing')],
+ ['C-to-B migrations',data?.migrations?data.migrations.filter(r=>range(r.migration_date)):null,r=>partnerLabel(r.agent_name)+' · '+r.migration_date]
+ ];
+ host.replaceChildren();
+ const bar=document.createElement('div');bar.className='execRow';
+ const title=document.createElement('strong');title.textContent='Weekly results · '+week+' – '+end;
+ const date=document.createElement('input');date.type='date';date.value=week;date.setAttribute('aria-label','Weekly results starting Monday');date.onchange=()=>{if(!date.value)return;directorWeek=weekStart(date.value);directorMetric=null;window.rmGrowthCommand?.selectWeek?.(directorWeek);renderBusinessResults()};bar.append(title,date);host.append(bar);
+ const note=document.createElement('p');note.textContent='Select a result to review its supporting records. Current outstanding commitments stay visible regardless of selected week. Unavailable sources never count as zero.';host.append(note);
+ const grid=document.createElement('div');grid.className='execMetrics';
+ const details=document.createElement('section');details.id='execWeeklyRecords';
+ function show(index){directorMetric=index;details.replaceChildren();if(index===null)return;const [label,records,format]=tiles[index];const h=document.createElement('h3');h.textContent=label;details.append(h);if(records===null){const p=document.createElement('p');p.textContent='Source unavailable or selected week not yet loaded.';details.append(p);return}if(!records.length){const p=document.createElement('p');p.textContent='No matching records.';details.append(p)}for(const record of records){const p=document.createElement('p');p.textContent=format?format(record):partnerLabel(record.agent_name)+' · '+(record.act_type||'')+' · '+(record.outcome||'')+' · '+(record.act_date||'');details.append(p)}}
+ tiles.forEach(([label,records],i)=>{const button=document.createElement('button');button.type='button';button.className='execMetric execOutcomeMetric';button.style.cssText='text-align:left;display:grid;gap:6px;min-width:0;overflow-wrap:anywhere';const n=document.createElement('strong');n.textContent=records===null?'Unavailable':String(records.length);const text=document.createElement('span');text.textContent=label;button.append(n,text);button.onclick=()=>show(i);grid.append(button)});
+ const score=document.createElement('button');score.type='button';score.textContent='Review official scorecard and remaining gaps ↗';score.onclick=()=>window.switchTab('scorecard');host.append(grid,score,details);show(directorMetric);
 }
 
 function renderMissedSummary(d){
@@ -1473,7 +1515,11 @@ function init(){
  let scheduled=false;
  const root=document.getElementById('view-week')||document.body;
  new MutationObserver(()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;try{mount()}catch(e){console.error('RM daily plan mount failed',e)}})}).observe(root,{childList:true,subtree:false});
- window.addEventListener('rm-growth-updated',()=>{mount();updateGrowthTileCounts()});
+ window.addEventListener('rm-growth-updated',()=>{mount();updateGrowthTileCounts();renderBusinessResults()});
+ window.addEventListener('rm-weekly-results-updated',()=>{renderBusinessResults();updateGrowthTileCounts()});
+ window.addEventListener('rm-handoff-changed',()=>{void fetchHandoffRows(true);if(activeDetail==='handoffs')void showReferralHandoffStatus()});
+ window.addEventListener('focus',()=>void fetchHandoffRows(true));
+ setInterval(()=>{if(!document.hidden)void fetchHandoffRows(true)},60000);
  window.addEventListener('focus',()=>refresh(false));
  // While the page is open, refresh source data and advance the checkpoint banner.
  setInterval(()=>{if(!document.hidden&&!working)refresh(false)},15*60*1000);
