@@ -175,15 +175,9 @@ async function refreshNativeScore(){
 }
 
 function mountTodayScore(){
- // Never recreate the duplicate Scorecard Progress section on Today's workday.
+ // Today's Work owns operational tasks; scorecard stays in its dedicated view.
  document.getElementById('rmTodayWeighted')?.remove();
  document.getElementById('rm85Roadmap')?.remove();
- return;
- const heading=[...document.querySelectorAll('h2,h3')].find(el=>/^scorecard progress$/i.test((el.textContent||'').trim()));
- if(!heading||document.getElementById('rmTodayWeighted'))return;
- const div=document.createElement('div');div.id='rmTodayWeighted';div.className='rmCurrentWeighted';div.setAttribute('role','status');div.textContent='Updating weighted score…';
- heading.insertAdjacentElement('afterend',div);
- const roadmap=document.createElement('section');roadmap.id='rm85Roadmap';roadmap.className='rm85Roadmap';roadmap.setAttribute('aria-label','Plan for an 80 percent scorecard');div.insertAdjacentElement('afterend',roadmap);
 }
 function mount(){
  mountTodayScore();
