@@ -19,7 +19,7 @@ assert(code.includes('!resolvedSupplementKeys.has(rmSupplementKey(r))'),'Complet
 assert(code.includes("if(!q.id){\n    status.textContent='Activity saved."),'Supplemental completion must be verified after saving');
 assert(!code.includes('cannot be cleared automatically. Opening Activity Log'),'No supplemental assignment should dead-end in the log screen');
 for(const label of [
- 'Cold calls today','Prospecting minutes','Meetings logged','Overdue before today',
+ 'Cold calls today','Meetings logged','Overdue before today',
  'Due today','Weekly calls remaining','Open 4-week follow-ups',
  'Missing growth plans','Activity logged today'
 ]){
@@ -58,7 +58,7 @@ console.log('PASS exact cold-call and meeting record drilldowns with agent and l
 
 assert(code.includes('function renderMissedSummary(d)'), 'Daily closeout must show concrete missed goals');
 assert(code.includes("metric('Cold calls:',calls+' / 25'") && code.includes("shortfall+' below minimum'"), 'Daily closeout shows call target and gap');
-assert(code.includes("metric('Prospecting time:'") && code.includes("minsKnown?Number(mins)"), 'Daily closeout shows prospecting minutes and gap');
+assert(!code.includes("metric('Prospecting time:'") && code.includes('Protect the full 60-minute block'), 'Prospecting block remains expected but daily closeout no longer requires time reporting');
 assert(code.includes('Open work still needing attention'), 'Closeout shows currently open assignments');
 assert(code.includes('Partial worklist:'), 'Closeout warns when full relationship sources are unverified');
 assert(code.includes('renderMissedSummary(d);'), 'Review date changes refresh missed-goal summary');
@@ -89,8 +89,8 @@ assert(code.indexOf('id="execPriorities"') < code.indexOf('id="execHomeWork"'),'
 assert(code.includes("const priorities=[...late,...need]"), 'Today priorities must use the same overdue and due-today records as tiles');
 assert(code.includes("id=\"execDueList\"") && code.includes("id=\"execOverdueList\""), 'Today deadlines have dedicated clickable worklist actions');
 assert(code.includes("taskList(group[0],group[1],group[2],false)"), 'Drilldown must not repeat relationship heading');
-assert(code.includes('Actual cold-call / prospecting minutes · required'), 'Actual prospecting minutes must be labeled as required');
-assert(code.includes("if(minutes===''||!Number.isInteger(Number(minutes))"), 'Closeout refuses to save without actual minutes');
+assert(!code.includes('id="execMinutes"'), 'Manual prospecting minutes field is removed');
+assert(!code.includes("if(minutes===''||!Number.isInteger(Number(minutes))"), 'Closeout must save without manual minutes');
 assert(code.includes('85% coaching benchmark'), 'Compact weekly benchmark remains visible');
 
 const compact=fs.readFileSync('ui/compact-workspace.js','utf8');
@@ -104,7 +104,7 @@ assert(code.includes("id=\"execMoreMetrics\""),'Secondary statistics should be c
 assert(code.includes("mainMetricKeys"),'Primary snapshot uses a focused metric subset');
 
 assert(code.includes('id="execProspecting"'),'Prospecting must be prominent in Today view');
-assert(code.includes('execProspectLog') && code.includes('execProspectTime'),'Prospecting needs logging and time entry actions');
+assert(code.includes('execProspectLog') && !code.includes('execProspectTime'),'Prospecting retains call logging without time-entry actions');
 assert(code.includes('todayCampaigns=need.filter'),'Due today must show the four-week campaign breakdown');
 assert(code.includes('todayOther=need.filter'),'Due today must show non-campaign assigned work separately');
 assert(code.includes('const all=allRaw.map'),'Snapshot normalizes assignment dates without merging distinct saved tasks');
@@ -226,3 +226,5 @@ assert(code.includes("!rmTxnValidName(agent)"),'Missing, placeholder or None Non
 assert(code.includes("status==='REMOVED'"),'Removed Realtor contacts may not remain outstanding');
 assert(code.includes("file.outstanding++"),'Count unresolved buyer and listing calls separately');
 assert(code.includes("watcher.observe(modal"),'Counter refreshes when original call workbench closes');
+
+assert(code.includes('execGrowActions')&&code.includes('execScoreFocus')&&code.includes('execProtectAccounts'),'Today exposes protection, growth and scorecard actions');
