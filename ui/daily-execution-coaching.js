@@ -899,12 +899,12 @@ function executionDates(d){
 }
 
 
-let handoffRows=null,handoffBusy=false,handoffChecked=0;
+let handoffRows=null,handoffBusy=false,handoffChecked=0,handoffPromise=null;
 async function fetchHandoffRows(force=false){
- if(handoffBusy||(!force&&Date.now()-handoffChecked<30000))return;
- handoffBusy=true;try{
+ if(handoffBusy)return handoffPromise;if(!force&&Date.now()-handoffChecked<30000)return;
+ handoffBusy=true;handoffPromise=(async()=>{try{
   let out=[];for(let offset=0;offset<20000;offset+=1000){const page=await sbFetch('rm_lp_flags?select=id,agent_name,lp,note,lp_note,resolved,created_at,due_date,introduction_at,lp_note_at,resolved_at&created_by=eq.Amanda&order=id.asc&limit=1000&offset='+offset);if(!Array.isArray(page))throw Error('Handoff source unavailable');out.push(...page);if(page.length<1000){handoffRows=out;break}if(offset===19000)throw Error('Handoff list exceeded safe limit')}
- }catch(e){handoffRows=null}finally{handoffBusy=false;handoffChecked=Date.now();updateHandoffCount();renderBusinessResults()}
+ }catch(e){handoffRows=null}finally{handoffBusy=false;handoffChecked=Date.now();updateHandoffCount();renderBusinessResults()}})();return handoffPromise;
 }
 function updateHandoffCount(){const count=$('execHandoffCount');if(count)count.textContent=handoffRows===null?'Not verified ↗':handoffRows.filter(x=>!x.resolved).length+' open ↗'}
 function partnerLabel(n){return typeof window.rmFormatPartnerName==='function'?window.rmFormatPartnerName(n):String(n||'Agent not recorded')}
@@ -940,7 +940,7 @@ function executionRoute(route){
  if(route==='meetings')return openActivityDetail('meetings');
  if(route==='handoff')return showReferralHandoffStatus();
  if(route==='grow'&&window.rmGrowthCommand?.openWeekly)return window.rmGrowthCommand.openWeekly();
- if(route==='protect'&&window.rmGrowthCommand?.openRecovery)return window.rmGrowthCommand.openRecovery();
+ if(route==='protect'&&window.rmGrowthCommand?.openRecovery){const g=window.rmGrowthCommand;g.open();g.view('protect');const section=document.getElementById('rmRecoveryLifecycle');if(section)section.open=true;return;}
  if(['protect','grow','near'].includes(route)){const g=window.rmGrowthCommand;if(g){g.open();g.view(route);return}return window.switchTab('portfolio')}
 }
 function renderExecutionDates(d){
@@ -1284,6 +1284,7 @@ function renderBusinessResults(){
  const cases=g?.ready?g.cases:null;
  const verified=cases?.filter(c=>c.evidence?.some(l=>range(l.date_added)))??null;
  const overdue=loaded&&fullVerified&&sourceWarnings.length===0?(detailGroups[0]?.[1]||[]):null;
+ const openFollow=loaded&&!sourceWarnings.includes('Outstanding assignments')?queue.filter(q=>/follow.up|campaign|weekly.*call|growth/i.test(String(q.activity_type||''))):null;
  const tiles=[
  ['Referrals received · assigned accounts',refs,r=>partnerLabel(r.referral_partner_name)+' · '+String(r.date_added).slice(0,10)],
  ['Buyer introductions received',intros,r=>partnerLabel(r.agent_name)+' · LP '+r.lp+' · '+String(r.introduction_at).slice(0,10)],
@@ -1296,6 +1297,7 @@ function renderBusinessResults(){
  ['Verified retention · later referral',verified,r=>partnerLabel(r.agent_name)+' · '+r.evidence.filter(l=>range(l.date_added)).length+' subsequent keyed referral(s)'],
  ['Top 10 documented plans',sameWeek?g.plans:null,r=>partnerLabel(r)],
  ['Priority agents with live conversations',sameWeek?g.contact:null,r=>partnerLabel(g.names.find(n=>String(n).trim().toLowerCase().replace(/\s+/g,' ')===r)||r)],
+ ['Open relationship follow-ups',openFollow,r=>partnerLabel(r.agent_name)+' · '+r.activity_type+' · '+(r.work_date||'Date missing')],
  ['Overdue commitments · current',overdue,r=>partnerLabel(r.agent_name||r['Agent / Item'])+' · '+(r.activity_type||r.Category||'Follow-up')+' · '+(r.work_date||r['Due Date']||'Date missing')],
  ['C-to-B migrations',data?.migrations?data.migrations.filter(r=>range(r.migration_date)):null,r=>partnerLabel(r.agent_name)+' · '+r.migration_date]
  ];
@@ -1303,7 +1305,7 @@ function renderBusinessResults(){
  const bar=document.createElement('div');bar.className='execRow';
  const title=document.createElement('strong');title.textContent='Weekly results · '+week+' – '+end;
  const date=document.createElement('input');date.type='date';date.value=week;date.setAttribute('aria-label','Weekly results starting Monday');date.onchange=()=>{if(!date.value)return;directorWeek=weekStart(date.value);directorMetric=null;window.rmGrowthCommand?.selectWeek?.(directorWeek);renderBusinessResults()};bar.append(title,date);host.append(bar);
- const note=document.createElement('p');note.textContent='Select a result to review its supporting records. Current outstanding commitments stay visible regardless of selected week. Unavailable sources never count as zero.';host.append(note);
+ const note=document.createElement('p');note.textContent='Select a result to review its supporting records. Current outstanding commitments stay visible regardless of selected week. Unavailable sources never count as zero. No zero substituted. Follow-up completion rate cannot be confirmed without a verified due-date cohort.';host.append(note);
  const grid=document.createElement('div');grid.className='execMetrics';
  const details=document.createElement('section');details.id='execWeeklyRecords';
  function show(index){directorMetric=index;details.replaceChildren();if(index===null)return;const [label,records,format]=tiles[index];const h=document.createElement('h3');h.textContent=label;details.append(h);if(records===null){const p=document.createElement('p');p.textContent='Source unavailable or selected week not yet loaded.';details.append(p);return}if(!records.length){const p=document.createElement('p');p.textContent='No matching records.';details.append(p)}for(const record of records){const p=document.createElement('p');p.textContent=format?format(record):partnerLabel(record.agent_name)+' · '+(record.act_type||'')+' · '+(record.outcome||'')+' · '+(record.act_date||'');details.append(p)}}
