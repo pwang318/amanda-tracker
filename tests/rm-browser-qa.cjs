@@ -1,0 +1,65 @@
+'use strict';
+const {chromium}=require('playwright'),fs=require('node:fs'),http=require('node:http'),path=require('node:path'),assert=require('node:assert/strict');
+const root=process.cwd(),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png'};
+const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+new URL(req.url,'http://local').pathname);if(!file.startsWith(root+path.sep)&&file!==root){res.writeHead(403);return res.end()}if(fs.existsSync(file)&&fs.statSync(file).isDirectory())file=path.join(file,'index.html');if(!fs.existsSync(file)){res.writeHead(404);return res.end()}res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res)});
+const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),stamp=today+'T12:00:00Z';
+const profiles=Array.from({length:12},(_,i)=>({agent_name:'Fixture Agent '+(i+1),powerbi_level:'C',tier:'C',closes_past_year:1,total_leads_past_year:12-i,powerbi_last_seen_at:stamp,latest_lead_date:today,relationship_status:'active',next_growth_opportunity:'Secure next referral',growth_opportunity_deadline:today,last_meaningful_contact_date:today}));
+const assignments=profiles.map((p,i)=>({agent_name:p.agent_name,rm:i===11?'Nyny':'Amanda',lp:'Gavin',level:'C'}));
+const activity=[{id:'fixture-activity',agent_name:profiles[0].agent_name,act_type:'Cold Calls',act_date:today,outcome:'Talked',notes:'☎ Phone call',created_at:stamp}];
+let selection=null,recoveries=[],handoffs=[],writes=0,unexpectedWrites=0;
+function filter(rows,url){for(const [k,v] of url.searchParams){if(v.startsWith('eq.')&&k!=='select')rows=rows.filter(r=>String(r[k])===v.slice(3));if(v.startsWith('gte.'))rows=rows.filter(r=>String(r[k]||'')>=v.slice(4));if(v.startsWith('lte.'))rows=rows.filter(r=>String(r[k]||'')<=v.slice(4));}return rows.slice(Number(url.searchParams.get('offset')||0),Number(url.searchParams.get('offset')||0)+Number(url.searchParams.get('limit')||1000))}
+async function setup(page){
+ await page.route('**/*',async route=>{
+  const url=new URL(route.request().url()),method=route.request().method();
+  if(url.hostname==='127.0.0.1')return route.continue();
+  if(!url.pathname.includes('/rest/v1/'))return route.abort();
+  const table=url.pathname.split('/rest/v1/')[1];
+  let rows=table==='agent_profiles'?profiles:table==='agent_assignments'?assignments:table==='amanda_activities'?activity:table==='rm_weekly_growth'?(selection?[selection]:[]):table==='rm_recovery_cases'?recoveries:table==='rm_lp_flags'?handoffs:table==='powerbi_import_log'?[{imported_at:stamp,source_app:'core-team-tracker;raw=12;Channel=0;A=0;B=0;C=12;blank=0;other=0;reportVerified=1',rows_processed:12,errors:'0'}]:[];
+  if(method==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'*'}});
+  if(method==='POST'||method==='PATCH'){
+   if(table==='rm_weekly_growth'){const b=route.request().postDataJSON();selection={...selection,...b,revision:(selection?.revision||0)+1,updated_at:stamp};rows=[selection];writes++}
+   else if(table==='rm_recovery_cases'){const b=route.request().postDataJSON();recoveries=[{id:'fixture-case',opened_at:stamp,revision:1,...b}];rows=recoveries;writes++}
+   else if(table==='rm_lp_flags'){const b=route.request().postDataJSON();handoffs=[{id:'fixture-handoff',created_at:stamp,resolved:false,due_date:today,...b}];rows=handoffs;writes++}
+   else{unexpectedWrites++;rows=[];}
+  }else if(method==='GET')rows=filter(rows,url);
+  else rows=[];
+  return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','content-type':'application/json'},body:JSON.stringify(rows)});
+ });
+}
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:900},timezoneId:'America/New_York'});await setup(page);
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
+  await page.locator('#execCategoryGrid').waitFor({state:'attached',timeout:45000});
+  await page.waitForFunction(()=>window.rmGrowthCommand?.state?.loaded===true,{timeout:45000});
+  await page.evaluate(()=>window.rmGrowthCommand.openWeekly());
+  await page.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});
+  await page.getByRole('button',{name:'Use ranked suggestions'}).waitFor({state:'visible',timeout:30000});
+  await page.getByRole('button',{name:'Use ranked suggestions'}).click();
+  await page.getByRole('button',{name:'Save weekly selection'}).click();
+  await page.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:30000});
+  assert.equal(selection.agent_names.length,10);assert(!selection.agent_names.includes(profiles[11].agent_name));assert.equal(writes,1);
+  console.log('PASS desktop Top 10 selection and shared save via isolated fixture');
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'America/New_York'});await setup(mobile);const mobileErrors=[];mobile.on('pageerror',e=>mobileErrors.push(e.message));
+  await mobile.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
+  await mobile.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:45000});
+  await mobile.evaluate(()=>window.rmGrowthCommand.openWeekly());
+  await mobile.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});
+  const mobileWidth=await mobile.locator('#rmSuggestedTop10').evaluate(el=>({width:el.getBoundingClientRect().width,viewport:innerWidth}));
+  assert(mobileWidth.width<=mobileWidth.viewport+2,'Top 10 panel overflows mobile viewport');
+  console.log('PASS second browser context loads saved Top 10 and mobile panel fits');
+  await page.evaluate(()=>window.switchTab('week'));
+  await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});
+  const titles=await page.locator('#execCategoryGrid button').allTextContents();
+  for(const title of ['New contract calls','CTC calls','Tuesday transaction updates','4-week campaigns','Daily prospecting','Account protection','Growth opportunities','Referral handoffs','Overdue commitments','Meetings held today'])assert(titles.some(x=>x.includes(title)),'Missing tile '+title);
+  await page.locator('#execCategoryGrid button').filter({hasText:'Referral handoffs'}).click();
+  await page.getByText('Outgoing RM → LP handoffs',{exact:true}).waitFor({state:'visible',timeout:15000});
+  await page.getByRole('button',{name:'New handoff / introduction'}).waitFor({state:'visible'});
+  console.log('PASS all ten tiles rendered; outgoing handoff drilldown opens');
+  console.log('Browser uncaught errors (desktop/mobile): '+errors.length+'/'+mobileErrors.length+'; blocked unrelated fixture writes: '+unexpectedWrites);
+  if(errors.length||mobileErrors.length)throw Error('Browser exceptions: '+[...new Set([...errors,...mobileErrors])].slice(0,8).join(' | '));
+ }finally{await browser.close();server.close();}
+})().catch(e=>{console.error(e.stack);server.close();process.exitCode=1});
