@@ -16152,7 +16152,7 @@ async function renderOfficial(force){
     const target=danielTierMilestone(now),tierScore=danielTierCountScore(counts,target);
     const weighted=Math.round((tierScore.total+ratioPts+activePts)*10)/10;
 
-    window.rmV429ScoreData={active:active,activePartners:activePartners,activePartnerCount:activePartnerCount,matchedAgentCount:sourceRows.length,unmatchedAgentCount:Math.max(0,total-sourceRows.length),monthlyLeadCount:monthlyLeadCount,projectedLeadCount:projectedLeadCount,leadsPerActiveAgent:referralRate,ratioTarget:ratioTarget,monthLeads:scoredMonthLeads,syncedMonthLeadCount:scoredMonthLeads.length,counts:counts,total:total,target:target,sourceStamp:(meta&&meta.imported_at?String(meta.imported_at).slice(0,10):'latest synced portfolio')};
+    window.rmV429ScoreData={weighted:weighted,tierPoints:tierScore.total,ratioPoints:ratioPts,activePoints:activePts,active:active,activePartners:activePartners,activePartnerCount:activePartnerCount,matchedAgentCount:sourceRows.length,unmatchedAgentCount:Math.max(0,total-sourceRows.length),monthlyLeadCount:monthlyLeadCount,projectedLeadCount:projectedLeadCount,leadsPerActiveAgent:referralRate,ratioTarget:ratioTarget,monthLeads:scoredMonthLeads,syncedMonthLeadCount:scoredMonthLeads.length,counts:counts,total:total,target:target,sourceStamp:(meta&&meta.imported_at?String(meta.imported_at).slice(0,10):'latest synced portfolio')};
     const sourceStamp=(meta&&meta.imported_at?String(meta.imported_at).slice(0,10):'latest synced portfolio')+(acknowledgedNov9?' · 136 source agents, 131 matched profiles; 5 unmatched records monitored in Director':'');
     const roadmap=[
       {label:'9/30 Target',Channel:2,A:14,B:21},
@@ -16176,6 +16176,7 @@ async function renderOfficial(force){
       +'<div class="rm-score-focus" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:12px 0"><button type="button" onclick="rmV429OpenScoreDetail(\'leads\')" style="text-align:left;border:1px solid #E5DDF0;border-radius:10px;padding:10px;background:#FBF9FD;cursor:pointer"><b>Referral leads</b><div>'+monthlyLeadCount+' / '+Math.ceil(1.15*total)+' minimum (1.15 per active agent) · '+Math.max(0,Math.ceil(1.15*total)-monthlyLeadCount)+' to go</div><small>1.15 per active agent remains the scorecard target</small></button><button type="button" onclick="rmV429OpenScoreDetail(\'B\')" style="text-align:left;border:1px solid #E5DDF0;border-radius:10px;padding:10px;background:#FBF9FD;cursor:pointer"><b>B-tier milestone</b><div>'+counts.B+' / '+target.B+' · '+Math.max(0,target.B-counts.B)+' to go</div><small>'+target.label+' target · open tier detail</small></button><button type="button" onclick="switchTab(\'new\')" style="text-align:left;border:1px solid #E5DDF0;border-radius:10px;padding:10px;background:#FBF9FD;cursor:pointer"><b>Active agent goal</b><div>'+activePartnerCount+' / 200 · '+Math.max(0,200-activePartnerCount)+' to go</div><small>Open new-agent work</small></button></div>' +'<div class="rm-score-roadmap">'+roadmap.map(m=>'<div class="rm-score-milestone '+(m.label===target.label?'current':'')+'"><b>'+m.label+'</b><span>'+m.Channel+' Channel · '+m.A+' A · '+m.B+' B</span></div>').join('')+'</div>';
     rmV428OfficialHTML=html;rmV428OfficialAt=Date.now();
     if(host.innerHTML!==html)host.innerHTML=html;
+    window.dispatchEvent(new Event('rm-scorecard-updated'));
   }catch(err){
     console.error('V426 official scorecard',err);
     window.rmV429ScoreData=null;rmV428OfficialHTML=null;rmV428OfficialAt=0;host.innerHTML='<div class="no-data">Scorecard data unavailable or refresh failed. No cached or zero score will be used for compensation. <button class="btn-sm" type="button" onclick="rmV428RenderOfficialScorecard(true)">Retry</button></div>';
@@ -21914,7 +21915,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261111-names1"></script><script defer src="./ui/compact-workspace.js?v=20261111-grouped-style3"></script><script defer src="./ui/daily-execution-coaching.js?v=20261203-compact-today"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261110-funnel5"></script><script defer src="./ui/scorecard-source-summary.js?v=20261110-source6"></script>
+<script defer src="./ui/rm-name-display.js?v=20261111-names1"></script><script defer src="./ui/compact-workspace.js?v=20261111-grouped-style3"></script><script defer src="./ui/daily-execution-coaching.js?v=20261203-protect-grow-score"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261110-funnel5"></script><script defer src="./ui/scorecard-source-summary.js?v=20261110-source6"></script>
 
 
 <script defer src="./ui/relationship-activity-fields.js?v=20261118-ae3"></script>
