@@ -495,6 +495,7 @@ function paintImportedCallCounters(){
   button.setAttribute('aria-label',label+' · '+(done?'Complete; open transaction history':data?data.outstanding+' outstanding calls':rmImportSummary.error?'Call outcomes unavailable':'Loading call outcomes'));
   button.classList.toggle('execTransactionComplete',done);
  }
+ window.dispatchEvent(new Event('rm-outstanding-changed'));
 }
 async function openManagementTemplate(kind,assignment){
  const isCtc=kind==='ctc',label=isCtc?'CLEAR TO CLOSE!':'NEW CONTRACT!';
