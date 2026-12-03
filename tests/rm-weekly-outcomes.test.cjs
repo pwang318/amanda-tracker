@@ -26,3 +26,18 @@ assert(growth.includes('revision=eq.')&&growth.includes('rm_weekly_growth'));
 assert(daily.includes('execHandoffCount')&&daily.includes('rm_lp_flags?select='));
 assert(daily.includes('No zero substituted.')&&daily.includes('Follow-up completion rate cannot be confirmed'));
 console.log('PASS: weekly dates, distinct conversations, retention evidence, meeting match, Tuesday count, name format, shared save guards');
+
+const txnCode=daily.slice(daily.indexOf('let rmTxnCache=null'),daily.indexOf('async function refreshImportedCallCounters'));
+const stamp='20261203090000',batch='RM-CTC-'+stamp,contractBatch='RM-CONTRACT-'+stamp;
+const snap=(id,batch,src,buyer,listing)=>({notes:'[TXN_ID:'+id+'][TXN_BATCH:'+batch+'][TXN_SOURCE:'+src+'][TXN_BUYER_AGENT:'+buyer+'][TXN_LISTING_AGENT:'+listing+']'});
+const call=(type,id,role,agent,outcome,status='COMPLETE')=>({act_type:type,agent_name:agent,outcome,notes:'[TXN_ID:'+id+'][TXN_ROLE:'+role+'][TXN_STATUS:'+status+']'});
+const snapshots=[snap('C1',batch,'RM Excel Import · CTC','Fixture Buyer Agent','Fixture Listing Agent'),snap('C1',batch,'RM Excel Import · CTC','Fixture Buyer Agent','Fixture Listing Agent'),snap('OLD','RM-CTC-20261101090000','RM Excel Import · CTC','Old Agent','Old Listing'),snap('N1',contractBatch,'RM Excel Import · New Contract','Fixture Buyer Agent','None None')];
+let txnActivity=[call('CTC Call','C1','buyer','Fixture Buyer Agent','Connected'),call('CTC Call','C1','listing','Wrong Agent','Connected'),call('Under Contract Call','N1','buyer','Fixture Buyer Agent','Pending')];
+const read=new Function('iso','sbFetch',txnCode+'return rmReadLatestTransactions;')(()=> '2026-08-01',async query=>query.includes('eq.Transaction')?snapshots:txnActivity);
+(async()=>{
+ let state=await read(true);
+ assert.equal(state.ctc.count,1,'Old import and duplicate snapshot excluded');assert.equal(state.ctc.outstanding,1,'One completed buyer call cannot clear listing side');assert.equal(state.contract.outstanding,1,'Placeholder listing does not count; pending buyer call remains');
+ txnActivity.push(call('CTC Call','C1','listing','Fixture Listing Agent','Connected'),call('Under Contract Call','N1','buyer','Fixture Buyer Agent','Connected'));
+ state=await read(true);assert.equal(state.ctc.outstanding,0);assert.equal(state.ctc.completed,2);assert.equal(state.contract.outstanding,0);
+ console.log('PASS transaction latest-batch, duplicate, role, correct agent, placeholder and both-side completion fixtures');
+})().catch(e=>{console.error(e);process.exitCode=1});
