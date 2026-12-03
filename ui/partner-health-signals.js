@@ -7,7 +7,8 @@
   const refresh = root.querySelector('[data-partner-signal-refresh]');
   const alertsOnly = root.querySelector('[data-partner-signal-alerts]');
   const more = root.querySelector('[data-partner-signal-more]');
-  let visibleLimit = 10;
+  let visibleLimit = 5;
+  const displayPartner = value => {const clean=String(value||'').trim().replace(/\s+/g,' ');const title=x=>x.replace(/[^\s,\-']+/g,w=>/^(II|III|IV)$/i.test(w)?w.toUpperCase():w===w.toUpperCase()||w===w.toLowerCase()?w.charAt(0).toUpperCase()+w.slice(1).toLowerCase():w);if(clean.includes(','))return title(clean.replace(/\s*,\s*/,', '));const parts=clean.split(' ');if(parts.length<2)return title(clean);const suffix=/^(Jr\.?|Sr\.?|II|III|IV)$/i.test(parts.at(-1))?parts.pop():'';const last=parts.pop();return title(last+(suffix?' '+suffix:'')+', '+parts.join(' '));};
   const day = 86400000;
   const key = name => String(name || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
   const dateKey = date => new Intl.DateTimeFormat('en-CA', {
@@ -110,13 +111,13 @@
   function render() {
     host.replaceChildren();
     const alerts = rows.filter(row => row.slowdown || row.risk);
-    summary.textContent = rows.length ? 'View agent details (' + rows.length + ')' : 'View agent details';
+    summary.textContent = rows.length ? 'Referral report (' + rows.length + ' accounts)' : 'Referral report';
     const visible = alertsOnly.checked ? alerts : rows;
     for (const row of visible.slice(0, visibleLimit)) {
       const {partner, counts, slowdown, verified, comparable, through, days, last, risk} = row;
       const item = document.createElement('li');
       const heading = document.createElement('strong');
-      heading.textContent = partner.name;
+      heading.textContent = displayPartner(partner.name);
       const pace = comparable ? counts.recent + ' referrals in 30 days · ' + counts.earlier +
         ' in the prior 90 days (' + (counts.earlier / 3).toFixed(1) + ' per 30 days)' +
         (verified ? '' : ' · historical through ' + dateAt(through)) : 'Referral pace unavailable';
@@ -124,7 +125,7 @@
         ' · current active status unverified' : 'No qualifying date available') : 'Last qualifying event ' + dateAt(last) +
         ' · ' + (days > 0 ? days + ' days to inactive on ' : 'Inactive since ') + dateAt(last + 90 * day);
       const next = 'Ask about current buyers and any service issues. Record the response and a dated next step.';
-      item.append(heading, ' · ' + [slowdown && 'Referral slowdown', risk && 'Active status at risk', pace, active].filter(Boolean).join(' · '));
+      const detail=document.createElement('div');detail.className='rm-signal-detail';detail.textContent=[slowdown && 'Referral slowdown',risk && 'Active status at risk',comparable ? counts.recent+' recent / '+counts.earlier+' prior referrals' : 'Referral data unavailable',days===null?'Status unverified':days>0?days+' days to inactive':'Inactive by report'].filter(Boolean).join(' · ');const evidence=document.createElement('details');const label=document.createElement('summary');label.textContent='Evidence';const copy=document.createElement('p');copy.textContent=pace+' · '+active;evidence.append(label,copy);item.append(heading,detail,evidence);
       if (slowdown || risk) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -140,7 +141,7 @@
           form.elements.next.value = next;
           form.elements.response.focus();
         };
-        item.append(' · ' + next + ' ', button);
+        item.append(button);
       }
       host.append(item);
     }
@@ -166,7 +167,7 @@
       rows = result.results;
       const flagged = rows.filter(row => row.slowdown || row.risk).length;
       status.textContent = result.crmReady && result.profileFresh ?
-        flagged + ' flagged for follow-up' : 'Live alerts pending source refresh';
+        flagged + ' flagged for follow-up' : 'Source data needs refresh — no current risk assessment available.';
       sources.textContent = [
         'Realtor CRM data through ' + (Number.isFinite(result.latest) ? dateAt(result.latest) : 'unavailable'),
         'Portfolio snapshot ' + (Number.isFinite(result.stamp) ? dateKey(new Date(result.stamp)) : 'unavailable'),
@@ -184,7 +185,7 @@
     }
   }
   refresh.addEventListener('click', load);
-  alertsOnly.addEventListener('change', () => { visibleLimit = 10; render(); });
-  more.addEventListener('click', () => { visibleLimit += 10; render(); });
+  alertsOnly.addEventListener('change', () => { visibleLimit = 5; render(); });
+  more.addEventListener('click', () => { visibleLimit += 5; render(); });
   void load();
 })();
