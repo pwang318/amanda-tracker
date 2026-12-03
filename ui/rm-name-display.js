@@ -10,7 +10,11 @@ const selector=[
  '.execManagerTask > strong',
  '.rm-v312-name',
  '.contact-name',
- '.rmGrowAgentName'
+ '.rmGrowAgentName',
+ '.rmGrowTable td:first-child .rmGrowAgentLink',
+ '#rmSuggestedTop10 [data-agent-label]',
+ '#rmRecoveryLifecycle [data-agent-label]',
+ '#execWeeklyRecords [data-agent-label]'
 ].join(',');
 function displayName(value){
  return String(value||'').split(/(\s+|-|')/).map(part=>{
@@ -23,13 +27,27 @@ function displayName(value){
   return part;
  }).join('');
 }
+function partnerLabel(value){
+ const input=String(value||'').trim().replace(/\s+/g,' ');
+ if(!input||/^(unknown|unassigned|realtor not recorded|agent not recorded|general|rm tracker)$/i.test(input))return displayName(input);
+ const comma=input.indexOf(',');
+ if(comma>=0)return displayName(input.slice(0,comma).trim())+', '+displayName(input.slice(comma+1).trim());
+ // Explicitly preserve company/team names and non-person records rather than guessing.
+ if(/\b(team|group|realty|properties|homes|partners|llc|inc|brokerage)\b/i.test(input))return displayName(input);
+ const parts=input.split(' ');if(parts.length<2)return displayName(input);
+ let suffix='';if(/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(parts.at(-1)))suffix=parts.pop();
+ if(parts.length<2)return displayName(input);
+ let last=parts.pop();while(parts.length>1&&/^(de|del|da|dos|das|di|van|von|der|den|la|le)$/i.test(parts.at(-1)))last=parts.pop()+' '+last;
+ return displayName(last)+(suffix?' '+displayName(suffix):'')+', '+displayName(parts.join(' '));
+}
+window.rmFormatPartnerName=partnerLabel;
 function updateLabel(el){
  if(el.closest('input,textarea,select,[contenteditable="true"]'))return;
  const node=Array.from(el.childNodes).find(n=>n.nodeType===Node.TEXT_NODE&&n.nodeValue.trim());
  if(!node)return;
  const original=node.nodeValue;
  const pieces=original.split(' · ');
- const revised=displayName(pieces[0])+(pieces.length>1?' · '+pieces.slice(1).join(' · '):'');
+ const revised=partnerLabel(pieces[0])+(pieces.length>1?' · '+pieces.slice(1).join(' · '):'');
  if(original!==revised)node.nodeValue=revised;
 }
 let queued=false;
