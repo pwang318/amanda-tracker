@@ -940,7 +940,7 @@ function executionRoute(route){
  if(route==='meetings')return openActivityDetail('meetings');
  if(route==='handoff')return showReferralHandoffStatus();
  if(route==='grow'&&window.rmGrowthCommand?.openWeekly)return window.rmGrowthCommand.openWeekly();
- if(route==='protect'&&window.rmGrowthCommand?.openRecovery){const g=window.rmGrowthCommand;g.open();g.view('protect');const section=document.getElementById('rmRecoveryLifecycle');if(section)section.open=true;return;}
+ if(route==='protect'&&window.rmGrowthCommand?.openRecovery)return window.rmGrowthCommand.openRecovery();
  if(['protect','grow','near'].includes(route)){const g=window.rmGrowthCommand;if(g){g.open();g.view(route);return}return window.switchTab('portfolio')}
 }
 function renderExecutionDates(d){
@@ -1166,13 +1166,18 @@ function render(){
  }
  // Direct links to existing live worklists, without introducing duplicate saved records.
  const addWorkTile=(label,value,action)=>{const b=document.createElement('button');b.type='button';b.className='execCategoryBtn';const name=document.createElement('span');name.textContent=label;const count=document.createElement('strong');count.textContent=value;b.append(name,count);b.onclick=action;grid.append(b)};
- addWorkTile('Overdue commitments',sourceWarnings.length?'Check source ↗':late.length+' open ↗',()=>showDetail('section:0'));
- addWorkTile('Daily prospecting',offNow?'PTO':Math.max(0,25-cold)+' calls left ↗',()=>openProspectList());
- addWorkTile('Meetings held today',sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openActivityDetail('meetings'));
+ addWorkTile('Overdue commitments',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':late.length+' open ↗',()=>showDetail('section:0'));
+ addWorkTile('Daily prospecting',offNow?'PTO':!loaded||sourceWarnings.includes('Logged activities')?'Not verified ↗':Math.max(0,25-cold)+' calls left ↗',()=>openProspectList());
+ addWorkTile('Meetings held today',!loaded||sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openActivityDetail('meetings'));
  addWorkTile('Growth opportunities','Checking ↗',()=>executionRoute('near'));grid.lastElementChild.querySelector('strong').id='execGrowthCount';
  addWorkTile('Account protection','Checking ↗',()=>executionRoute('protect'));grid.lastElementChild.querySelector('strong').id='execProtectCount';
  updateGrowthTileCounts();
  addWorkTile('Referral handoffs','Checking ↗',()=>executionRoute('handoff'));grid.lastElementChild.querySelector('strong').id='execHandoffCount';updateHandoffCount();void fetchHandoffRows();
+ // Keep the ten primary actions visible. Additional existing workflows remain accessible in their own disclosure.
+ const primary=new Set(['4-week campaigns','New contract calls','CTC calls','Tuesday transaction updates']);
+ let other=$('execOtherWorklists');if(!other){other=document.createElement('details');other.id='execOtherWorklists';const sum=document.createElement('summary');sum.textContent='Additional worklists';const wrap=document.createElement('div');wrap.className='execCategoryGrid';other.append(sum,wrap);grid.after(other)}
+ const extra=other.querySelector('div');extra.replaceChildren();for(const b of [...grid.querySelectorAll('[data-category]')]){if(!primary.has(b.querySelector('span')?.textContent?.trim()))extra.append(b)}
+ other.hidden=!extra.children.length;
  paintImportedCallCounters();
  if(!rmImportSummary.checked&&!rmImportSummary.busy)refreshImportedCallCounters(true);
  else if(Date.now()-rmImportSummary.checked>60000&&!rmImportSummary.busy)refreshImportedCallCounters(true);
