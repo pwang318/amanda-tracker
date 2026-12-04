@@ -19075,7 +19075,7 @@ function v390RenderSimplePortfolio(legacyHtml,reportingWasOpen){
   const legacy=legacyHtml||'<div class="no-data">Reporting data unavailable.</div>';
   body.innerHTML=`
     <section class="pf390-panel" data-pf390-panel="overview">
-      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;background:#f3eefa;border:1px solid #e2d8f0;border-radius:10px;padding:11px 13px;margin-bottom:12px"><div><strong style="font-size:12px;color:#4b2a72">All active C relationships</strong><div style="font-size:11px;color:#665276">Complete current C portfolio, including relationships that have not yet reached retained status. B, A, and Channel accounts are excluded.</div></div><button class="btn-primary" onclick="window.rmGrowthCommand&&window.rmGrowthCommand.open()">Work C growth opportunities →</button></div>
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;background:#f3eefa;border:1px solid #e2d8f0;border-radius:10px;padding:11px 13px;margin-bottom:12px"><div><strong style="font-size:12px;color:#4b2a72">All active C relationships</strong><div style="font-size:11px;color:#665276">Complete current C portfolio, including relationships that have not yet reached retained status. B, A, and Channel accounts are excluded.</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn-sm" onclick="window.rmOpenMeetingPlan?.()">Who to invite →</button><button class="btn-primary" onclick="window.rmGrowthCommand&&window.rmGrowthCommand.open()">Work C growth opportunities →</button></div></div>
       ${needsAttention.length?'<div class="pf390-action-banner"><div><strong>'+needsAttention.length+' partner'+(needsAttention.length===1?' needs':'s need')+' attention.</strong><span>Start with the Work List.</span></div><button class="btn-primary" onclick="v390ShowPortfolioView(\'work\')">Open Work List</button></div>':''}
       <div class="pf390-stat-grid">
         ${v390Metric('Active C Agents',total,'All eligible C accounts from latest Power BI',"v390ShowPortfolioView('directory')")}
@@ -19108,6 +19108,7 @@ function v390RenderSimplePortfolio(legacyHtml,reportingWasOpen){
       <div class="pf390-directory-table"><div class="pf390-directory-head"><div>Partner</div><div>Tier</div><div>Health</div><div>Last touch</div><div>Last lead</div><div>Next move</div><div></div></div><div id="pf390DirectoryRows">${rows.slice().sort((a,b)=>v390TierRank(a.tier)-v390TierRank(b.tier)||String(a.name||'').localeCompare(String(b.name||''))).map(v390DirectoryRow).join('')||workEmpty}</div></div>
     </section>`;
   v390ShowPortfolioView(window._pf390PortfolioView||'overview');
+  window.dispatchEvent(new Event('rm-portfolio-rendered'));
 }
 window.v390RenderSimplePortfolio=v390RenderSimplePortfolio;
 async function v390LoadPortfolioReview(){
@@ -21871,7 +21872,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261111-names1"></script><script defer src="./ui/compact-workspace.js?v=20261203-event-cleanup"></script><script defer src="./ui/daily-execution-coaching.js?v=20261204-rotation"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261110-funnel5"></script><script defer src="./ui/scorecard-source-summary.js?v=20261110-source6"></script>
+<script defer src="./ui/rm-name-display.js?v=20261111-names1"></script><script defer src="./ui/compact-workspace.js?v=20261204-portfolio-count-v2"></script><script defer src="./ui/daily-execution-coaching.js?v=20261204-meeting-worklists-v2"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261110-funnel5"></script><script defer src="./ui/scorecard-source-summary.js?v=20261110-source6"></script>
 
 
 <script defer src="./ui/relationship-activity-fields.js?v=20261118-ae3"></script>
