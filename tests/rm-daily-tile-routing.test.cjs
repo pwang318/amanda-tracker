@@ -123,8 +123,8 @@ assert(code.includes('historicalCatchupUnverified'), 'All historical catch-up re
 assert(code.includes('sourceWarnings.length===0&&fullVerified'), 'Last verified refresh requires every source to succeed');
 assert(code.includes('observe(root,{childList:true,subtree:false})'), 'Daily dashboard must not observe all document subtree changes');
 
-assert(code.includes('New Realtor prospecting · view call list'),'The single prospecting section clearly names the call list');
-assert(code.includes('<summary>New Realtor prospecting · view call list</summary>'),'Single prospecting list provides clear expand-to-view action');
+assert(code.includes(' / 25 logged · Open call list'),'The single prospecting tile clearly names the call list and shows progress');
+assert(code.includes("addWorkTile('Daily prospecting'")&&code.includes('()=>openProspectList()'),'Single prospecting tile opens the authoritative call list');
 assert(!code.includes('New Realtor prospect list <small>Assigned outreach</small>'),'No misleading zero-review prospect tile');
 assert(!code.includes('showInlineProspects'),'Do not clone the authoritative Realtor call list');
 
