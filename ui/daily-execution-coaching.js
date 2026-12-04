@@ -694,7 +694,7 @@ function taskList(title,rows,empty,showHeading=true){
   grouped.get(k).items.push({q,i});
  });
  const cards=[...grouped.values()].map(group=>{
-  const readableName=typeof nameCase==='function'?nameCase(group.agent):group.agent.toLowerCase().replace(/\b\w/g,x=>x.toUpperCase());
+  const readableName=partnerLabel(group.agent);
   const tasks=group.items.map(({q,i})=>{
    const type=String(q.Category||q.activity_type||'Assigned work');
    const rawReason=String(q.reason||'').trim();
@@ -924,11 +924,40 @@ async function showReferralHandoffStatus(){
  if(handoffRows?.some(x=>x.resolved)){const history=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Final outcomes';history.append(sum);for(const row of handoffRows.filter(x=>x.resolved)){const p=document.createElement('p');p.textContent=partnerLabel(row.agent_name)+' · '+row.lp+' · '+row.lp_note+' · '+String(row.resolved_at||'').slice(0,10);history.append(p)}list.append(history)}
  detail.scrollIntoView({behavior:'smooth',block:'start'});
 }
+function renderGuidedPriorities(){
+ const grid=$('execCategoryGrid');if(!grid)return;
+ const groups=[
+ ['Catch up','Finish promised commitments and transaction calls first.',['Overdue commitments','Tuesday transaction updates','New contract calls','CTC calls','4-week campaigns']],
+ ['Protect','Start with the five highest-risk relationships.',['Account protection']],
+ ['Grow','Work the shared weekly growth list; aim for five distinct live conversations.',['Growth opportunities']],
+ ['Generate','Use the ranked prospect list, secure introductions and hold meetings.',['Daily prospecting','Referral handoffs','Meetings held today']]
+ ];
+ let host=$('execGuidedGroups');if(!host){host=document.createElement('div');host.id='execGuidedGroups';grid.before(host)}
+ // Move existing controls rather than duplicate worklists. Return them to the grid
+ // on refresh before its normal renderer replaces the controls.
+ const controls=[...grid.querySelectorAll('button'),...host.querySelectorAll('button')];
+ // The grid is the canonical container for transaction counter updates; keep the
+ // actual controls there and use CSS grid headings as separators.
+ host.replaceChildren();host.hidden=true;
+ for(const e of grid.querySelectorAll('.execGuideHeading'))e.remove();
+ const byLabel=new Map(controls.map(b=>[b.querySelector('span')?.textContent?.trim(),b]));
+ for(const [title,hint,labels] of groups){
+  const h=document.createElement('div');h.className='execGuideHeading';h.style.cssText='grid-column:1/-1;padding:8px 0 2px;border-top:1px solid #eee7f5';
+  const strong=document.createElement('strong');strong.textContent=title;const small=document.createElement('small');small.style.cssText='display:block;color:#675d75;font-size:12px';small.textContent=hint;h.append(strong,small);grid.append(h);
+  for(const label of labels){const b=byLabel.get(label);if(b)grid.append(b)}
+ }
+ const g=window.rmGrowthCommand?.dashboardSummary?.(),w=window.rmGrowthCommand?.weeklyResult?.();
+ const protect=grid.querySelector('#execProtectCount')?.parentElement,grow=grid.querySelector('#execGrowthCount')?.parentElement;
+ if(protect&&g?.ready&&g.protection.length)protect.title='Start with '+g.protection[0].name+' — '+g.protection[0].reason;
+ if(grow&&w?.ready)grow.title=w.names.length+' selected · '+(w.contact===null?'Live conversations unavailable':w.contact.length+'/5 live conversations');
+}
 function updateGrowthTileCounts(){
  const summary=window.rmGrowthCommand?.dashboardSummary?.();
  for(const [id,key,suffix] of [['execProtectCount','protectionCount',' to review ↗'],['execGrowthCount','growthCount',' near B ↗']]){
  const node=$(id);if(node)node.textContent=summary?.ready?summary[key]+suffix:'Not verified · View ↗';
  }
+ const w=window.rmGrowthCommand?.weeklyResult?.();if($('execGrowthCount')&&w?.ready)$('execGrowthCount').textContent=w.names.length+' selected · '+(w.contact===null?'Live unverified':w.contact.length+'/5 live')+' ↗';
+ const p=$('execProtectCount');if(p&&summary?.ready)p.textContent=Math.min(5,summary.protectionCount)+' priority · '+summary.protectionCount+' total ↗';
 }
 
 function executionRoute(route){
@@ -1148,7 +1177,7 @@ function render(){
   campaignShortcut.onclick=()=>showDetail('category:0');
  }
  const grid=$('execCategoryGrid');
- const nextTitle=$('execNextBestTitle'),nextHint=$('execNextBestHint'),nextGo=$('execNextBestGo');if(nextTitle&&nextHint&&nextGo){const verified=fullVerified&&!sourceWarnings.length;const focus=late.length?['Clear overdue commitments',late.length+' overdue · start with the oldest and confirm the next step.',()=>showDetail('section:0')]:need.length?['Complete today’s commitments',need.length+' due today · protect promised follow-ups.',()=>showDetail('section:1')]:!verified?['Verify today’s work','Some worklists could not be verified. Refresh before assuming work is complete.',()=>refresh(true)]:undated.length?['Set follow-up dates',undated.length+' undated commitments · agree on a specific next step.',()=>showDetail('section:5')]:['Protect referral relationships','Review contact gaps, competitor concerns and the next referral opportunity.',()=>window.rmOpenCWork?.('protect')];nextTitle.textContent=focus[0];nextHint.textContent=focus[1];nextGo.onclick=focus[2];}
+ const nextTitle=$('execNextBestTitle'),nextHint=$('execNextBestHint'),nextGo=$('execNextBestGo');if(nextTitle&&nextHint&&nextGo){const verified=fullVerified&&!sourceWarnings.length;const focus=late.length?['Clear overdue commitments',late.length+' overdue · start with the oldest and confirm the next step.',()=>showDetail('section:0')]:need.length?['Complete today’s commitments',need.length+' due today · protect promised follow-ups.',()=>showDetail('section:1')]:!verified?['Verify today’s work','Some worklists could not be verified. Refresh before assuming work is complete.',()=>refresh(true)]:undated.length?['Set follow-up dates',undated.length+' undated commitments · agree on a specific next step.',()=>showDetail('section:5')]:['Protect referral relationships','Review contact gaps, competitor concerns and the next referral opportunity.',()=>executionRoute('protect')];nextTitle.textContent=focus[0];nextHint.textContent=focus[1];nextGo.onclick=focus[2];}
  const visibleWorklists=new Set(['4-week campaigns','Relationship follow-ups','Weekly Realtor calls','New contract calls','CTC calls','Tuesday transaction updates','Meetings and growth plans','Portfolio attention reviews','Other assigned tasks']);
  grid.innerHTML=categoryRows.map((group,i)=>({group,i})).sort((a,b)=>{const order=['New contract calls','CTC calls','Tuesday transaction updates','Portfolio attention reviews','Relationship follow-ups','Weekly Realtor calls','Meetings and growth plans','4-week campaigns'];const rank=x=>{const n=order.indexOf(x.group[0]);return n<0?99:n};return rank(a)-rank(b)}).filter(({group})=>visibleWorklists.has(group[0])||group[1].length>0&&!['Catch-up assignments','New Realtor outreach assignments'].includes(group[0])).map(({group,i})=>'<button type="button" class="execCategoryBtn" data-category="'+i+'" aria-label="Open '+safe(group[0])+': '+group[1].length+' assignments"><span>'+safe(group[0])+'</span><strong>'+(['CTC calls','New contract calls'].includes(group[0])?'Checking latest import…':group[0]==='Tuesday transaction updates'?'Open Tuesday Updates ↗':group[1].length?group[1].length+' open ↗':fullVerified&&sourceWarnings.length===0?'✓ Complete':'Unable to verify · View ↗')+'</strong></button>').join('');
  grid.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{const category=categoryRows[Number(b.dataset.category)]?.[0];if(category==='CTC calls')return openManagementTemplate('ctc');if(category==='New contract calls')return openManagementTemplate('contract');if(category==='Tuesday transaction updates')return typeof window.switchTab==='function'?window.switchTab('tuesday'):showDetail('category:'+b.dataset.category);return showDetail('category:'+b.dataset.category)});
@@ -1169,7 +1198,7 @@ function render(){
  addWorkTile('Overdue commitments',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':late.length+' open ↗',()=>showDetail('section:0'));
  addWorkTile('Daily prospecting',offNow?'PTO':!loaded||sourceWarnings.includes('Logged activities')?'Not verified ↗':Math.max(0,25-cold)+' calls left ↗',()=>openProspectList());
  addWorkTile('Meetings held today',!loaded||sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openActivityDetail('meetings'));
- addWorkTile('Growth opportunities','Checking ↗',()=>executionRoute('near'));grid.lastElementChild.querySelector('strong').id='execGrowthCount';
+ addWorkTile('Growth opportunities','Checking ↗',()=>executionRoute('grow'));grid.lastElementChild.querySelector('strong').id='execGrowthCount';
  addWorkTile('Account protection','Checking ↗',()=>executionRoute('protect'));grid.lastElementChild.querySelector('strong').id='execProtectCount';
  updateGrowthTileCounts();
  addWorkTile('Referral handoffs','Checking ↗',()=>executionRoute('handoff'));grid.lastElementChild.querySelector('strong').id='execHandoffCount';updateHandoffCount();void fetchHandoffRows();
@@ -1178,6 +1207,7 @@ function render(){
  let other=$('execOtherWorklists');if(!other){other=document.createElement('details');other.id='execOtherWorklists';const sum=document.createElement('summary');sum.textContent='Additional worklists';const wrap=document.createElement('div');wrap.className='execCategoryGrid';other.append(sum,wrap);grid.after(other)}
  const extra=other.querySelector('div');extra.replaceChildren();for(const b of [...grid.querySelectorAll('[data-category]')]){if(!primary.has(b.querySelector('span')?.textContent?.trim()))extra.append(b)}
  other.hidden=!extra.children.length;
+ renderGuidedPriorities();
  paintImportedCallCounters();
  if(!rmImportSummary.checked&&!rmImportSummary.busy)refreshImportedCallCounters(true);
  else if(Date.now()-rmImportSummary.checked>60000&&!rmImportSummary.busy)refreshImportedCallCounters(true);
