@@ -249,19 +249,22 @@ function paint(){
  badge(nav('week'),overdue===null||due===null?null:overdue+due,overdue>0?'overdue':'open','Overdue and due today');
  badge(nav('tuesday'),known.length===3?total:null,'open','Transaction calls and Tuesday updates');
  const txBadge=nav('tuesday')?.querySelector('.rmOutstandingBadge');if(txBadge&&known.length<3&&total>0){const v=total+'+';if(txBadge.textContent!==v)txBadge.textContent=v;txBadge.title=total+' verified outstanding; other counts unavailable';txBadge.setAttribute('aria-label',txBadge.title)}
- const account=statusFor('Portfolio attention reviews'),follow=statusFor('Relationship follow-ups'),campaign=statusFor('4-week campaigns');
- badge(nav('portfolio'),account,'open','Portfolio attention assignments');
+ const accountQueue=statusFor('Portfolio attention reviews'),follow=statusFor('Relationship follow-ups'),campaign=statusFor('4-week campaigns');
+ const account=number(document.querySelector('[data-pf390-work="attention"] .pf390-count')?.textContent);
+ // My Accounts is the portfolio, not the generic daily assignments queue. Only show its actual verified count.
+ const portfolioBadge=el=>{if(!el)return;if(account===null){el.querySelector(':scope > .rmOutstandingBadge')?.remove();return}badge(el,account,'open','Partners needing attention')};
+ portfolioBadge(nav('portfolio'));
  const sub=k=>document.querySelector('.rmGroupSubnav [data-route="'+k+'"]');
  badge(sub('tuesday'),tue,'open','Tuesday updates',true);badge(sub('contract'),contract,'open','New contract calls',true);badge(sub('ctc'),ctc,'open','CTC calls',true);
- badge(sub('portfolio'),account,'open','Portfolio attention assignments',true);
+ portfolioBadge(sub('portfolio'));
  badge(document.querySelector('#rmDeskAssignmentDetails>summary'),overdue,'overdue','Overdue assignments');
- for(const [label,n] of [['Relationship follow-ups',follow],['4-week campaigns',campaign],['Weekly Realtor calls',statusFor('Weekly Realtor calls')],['Meetings and growth plans',statusFor('Meetings and growth plans')],['Portfolio attention reviews',account],['Tuesday transaction updates',tue],['New contract calls',contract],['CTC calls',ctc]]){
+ for(const [label,n] of [['Relationship follow-ups',follow],['4-week campaigns',campaign],['Weekly Realtor calls',statusFor('Weekly Realtor calls')],['Meetings and growth plans',statusFor('Meetings and growth plans')],['Portfolio attention reviews',accountQueue],['Tuesday transaction updates',tue],['New contract calls',contract],['CTC calls',ctc]]){
   const el=[...document.querySelectorAll('#execCategoryGrid [data-category], #execOtherWorklists [data-category]')].find(x=>x.querySelector('span')?.textContent.trim()===label);
   if(el){el.classList.toggle('rmWorkOutstanding',n!==null&&n>0);if(n!==null&&n>0){el.querySelector('strong')?.style.setProperty('color','#815000','important')}else el.querySelector('strong')?.style.removeProperty('color')}
  }
 }
 let timer;function schedule(){clearTimeout(timer);timer=setTimeout(paint,100)}
-function start(){paint();window.addEventListener('rm-workspace-changed',schedule);window.addEventListener('rm-outstanding-changed',schedule);[300,1200,3500,7000].forEach(ms=>setTimeout(paint,ms));}
+function start(){paint();window.addEventListener('rm-workspace-changed',schedule);window.addEventListener('rm-outstanding-changed',schedule);window.addEventListener('rm-portfolio-rendered',schedule);[300,1200,3500,7000].forEach(ms=>setTimeout(paint,ms));}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 window.addEventListener('rm-work-queue-changed',schedule);window.addEventListener('rm-execution-plan-ready',schedule);window.addEventListener('focus',schedule);document.addEventListener('click',schedule,true);
 })();
