@@ -733,7 +733,7 @@ function meetingRecommendations(d=iso()){
  const booked=meetingActs.filter(scheduledActivity),held=meetingActs.filter(heldMeeting);
  const matched=new Set(linkBookedToHeld(booked,held).map(x=>x.booked));
  const recent=(n,t)=>meetingActs.filter(a=>nameKey(a.agent_name)===nameKey(n)&&meetingFamily(a)===meetingFamily({act_type:t})).sort((a,b)=>String(b.act_date||'').localeCompare(String(a.act_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
- const outstanding=booked.filter(a=>!matched.has(a)&&!recent(a.agent_name,a.act_type).some(x=>/cancel|no.show|reschedul/i.test(x.outcome||'')&&String(x.created_at||x.act_date)>String(a.created_at||a.act_date))).filter(a=>{
+ const outstanding=booked.filter(a=>!matched.has(a)&&!recent(a.agent_name,a.act_type).some(x=>x!==a&&(scheduledActivity(x)||/cancel|no.show|reschedul/i.test(x.outcome||''))&&String(x.created_at||x.act_date)>String(a.created_at||a.act_date))).filter(a=>{
   const k=nameKey(a.agent_name),p=byName.get(k);
   return !blocked.has(k)&&(!p||!p.do_not_contact&&String(p.relationship_status||'').toLowerCase()!=='inactive'&&p.display_name!=='__HIDDEN__')&&(meetingFamily(a)==='new realtor meeting'||owners.has(k));
  }).sort((a,b)=>String(a.follow_up_date||'').localeCompare(String(b.follow_up_date||'')));
@@ -792,8 +792,32 @@ function openMeetingPlan(scroll=true){
   }
  }
  const prospects=el('section');prospects.append(el('h3','New Realtor meetings · ranked prospects'));
- prospects.append(el('p','Use the existing Smart New Meeting Opportunities list. It ranks qualified prospects, excludes Director-owned contacts and shows why to contact each person.'));
- const go=el('button','Open ranked new Realtor meeting contacts ↗');go.type='button';go.onclick=async()=>{await openProspectList();try{await window.v191Refresh?.(true);const target=document.querySelector('#rmStableNewMeetingHost .v191-smart-prospect-card')||document.querySelector('.v191-smart-prospect-card');if(target&&target.getClientRects().length)target.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){console.warn('New meeting opportunities could not refresh',e)}};prospects.append(go);list.append(prospects);
+ const prospectHost=el('div');prospects.append(prospectHost);
+ const paintProspects=()=>{
+  if(!prospectHost.isConnected)return;
+  prospectHost.replaceChildren();
+  const source=document.querySelector('#rmStableNewMeetingHost .v191-smart-prospect-card')||document.querySelector('.v191-smart-prospect-card');
+  if(!loaded||sourceWarnings.includes('Logged activities')||!data||!source?.querySelector('.v191-smart-summary')){prospectHost.append(el('p','Qualified meeting source not verified. Refresh or open the ranked prospect list.'));return}
+  const prior=new Set(activities.filter(a=>String(a.act_date||'').slice(0,10)===d&&/cold call|new realtor|new agent/i.test(a.act_type||'')).map(a=>nameKey(a.agent_name)));
+  const pending=new Set(data.outstanding.map(a=>nameKey(a.agent_name)));
+  const excluded=new Set(Object.values(window.rmGrowthCommand?.state?.ownerMap||{}).filter(o=>String(o.rm||'').toLowerCase()==='nyny').map(o=>nameKey(o.agent_name)));
+  let count=0;
+  for(const sourceRow of source.querySelectorAll('.v191-row')){
+   const action=sourceRow.querySelector('[data-rm-action="outreach"][data-agent]');if(!action)continue;
+   let n;try{n=decodeURIComponent(action.dataset.agent)}catch(e){continue}
+   const k=nameKey(n);if(!k||prior.has(k)||pending.has(k)||excluded.has(k))continue;
+   prior.add(k);count++;
+   const row=el('div');row.className='execNotice';row.dataset.meetingCandidate=n;
+   const reason=sourceRow.querySelector('.v191-meta')?.textContent||'Qualified prospect from the existing meeting list';
+   row.append(el('strong',partnerLabel(n)),el('p',reason),el('small','Purpose: '+meetingGuidance['New Realtor Meeting'][0]),el('p','Goal: '+meetingGuidance['New Realtor Meeting'][1]));
+   const b=el('button','Log invitation or outcome ↗');b.type='button';b.onclick=()=>openTask({rotation:true,meeting:true,agent_name:n,activity_type:'New Realtor Meeting',reason:reason+' | '+meetingGuidance['New Realtor Meeting'][0]});row.append(b);prospectHost.append(row);
+  }
+  if(!count)prospectHost.append(el('p','No additional qualified first-meeting invitation is visible in the current prospect list.'));
+ };
+ const go=el('button','Open full prospecting call list ↗');go.type='button';go.onclick=openProspectList;prospects.append(go);list.append(prospects);
+ paintProspects();
+ if(scroll&&typeof window.v191Refresh==='function'){Promise.resolve(window.v191Refresh(true)).then(paintProspects).catch(()=>{if(prospectHost.isConnected){prospectHost.replaceChildren(el('p','New Realtor meeting source could not refresh. Use the prospecting list.'))}});}
+
  if(scroll)detail.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
