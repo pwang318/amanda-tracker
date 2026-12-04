@@ -672,6 +672,7 @@ function taskNextAction(q){
  if(/outreach|reconnect|cold call/.test(kind))return 'Call or message the Realtor, document the real outcome, and schedule the next appropriate touch.';
  return 'Review the saved reason, complete the assigned action, and log the outcome and next step.';
 }
+document.addEventListener('click',function(event){const button=event.target.closest('[data-contact-index]');if(!button)return;const card=button.closest('.execGroupedCard');const name=card?.dataset.contactName;if(name&&typeof window.openContactModal==='function')window.openContactModal(name);});
 function taskList(title,rows,empty,showHeading=true){
  // One visible Realtor card, with individually actionable work items beneath it.
  // Never collapse separate activities in the database or lose their original row indexes.
@@ -694,13 +695,14 @@ function taskList(title,rows,empty,showHeading=true){
    const button=isCtc?'Log CTC call':isContract?'Log New Contract call':q.id?'Log activity / Complete':'Open activity log';
    return '<div class="execGroupedAction"><div class="execGroupedActionInfo"><strong>'+safe(type)+'</strong>'+
     (due?'<span class="execGroupedDue">Due '+safe(due)+'</span>':'')+
+    (q.priority?'<small>Priority: '+safe(q.priority)+'</small>':'')+
     '<p>'+safe(reason||'Outstanding relationship action')+'</p>'+
     '<small>'+safe(taskNextAction(q))+'</small></div>'+
     '<button type="button" class="execTaskGo" data-index="'+i+'" aria-label="'+safe(button+' for '+group.agent+' — '+type)+'">'+safe(button)+' ↗</button></div>';
   }).join('');
-  return '<li class="execWorkCard execGroupedCard"><div class="execWorkCardHeader"><div><b>'+safe(readableName)+'</b>'+
-    '<span>'+group.items.length+' outstanding '+(group.items.length===1?'action':'actions')+'</span></div></div>'+
-    '<div class="execGroupedActions">'+tasks+'</div></li>';
+  return '<li class="execWorkCard execGroupedCard" data-contact-name="'+safe(group.agent)+'"><div class="execWorkCardHeader"><div><b>'+safe(readableName)+'</b>'+
+    '<span>'+group.items.length+' outstanding '+(group.items.length===1?'action':'actions')+'</span></div><button type="button" class="execTaskGo" data-contact-index="'+group.items[0].i+'">Edit Contact</button></div>'+
+    '<details class="execGroupedActions" '+(group.items.length===1?'open':'')+'><summary style="cursor:pointer;padding:8px 0;font-weight:600">View '+group.items.length+' outstanding '+(group.items.length===1?'action':'actions')+'</summary>'+tasks+'</details></li>';
  }).join('');
  return '<section class="execWorkCardSection">'+(showHeading?'<strong>'+safe(title)+' · '+rows.length+' assignments · '+grouped.size+' Realtors</strong>':'')+
   (rows.length?'<ul class="execWorkCardList">'+cards+'</ul>':'<p>'+safe(empty)+'</p>')+'</section>';
