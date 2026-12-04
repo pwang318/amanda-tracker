@@ -1013,17 +1013,29 @@ function rotationRows(kind,result){
  if(!result?.ready)return null;
  return result.queue.filter(x=>{const growth=x.selected&&!x.liveWeek.length;return kind==='grow'?growth:!growth});
 }
+// Suggested outreach is a daily pace, not an additional mandatory scorecard metric.
+function dailyRotationPlan(kind,result,d=iso()){
+ const rows=rotationRows(kind,result);if(rows===null)return null;
+ const selected=r=>r.selected&&!r.liveWeek.length;
+ const completed=result.rows.filter(r=>r.lastAttempt===d&&(kind==='grow'?r.selected:!r.selected)).length;
+ const goal=workday(d)?(kind==='grow'?2:5):0;
+ const urgent=rows.filter(r=>r.urgent),routine=rows.filter(r=>!r.urgent);
+ const recommended=urgent.concat(routine.slice(0,Math.max(0,goal-completed-urgent.length)));
+ return {rows,recommended,completed,goal};
+}
 function updateGrowthTileCounts(){
  const result=window.rmGrowthCommand?.rotationResult?.(),w=window.rmGrowthCommand?.weeklyResult?.();
- const protection=rotationRows('protect',result),growth=rotationRows('grow',result);
+ const protection=dailyRotationPlan('protect',result),growth=dailyRotationPlan('grow',result);
  const p=$('execProtectCount'),g=$('execGrowthCount');
- if(p)p.textContent=protection===null?'Checking call list ↗':protection.length+' to call ↗';
- if(g)g.textContent=growth===null?'Checking call list ↗':growth.length+' to call · '+(w?.contact==null?'Live unverified':w.contact.length+'/5 live')+' ↗';
- for(const [el,rows] of [[p,protection],[g,growth]]){
+ const label=plan=>plan===null?'Checking call list ↗':plan.recommended.length+' suggested now · '+plan.rows.length+' eligible ↗';
+ if(p)p.textContent=label(protection);
+ if(g)g.textContent=label(growth)+(w?.contact==null?' · Live unverified':' · '+w.contact.length+'/5 live');
+ for(const [el,plan] of [[p,protection],[g,growth]]){
+  const rows=plan?.recommended??null;
   if(!el)continue;
   const parent=el.parentElement;let preview=parent.querySelector('.execNextPartner');
   if(!preview){preview=document.createElement('small');preview.className='execNextPartner';preview.style.cssText='display:block;grid-column:1/-1;font-weight:500;overflow-wrap:anywhere';parent.append(preview)}
-  preview.textContent=rows?.length?'Next: '+rows[0].name:rows===null?'':'No eligible calls today';
+  preview.textContent=rows?.length?'Next: '+rows[0].name:rows===null?'':'Suggested pace complete or no eligible calls';
  }
 }
 function showRotation(kind,scroll=true){
@@ -1031,24 +1043,24 @@ function showRotation(kind,scroll=true){
  const home=$('execHomeWork'),detail=$('execDetailArea'),list=$('execTaskSummary');
  if(!home||!detail||!list)return;
  home.hidden=true;detail.hidden=false;if($('execAssignmentAction'))$('execAssignmentAction').hidden=true;
- const result=window.rmGrowthCommand?.rotationResult?.(),rows=rotationRows(kind,result);
- $('execDetailTitle').textContent=(kind==='grow'?'Growth calls':'Protection & portfolio calls')+' · '+(rows===null?'Checking':rows.length);
+ const result=window.rmGrowthCommand?.rotationResult?.(),plan=dailyRotationPlan(kind,result),rows=plan?.rows??null;
+ $('execDetailTitle').textContent=(kind==='grow'?'Growth calls':'Protection & portfolio calls')+' · '+(plan===null?'Checking':plan.recommended.length+' suggested now');
  list.replaceChildren();
- const note=document.createElement('p');note.textContent='Work from the top. A saved conversation or attempt updates this list; due commitments take priority over rotation.';list.append(note);
+ const note=document.createElement('p');note.textContent='Work from the top. All due commitments remain visible. Other contacts are a suggested daily pace, not a mandatory target. A saved attempt updates the list.';list.append(note);
  const action=document.createElement('button');action.type='button';action.textContent=kind==='grow'?'Manage weekly Top 10 plans ↗':'Manage recovery cases ↗';action.onclick=()=>kind==='grow'?window.rmGrowthCommand?.openWeekly?.():window.rmGrowthCommand?.openRecovery?.();list.append(action);
  if(rows===null){const msg=document.createElement('p');msg.textContent='Verified activity or portfolio data unavailable. Refresh before relying on this list.';list.append(msg)}
  else{
   if(!rows.length){const msg=document.createElement('p');msg.textContent='No additional eligible calls in this list today. Complete other outstanding commitments.';list.append(msg)}
-  const more=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Remaining '+Math.max(0,rows.length-5)+' eligible contacts';more.append(summary);
+  const recommended=new Set(plan.recommended.map(x=>x.sourceName));const more=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Remaining '+Math.max(0,rows.length-recommended.size)+' eligible contacts (not all due today)';more.append(summary);
   rows.forEach((r,i)=>{const card=document.createElement('div');card.className='execNotice';card.style.cssText='margin:6px 0;display:grid;gap:4px;overflow-wrap:anywhere';
    const name=document.createElement('strong');name.textContent=r.name+' · '+r.tier+' · LP '+r.lp;
    const reason=document.createElement('small');reason.textContent=r.reason+' · Last live: '+(r.lastLive||'Not verified');
    const purpose=document.createElement('div');purpose.textContent=r.action+' — '+r.conversation;
    const goal=document.createElement('small');goal.textContent='Goal: '+r.outcome;
    const button=document.createElement('button');button.type='button';button.textContent='Log contact ↗';button.onclick=()=>openTask({rotation:true,cadence:r.cadence,agent_name:r.sourceName,activity_type:'Relationship Follow-up',reason:r.reason+' | '+r.action+' | Goal: '+r.outcome,work_date:iso()});
-   card.append(name,reason,purpose,goal,button);(i<5?list:more).append(card);
+   card.append(name,reason,purpose,goal,button);(recommended.has(r.sourceName)?list:more).append(card);
   });
-  if(rows.length>5)list.append(more);
+  if(rows.length>recommended.size)list.append(more);
   const coverage=document.createElement('details'),c=document.createElement('summary');c.textContent='Portfolio coverage · by tier';coverage.append(c);
   for(const t of result.tiers){const line=document.createElement('p');line.textContent=t.tier+': '+t.liveWeek+'/'+t.total+' live this week · '+t.liveMonth+'/'+t.total+' live this month · '+t.overdue+' due for contact · '+t.repeated+' repeated attempts this week';coverage.append(line)}list.append(coverage);
  }
