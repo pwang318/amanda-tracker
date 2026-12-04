@@ -595,18 +595,19 @@ function openTask(q){
   const button=document.createElement('button');button.type='button';button.textContent='Prepare WhatsApp management update';button.onclick=()=>openManagementTemplate(/\bctc\b|clear[ -]?to[ -]?close/i.test(type)?'ctc':'contract',q);panel.append(button);
  }
  $('execAssignmentProfile').onclick=()=>{if(name&&typeof window.openContactModal==='function')window.openContactModal(name);else if(typeof window.switchTab==='function')window.switchTab('contacts')};
- const outcomeControl=$('execAssignmentOutcome'),followControl=$('execAssignmentFollowup');
+ const outcomeControl=panel.querySelector('#execAssignmentOutcome'),followControl=panel.querySelector('#execAssignmentFollowup');
  if(q.meeting){outcomeControl.replaceChildren(...['','Talked','Voicemail','Text sent','No answer','Meeting scheduled','Meeting held','Meeting cancelled','Meeting rescheduled'].map(v=>{const o=document.createElement('option');o.value=v;o.textContent=v||'Choose actual outcome';return o}));$('execAssignmentSave').textContent='Save actual meeting activity';}
+ let selectedMeetingOutcome='';
  const hint=document.createElement('p');hint.setAttribute('role','status');hint.style.cssText='font-size:12px;color:#573877';followControl.parentElement.after(hint);
  outcomeControl.addEventListener('change',()=>{
-  const outcome=outcomeControl.value;
+  const outcome=outcomeControl.value;if(q.meeting)selectedMeetingOutcome=outcome;
   const advice=/voicemail|no answer|text sent/i.test(outcome)?'Leave voicemail if possible, send a text, and retry next working day.':/meeting scheduled/i.test(outcome)?'Confirm the scheduled meeting and track until held.':/talked/i.test(outcome)?'Ask for a buyer introduction or concrete commitment; enter any new lead in Velocify and coordinate with the LP.':'Record the actual result and any remaining commitment.';
   hint.textContent=outcome?'Suggested next step: '+advice:'';
   if(q.meeting&&/meeting scheduled|meeting rescheduled/i.test(outcome)){followControl.value='';hint.textContent='Enter the agreed meeting date; a booking is not counted as held.';return;}
   if(outcome&&outcome!=='Completed non-call task'&&!followControl.value){followControl.value=q.rotation&&!q.meeting&&outcome==='Talked'?addDays(iso(),q.cadence||30):nextWorkday(iso())||addDays(iso(),1)}
  });
  $('execAssignmentSave').onclick=async()=>{
-  const outcome=$('execAssignmentOutcome').value,notes=$('execAssignmentNotes').value.trim(),follow=$('execAssignmentFollowup').value,status=$('execAssignmentStatus'),button=$('execAssignmentSave');
+  const outcome=q.meeting?(selectedMeetingOutcome||outcomeControl.value):outcomeControl.value,notes=panel.querySelector('#execAssignmentNotes').value.trim(),follow=followControl.value,status=panel.querySelector('#execAssignmentStatus'),button=panel.querySelector('#execAssignmentSave');
   if(!name||!outcome){status.textContent='Choose a contact outcome and verify the Realtor name.';return}
   if(q.rotation&&outcome==='Completed non-call task'){status.textContent='Choose the actual contact outcome for this call.';return}
  
@@ -767,6 +768,7 @@ const meetingGuidance={
  'Strategic Partner Meeting':['Explore mutual introductions, education or a collaborative opportunity.','Agree on a specific introduction or next collaboration.'],
  'New Realtor Meeting':['Lead with relevant value and ask for a specific first meeting.','Schedule a meeting, confirm attendance and record the next opportunity.']
 };
+window.rmOpenMeetingPlan=function(){if(typeof window.switchTab==='function')window.switchTab('week');mount();openMeetingPlan()};
 function openMeetingPlan(scroll=true){
  activeDetail='meeting-plan';
  const home=$('execHomeWork'),detail=$('execDetailArea'),list=$('execTaskSummary');if(!home||!detail||!list)return;
@@ -1341,6 +1343,7 @@ function render(){
  addWorkTile('Overdue commitments',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':late.length+' open ↗',()=>showDetail('section:0'));
  addWorkTile('Daily prospecting',offNow?'PTO':!loaded||sourceWarnings.includes('Logged activities')?'Not verified ↗':Math.max(0,25-cold)+' calls left ↗',()=>openProspectList());
  addWorkTile('Meetings held today',!loaded||sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openMeetingPlan());
+ const meetingTile=grid.lastElementChild,meetingHint=document.createElement('small');meetingHint.textContent='Who to invite · meeting plans & bookings';meetingHint.style.cssText='display:block;grid-column:1/-1;font-weight:600';meetingTile.append(meetingHint);
  addWorkTile('Growth opportunities','Checking ↗',()=>executionRoute('grow'));grid.lastElementChild.querySelector('strong').id='execGrowthCount';
  addWorkTile('Account protection','Checking ↗',()=>executionRoute('protect'));grid.lastElementChild.querySelector('strong').id='execProtectCount';
  updateGrowthTileCounts();
