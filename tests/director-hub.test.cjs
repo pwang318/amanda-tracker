@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261204-shared-accounts'));
+assert.equal((html.match(/<script\b[^>]*\bsrc=["']\.\/ui\/director-hub\.js\?v=[^"']+["'][^>]*>/g)||[]).length,1,'Director Hub must load exactly one versioned script');
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
@@ -21,3 +21,29 @@ assert(!src.includes('localStorage.setItem(deviceKey,r.shared)'));
 assert(daily.includes('function dailyRotationPlan'));
 assert(daily.includes('urgent.concat(routine.slice'));
 console.log('PASS device PIN auth syntax, server-only verification, no PIN or session in persistent storage, daily pace');
+
+const start=src.indexOf('const dispositions='),end=src.indexOf('let root,body,bar');
+assert(start>=0&&end>start,'Buyer lifecycle helpers must be independently testable');
+const helpers=vm.runInNewContext(src.slice(start,end)+'\n({eligible:buyerCampaignEligible,bucket:directorDueBucket,order:orderedDirectorItems})');
+const day='2026-12-04',buyer={id:'1',kind:'buyer',status:'Complete',title:'Test buyer',agent_name:'Test Realtor',lead_key:'test-1',details:{disposition:'Actively looking'}};
+assert.equal(helpers.eligible(buyer,[buyer],day),true,'Completing an active buyer follow-up must not end recurring outreach');
+const sent={kind:'campaign',details:{buyerRefs:['TEST-1'],sentDate:'2026-11-21'}};
+assert.equal(helpers.eligible(buyer,[buyer,sent],day),false,'13 days is too soon to repeat outreach');
+assert.equal(helpers.eligible(buyer,[buyer,sent],'2026-12-05'),true,'14-day interval reopens draft eligibility');
+for(const disposition of ['Under contract','Purchased with another lender','No longer purchasing','Funded']){
+ const closed={...buyer,details:{disposition}};
+ assert.equal(helpers.eligible(closed,[closed],day),false,'Terminal buyers must be excluded');
+}
+const paused={...buyer,status:'Paused',due_date:'2026-12-15',details:{disposition:'Temporarily paused'}};
+assert.equal(helpers.eligible(paused,[paused],day),false);
+assert.equal(helpers.eligible(paused,[paused],'2026-12-15'),true);
+assert.equal(helpers.eligible(buyer,[buyer,{...buyer,id:'2'}],day),false,'Duplicate lead references must not generate ambiguous drafts');
+assert.equal(helpers.eligible({...buyer,details:{}},[buyer],day),false,'Unverified dispositions must not be included');
+assert.equal(helpers.bucket({status:'Action Required',due_date:'2026-12-03'},day),'overdue');
+assert.equal(helpers.bucket({status:'Action Required',due_date:day},day),'today');
+assert.equal(helpers.bucket({status:'Action Required'},day),'undated');
+assert.equal(helpers.bucket({status:'Complete',due_date:day},day),'closed');
+assert.equal(helpers.order([{id:'future',status:'Scheduled',due_date:'2026-12-15'},{id:'late',status:'Action Required',due_date:'2026-12-03'}],day)[0].id,'late');
+assert(src.includes('message.readOnly=true'),'Draft send receipts must cover exactly the displayed buyers');
+assert(src.includes('This lead reference already exists.'),'Duplicate buyer entry must be blocked');
+console.log('PASS Director buyer recurring outreach, dated work queues and duplicate protection');
