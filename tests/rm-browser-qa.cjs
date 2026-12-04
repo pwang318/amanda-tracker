@@ -19,6 +19,7 @@ async function setup(page){
   if(method==='POST'||method==='PATCH'){
    if(table==='rm_weekly_growth'){const b=route.request().postDataJSON();selection={...selection,...b,revision:(selection?.revision||0)+1,updated_at:stamp};rows=[selection];writes++}
    else if(table==='rm_recovery_cases'){const b=route.request().postDataJSON();recoveries=[{id:'fixture-case',opened_at:stamp,revision:1,...b}];rows=recoveries;writes++}
+   else if(table==='amanda_activities'&&method==='POST'&&route.request().postDataJSON()?.act_type==='Relationship Follow-up'){const b=route.request().postDataJSON();const saved={id:'fixture-rotation-'+activity.length,created_at:stamp,...b};activity.push(saved);rows=[saved];}
    else if(table==='rm_lp_flags'){const b=route.request().postDataJSON();handoffs=[{id:'fixture-handoff',created_at:stamp,resolved:false,due_date:today,...b}];rows=handoffs;writes++}
    else{unexpectedWrites++;rows=[];}
   }else if(method==='GET')rows=filter(rows,url);
@@ -50,7 +51,7 @@ async function setup(page){
   console.log('PASS second browser context loads saved Top 10 and mobile panel fits');
   await page.evaluate(()=>window.switchTab('week'));
   await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});
-  assert.deepEqual(await page.locator('#execCategoryGrid .execGuideHeading strong').allTextContents(),['Catch up','Protect','Grow','Generate']);
+  assert.deepEqual(await page.locator('#execCategoryGrid .execGuideHeading strong').allTextContents(),['Must complete','Protect and grow','Generate new business']);
   const titles=await page.locator('#execCategoryGrid button').allTextContents();
   for(const title of ['New contract calls','CTC calls','Tuesday transaction updates','4-week campaigns','Daily prospecting','Account protection','Growth opportunities','Referral handoffs','Overdue commitments','Meetings held today'])assert(titles.some(x=>x.includes(title)),'Missing tile '+title);
   async function home(){await page.evaluate(()=>window.switchTab('week'));const back=page.locator('#execBack');if(await back.isVisible())await back.click();await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});}
@@ -59,8 +60,17 @@ async function setup(page){
   for(const label of ['New contract calls','CTC calls']){await tile(label);await page.locator('#execWhatsAppTemplate').waitFor({state:'visible'});await page.locator('#execWaClose').click();}
   for(const label of ['4-week campaigns','Overdue commitments','Meetings held today']){await tile(label);await page.locator('#execDetailArea').waitFor({state:'visible'});assert((await page.locator('#execDetailTitle').innerText()).length>0);await page.locator('#execBack').click();}
   await tile('Daily prospecting');await page.locator('#view-pipeline').waitFor({state:'visible',timeout:15000});
-  await tile('Growth opportunities');await page.locator('#view-growth-command').waitFor({state:'visible',timeout:15000});
-  await tile('Account protection');await page.locator('#rmRecoveryLifecycle').waitFor({state:'visible',timeout:15000});
+  await tile('Growth opportunities');await page.getByRole('heading',{name:/Growth calls/}).waitFor({state:'visible',timeout:15000});
+  await page.waitForFunction(()=>window.rmGrowthCommand?.rotationResult()?.ready===true);
+  const before=await page.evaluate(()=>window.rmGrowthCommand.rotationResult().queue.filter(r=>r.selected&&!r.liveWeek.length).map(r=>r.sourceName));
+  assert(before.length>0,'Expected selected agents due for outreach');assert(!before.includes(profiles[0].agent_name),'Already contacted today excluded');assert(!before.includes(profiles[11].agent_name),'Director account excluded');
+  await page.getByRole('button',{name:'Log contact ↗',exact:true}).first().click();
+  await page.locator('#execAssignmentOutcome').selectOption('Talked');await page.locator('#execAssignmentNotes').fill('Fixture conversation and next buyer introduction');
+  await page.locator('#execAssignmentSave').click();
+  await page.waitForFunction(name=>!window.rmGrowthCommand.rotationResult().queue.some(r=>r.sourceName===name),before[0],{timeout:30000});
+  assert(activity.some(a=>a.agent_name===before[0]&&a.act_type==='Relationship Follow-up'),'Shared activity record was saved');
+  await tile('Account protection');await page.getByRole('heading',{name:/Protection & portfolio calls/}).waitFor({state:'visible',timeout:15000});
+  await page.getByRole('button',{name:'Manage recovery cases ↗'}).click();await page.locator('#rmRecoveryLifecycle').waitFor({state:'visible',timeout:15000});
   await tile('Referral handoffs');
   await page.getByText('Outgoing RM → LP handoffs',{exact:true}).waitFor({state:'visible',timeout:15000});
   await page.getByRole('button',{name:'New handoff / introduction'}).waitFor({state:'visible'});
