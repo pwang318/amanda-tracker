@@ -986,7 +986,7 @@ function renderGuidedPriorities(){
  const grid=$('execCategoryGrid');if(!grid)return;
  const groups=[
  ['Must complete','Finish promised commitments and transaction calls first.',['Overdue commitments','Tuesday transaction updates','New contract calls','CTC calls','4-week campaigns','Referral handoffs']],
- ['Protect and grow','Each contact appears in one call list; urgent promises stay first. Growth calls can also protect a relationship.',['Account protection','Growth opportunities']],
+ ['Protect and grow','Each contact appears in one call list; urgent promises stay first. Growth calls can also protect a relationship.',['Additional follow-ups to review','Account protection','Growth opportunities']],
  ['Generate new business','Protect 60 minutes for prospecting and make 25 cold-call attempts each workday.',['Daily prospecting','Meetings held today']]
  ];
  let host=$('execGuidedGroups');if(!host){host=document.createElement('div');host.id='execGuidedGroups';grid.before(host)}
@@ -1135,8 +1135,9 @@ function render(){
  const late=all.filter(q=>q.work_date&&q.work_date<d);
  const need=all.filter(q=>q.work_date===d);
  const priorities=[...late,...need];
- const persistedLate=late.filter(q=>q.id).length,supplementalLate=late.length-persistedLate;
- const overdueSummary=late.length+' open · '+persistedLate+' saved assignments'+(supplementalLate?' / '+supplementalLate+' source-derived items':'');
+ const savedLate=late.filter(q=>q.id),reviewLate=late.filter(q=>!q.id);
+ const persistedLate=savedLate.length,supplementalLate=reviewLate.length;
+ const overdueSummary=persistedLate+' open'+(supplementalLate?' · '+supplementalLate+' additional follow-ups to review':'');
  const undated=all.filter(q=>!q.work_date&&(q.id||String(q['Next Action']||'').trim()));
  const tmrw=next?all.filter(q=>q.work_date===next):[];
  const weekEnd=addDays(d,7);
@@ -1151,7 +1152,9 @@ function render(){
   ['Next workday · '+(next?fmt(next):'unknown'),tmrw,'No dated work scheduled for the next workday'],
   ['Upcoming dated work',thisWeek,'No other dated work scheduled in the next seven days'],
   ['Completed queue work',done,'No completed assigned queue entries verified'],
-  ['Undated follow-ups',undated,'No actionable follow-ups without a due date']
+  ['Undated follow-ups',undated,'No actionable follow-ups without a due date'],
+  ['Saved overdue commitments',savedLate,'No saved overdue commitments'],
+  ['Additional overdue follow-ups to review',reviewLate,'No additional overdue follow-ups to review']
  ];
  // Categories are mutually exclusive. Catch-up assignments must never be presented
  // as regular relationship follow-ups, even when their original activity type matches.
@@ -1284,7 +1287,7 @@ function render(){
   campaignShortcut.onclick=()=>showDetail('category:0');
  }
  const grid=$('execCategoryGrid');
- const nextTitle=$('execNextBestTitle'),nextHint=$('execNextBestHint'),nextGo=$('execNextBestGo');if(nextTitle&&nextHint&&nextGo){const verified=fullVerified&&!sourceWarnings.length;const focus=late.length?['Clear overdue commitments',overdueSummary+' · review dated commitments first.',()=>showDetail('section:0')]:need.length?['Complete today’s commitments',need.length+' due today · protect promised follow-ups.',()=>showDetail('section:1')]:!verified?['Verify today’s work','Some worklists could not be verified. Refresh before assuming work is complete.',()=>refresh(true)]:undated.length?['Set follow-up dates',undated.length+' undated commitments · agree on a specific next step.',()=>showDetail('section:5')]:['Protect referral relationships','Review contact gaps, competitor concerns and the next referral opportunity.',()=>executionRoute('protect')];nextTitle.textContent=focus[0];nextHint.textContent=focus[1];nextGo.onclick=focus[2];}
+ const nextTitle=$('execNextBestTitle'),nextHint=$('execNextBestHint'),nextGo=$('execNextBestGo');if(nextTitle&&nextHint&&nextGo){const verified=fullVerified&&!sourceWarnings.length;const focus=persistedLate?['Clear overdue commitments',persistedLate+' saved commitments · complete or record next action first.',()=>showDetail('section:6')]:need.length?['Complete today’s commitments',need.length+' due today · protect promised follow-ups.',()=>showDetail('section:1')]:!verified?['Verify today’s work','Some worklists could not be verified. Refresh before assuming work is complete.',()=>refresh(true)]:undated.length?['Set follow-up dates',undated.length+' undated commitments · agree on a specific next step.',()=>showDetail('section:5')]:supplementalLate?['Review additional follow-ups',supplementalLate+' follow-ups from the portfolio worklists · verify the next action.',()=>showDetail('section:7')]:['Protect referral relationships','Review contact gaps, competitor concerns and the next referral opportunity.',()=>executionRoute('protect')];nextTitle.textContent=focus[0];nextHint.textContent=focus[1];nextGo.onclick=focus[2];}
  const visibleWorklists=new Set(['4-week campaigns','Relationship follow-ups','Weekly Realtor calls','New contract calls','CTC calls','Tuesday transaction updates','Meetings and growth plans','Portfolio attention reviews','Other assigned tasks']);
  grid.innerHTML=categoryRows.map((group,i)=>({group,i})).sort((a,b)=>{const order=['New contract calls','CTC calls','Tuesday transaction updates','Portfolio attention reviews','Relationship follow-ups','Weekly Realtor calls','Meetings and growth plans','4-week campaigns'];const rank=x=>{const n=order.indexOf(x.group[0]);return n<0?99:n};return rank(a)-rank(b)}).filter(({group})=>visibleWorklists.has(group[0])||group[1].length>0&&!['Catch-up assignments','New Realtor outreach assignments'].includes(group[0])).map(({group,i})=>'<button type="button" class="execCategoryBtn" data-category="'+i+'" aria-label="Open '+safe(group[0])+': '+group[1].length+' assignments"><span>'+safe(group[0])+'</span><strong>'+(['CTC calls','New contract calls'].includes(group[0])?'Checking latest import…':group[0]==='Tuesday transaction updates'?'Open Tuesday Updates ↗':group[1].length?group[1].length+' open ↗':fullVerified&&sourceWarnings.length===0?'✓ Complete':'Unable to verify · View ↗')+'</strong></button>').join('');
  grid.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{const category=categoryRows[Number(b.dataset.category)]?.[0];if(category==='CTC calls')return openManagementTemplate('ctc');if(category==='New contract calls')return openManagementTemplate('contract');if(category==='Tuesday transaction updates')return typeof window.switchTab==='function'?window.switchTab('tuesday'):showDetail('category:'+b.dataset.category);return showDetail('category:'+b.dataset.category)});
@@ -1302,7 +1305,8 @@ function render(){
  }
  // Direct links to existing live worklists, without introducing duplicate saved records.
  const addWorkTile=(label,value,action)=>{const b=document.createElement('button');b.type='button';b.className='execCategoryBtn';const name=document.createElement('span');name.textContent=label;const count=document.createElement('strong');count.textContent=value;b.append(name,count);b.onclick=action;grid.append(b)};
- addWorkTile('Overdue commitments',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':overdueSummary+' ↗',()=>showDetail('section:0'));
+ addWorkTile('Overdue commitments',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':persistedLate?persistedLate+' open ↗':'✓ Complete',()=>showDetail('section:6'));
+ addWorkTile('Additional follow-ups to review',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':supplementalLate?supplementalLate+' to review ↗':'0 to review ↗',()=>showDetail('section:7'));
  addWorkTile('Daily prospecting',offNow?'PTO':!loaded||sourceWarnings.includes('Logged activities')?'Not verified ↗':Math.max(0,25-cold)+' calls left ↗',()=>openProspectList());
  const prospectTile=grid.lastElementChild,prospectHint=document.createElement('small');prospectHint.textContent=offNow?'No daily target':!loaded||sourceWarnings.includes('Logged activities')?'Refresh shared activity':cold+' / 25 logged · Open call list';prospectHint.style.cssText='display:block;grid-column:1/-1;font-weight:600';prospectTile.append(prospectHint);
  addWorkTile('Meetings held today',!loaded||sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openMeetingPlan());
