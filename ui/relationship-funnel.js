@@ -25,10 +25,10 @@ const dayStart=()=>{let d=new Date();d.setDate(1);return d.getFullYear()+'-'+Str
 function eligible(a){
  const type=String(a.act_type||'').toLowerCase();
  // Do not combine LP transaction updates, snapshots, and administrative records with agent-development prospecting.
- return /^(cold calls|agent talk-to|new agent follow-up|reconnect outreach|realtor buddy referral ask|listing agent call)$/.test(type);
+ return /^(cold calls?|agent talk-to|new agent follow-up|new realtor outreach|new agent outreach|relationship follow-up|reconnect outreach|realtor buddy referral ask|listing agent call)$/.test(type.trim());
 }
 function classify(rows){
- const s={attempts:0,voicemail:0,connected:0,scheduled:0,held:0,retained:null,other:0};
+ const s={attempts:0,voicemail:0,connected:0,scheduled:0,held:0,retained:null,other:0,transaction:0,excluded:0};
  for(const a of rows){
   const t=String(a.act_type||'').toLowerCase(),o=String(a.outcome||'').toLowerCase();
   if(eligible(a)){
@@ -37,9 +37,12 @@ function classify(rows){
    else if(/connected|talked|meaningful conversation|positive|spoke|reached|meeting scheduled/.test(o))s.connected++;
    else s.other++;
    if(/meeting scheduled|appointment scheduled|meeting booked/.test(o))s.scheduled++;
-  }else if(/^(new realtor meeting|business planning|break breads?|partner meeting|strategic partner meeting|team meeting)$/.test(t)&&/meeting held|held|positive|completed/.test(o)){
-   s.held++;
-  }
+  }else if(/^(new realtor meeting|business planning|break breads?|partner meeting|strategic partner meeting|team meeting|relationship recovery meeting)$/.test(t)){
+   if(/^(meeting held|held|positive|completed)$/.test(o))s.held++;
+   else if(/meeting scheduled|meeting booked|appointment scheduled/.test(o))s.scheduled++;
+   else s.excluded++;
+  }else if(/^(ctc call|under contract call|new contract|listing agent update)$/.test(t))s.transaction++;
+  else s.excluded++;
  }
  return s;
 }
@@ -79,9 +82,9 @@ async function refresh(){
   let receipt='';
   if(raw){
    const tiers=Object.fromEntries([...String(raw.source_app||'').matchAll(/(?:^|;)(Channel|A|B|C)=(\d+)/g)].map(m=>[m[1],Number(m[2])]));
-   receipt='<div class="rmDataIssue"><b>Latest reported Power BI source figures (not verified for compensation):</b> '+esc(raw.rows_processed)+' imported rows · '+['Channel','A','B','C'].filter(t=>tiers[t]!==undefined).map(t=>t+' '+tiers[t]).join(' · ')+'. The official weighted score remains withheld until agent-profile reconciliation succeeds.</div>';
+   receipt='<div class="rmDataIssue"><b>Latest reported Power BI source figures (not verified for compensation):</b> '+esc(raw.rows_processed)+' imported rows · '+['Channel','A','B','C'].filter(t=>tiers[t]!==undefined).map(t=>t+' '+tiers[t]).join(' · ')+'. Source figures are not the weighted score.</div>';
   }
-  body.innerHTML='<div class="rmFunnelGrid">'+
+  body.innerHTML='<p class="rmFunnelIntro"><b>'+fmt(s.transaction)+' transaction-related activity records</b> · shown separately from relationship development. '+fmt(s.excluded)+' other records excluded.</p><div class="rmFunnelGrid">'+
    card('Outreach attempts',fmt(s.attempts),'Prospecting + relationship development')+
    card('No answer / voicemail',fmt(s.voicemail),'Did not reach an agent')+
    card('Live conversations',fmt(s.connected),'Connected or positive outcome')+

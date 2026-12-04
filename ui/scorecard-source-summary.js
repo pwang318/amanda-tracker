@@ -130,11 +130,12 @@ function renderLiveScore(){
  const targets=[document.getElementById('rmCurrentWeighted')].filter(Boolean);if(!targets.length)return;
  const live=liveScoreFromNative();
  if(live){
-  for(const el of targets)el.innerHTML='Current weighted score<strong>'+live.total.toFixed(1)+' / 100</strong><small>Tier growth '+live.tierPts.toFixed(1)+'/50 · Lead pace '+live.ratioPts.toFixed(1)+'/30 · Active growth '+live.activePts.toFixed(1)+'/20 · Updates automatically</small>';
+  for(const el of targets)el.innerHTML='Estimated weighted score · referral verification pending<strong>'+live.total.toFixed(1)+' / 100</strong><small>Tier growth '+live.tierPts.toFixed(1)+'/50 · Lead pace '+live.ratioPts.toFixed(1)+'/30 · Active growth '+live.activePts.toFixed(1)+'/20 · Updates automatically</small>';
   renderPathTo85(live);
   return;
  }
- for(const el of targets)el.innerHTML='Weighted score · verification pending<strong>Not yet reconciled</strong><small>The latest import and matched Realtor roster do not agree. Imported counts may be shown below for context, but no weighted score can be certified yet.</small>';
+ const audit=window.rmScoreReconciliation;
+ for(const el of targets)el.innerHTML='Weighted score · verification pending<strong>Not yet reconciled</strong><small>'+(audit?'Power BI '+esc(audit.date)+': '+esc(audit.reported)+' active A/B/C agents · '+esc(audit.matched)+' linked profiles. Reported vs linked: A '+esc(audit.levels.A)+' / '+esc(audit.matchedLevels.A)+', B '+esc(audit.levels.B)+' / '+esc(audit.matchedLevels.B)+', C '+esc(audit.levels.C)+' / '+esc(audit.matchedLevels.C)+'.':'The latest import and matched Realtor roster must agree.')+' No weighted score can be certified yet.</small>';
  renderPathTo85(null);
 }
 let receiptBusy=false,receiptStamp='',lastReceiptCheck=0;

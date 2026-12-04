@@ -11485,7 +11485,7 @@ function v124LatestPowerBiSnapshot(profiles){
 function v328ParsePowerBiReceipt(sourceApp,importedAt){
   const s=String(sourceApp||"");if(!s.startsWith("core-team-tracker"))return null;
   const out={imported_at:importedAt||null,raw_rows:0,levels:{Channel:0,A:0,B:0,C:0,Blank:0,Other:0}};
-  s.split(";").slice(1).forEach(part=>{const i=part.indexOf("=");if(i<1)return;const k=part.slice(0,i),v=Number(part.slice(i+1))||0;if(k==="raw")out.raw_rows=v;else if(k==="Channel")out.levels.Channel=v;else if(k==="A")out.levels.A=v;else if(k==="B")out.levels.B=v;else if(k==="C")out.levels.C=v;else if(k==="blank")out.levels.Blank=v;else if(k==="other")out.levels.Other=v;});
+  s.split(";").slice(1).forEach(part=>{const i=part.indexOf("=");if(i<1)return;const k=part.slice(0,i),v=Number(part.slice(i+1))||0;if(k==="profileStamp"){try{out.profile_stamp=decodeURIComponent(part.slice(i+1))}catch(e){out.profile_stamp=null}}else if(k==="profileReconciliation")out.profile_reconciliation=part.slice(i+1);else if(k==="raw")out.raw_rows=v;else if(k==="Channel")out.levels.Channel=v;else if(k==="A")out.levels.A=v;else if(k==="B")out.levels.B=v;else if(k==="C")out.levels.C=v;else if(k==="blank")out.levels.Blank=v;else if(k==="other")out.levels.Other=v;});
   out.active_rows=Number(out.levels.A||0)+Number(out.levels.B||0)+Number(out.levels.C||0);
   return out.raw_rows||out.active_rows?out:null;
 }
@@ -16127,10 +16127,11 @@ async function renderOfficial(force){
     const importReceipt=importLogs[0]&&typeof v328ParsePowerBiReceipt==='function'
       ?v328ParsePowerBiReceipt(importLogs[0].source_app,importLogs[0].imported_at):null;
     const snapStamp=sourceRows.reduce((max,p)=>Math.max(max,Date.parse(p.powerbi_last_seen_at||'')||0),0);
-    const receiptStamp=Date.parse(importReceipt&&importReceipt.imported_at||'')||0;
+    const receiptStamp=Date.parse(importReceipt&&(importReceipt.profile_stamp||importReceipt.imported_at)||'')||0;
+    if(importReceipt)importReceipt.errors=Number(importLogs[0].errors||0);
     const snapLevels={A:0,B:0,C:0};
     sourceRows.forEach(p=>{const lv=String(p.powerbi_level||'').toUpperCase();if(Object.hasOwn(snapLevels,lv))snapLevels[lv]++});
-    const receiptValid=!!importReceipt&&!Number(importReceipt.errors||0)&&Math.abs(snapStamp-receiptStamp)<=120000;
+    const receiptValid=!!importReceipt&&!Number(importReceipt.errors||0)&&importReceipt.profile_reconciliation!=='pending'&&Math.abs(snapStamp-receiptStamp)<=120000;
     const receiptMatches=receiptValid&&Number(importReceipt.active_rows)===sourceRows.length
       &&['A','B','C'].every(level=>Number(importReceipt.levels[level])===snapLevels[level]);
     // The four Nov 9 exclusions were explicitly approved in the connected LP tracker.
@@ -16143,11 +16144,14 @@ async function renderOfficial(force){
       &&snapLevels.A===16&&snapLevels.B===21&&snapLevels.C===94;
     if(!receiptMatches&&!acknowledgedNov9){
       window.rmV429ScoreData=null;rmV428OfficialHTML=null;rmV428OfficialAt=0;
+      window.rmScoreReconciliation=importReceipt?{reported:importReceipt.active_rows,levels:importReceipt.levels,matched:sourceRows.length,matchedLevels:snapLevels,date:String(importReceipt.imported_at||'').slice(0,10),pending:importReceipt.profile_reconciliation==='pending'}:null;
       const msg=!importReceipt?'Latest Power BI import receipt unavailable.':
         'Power BI import receipt: '+importReceipt.active_rows+' A/B/C agents (A '+importReceipt.levels.A+', B '+importReceipt.levels.B+', C '+importReceipt.levels.C+'). Matched profiles: '+sourceRows.length+' (A '+snapLevels.A+', B '+snapLevels.B+', C '+snapLevels.C+').';
-      host.innerHTML='<div style="background:#fff8e7;border:2px solid #c48b27;border-radius:12px;padding:18px;color:#64440e"><h2 style="margin:0 0 8px">Scorecard verification required</h2><p style="font-size:13px;line-height:1.5">'+E(msg)+'</p><p style="font-size:12px">Weighted score withheld because the import and linked agent records are not reconciled. This tracker is not approved as a compensation source until the four exclusions and the official payout denominator are confirmed in Power BI. The referral-lead count must also be matched against the official monthly report.</p><button type="button" class="btn-sm" onclick="rmV428RenderOfficialScorecard(true)">Recheck shared scorecard</button></div>';
+      host.innerHTML='<div style="background:#fff8e7;border:2px solid #c48b27;border-radius:12px;padding:18px;color:#64440e"><h2 style="margin:0 0 8px">Scorecard verification required</h2><p style="font-size:13px;line-height:1.5">'+E(msg)+'</p><p style="font-size:12px">Weighted score withheld because the current import and linked agent records are not reconciled. Reconcile the latest source and any excluded or unmatched records. The referral-lead count must also be matched against the official monthly report.</p><button type="button" class="btn-sm" onclick="rmV428RenderOfficialScorecard(true)">Recheck shared scorecard</button></div>';
+      window.dispatchEvent(new Event('rm-scorecard-updated'));
       return;
     }
+    window.rmScoreReconciliation=null;
 
     let meta=null;
     try{if(typeof v129PowerBiMeta==='function')meta=await v129PowerBiMeta(false)}catch(e){}
@@ -16197,7 +16201,7 @@ async function renderOfficial(force){
     window.dispatchEvent(new Event('rm-scorecard-updated'));
   }catch(err){
     console.error('V426 official scorecard',err);
-    window.rmV429ScoreData=null;rmV428OfficialHTML=null;rmV428OfficialAt=0;host.innerHTML='<div class="no-data">Scorecard data unavailable or refresh failed. No cached or zero score will be used for compensation. <button class="btn-sm" type="button" onclick="rmV428RenderOfficialScorecard(true)">Retry</button></div>';
+    window.rmV429ScoreData=null;window.rmScoreReconciliation=null;rmV428OfficialHTML=null;rmV428OfficialAt=0;host.innerHTML='<div class="no-data">Scorecard data unavailable or refresh failed. No cached or zero score will be used for compensation. <button class="btn-sm" type="button" onclick="rmV428RenderOfficialScorecard(true)">Retry</button></div>';
   }finally{rmV428OfficialPromise=null}
   })();
   return rmV428OfficialPromise;
@@ -21872,7 +21876,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261111-names1"></script><script defer src="./ui/compact-workspace.js?v=20261204-single-worklist-v3"></script><script defer src="./ui/daily-execution-coaching.js?v=20261204-director-hub-v1"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261110-funnel5"></script><script defer src="./ui/scorecard-source-summary.js?v=20261110-source6"></script>
+<script defer src="./ui/rm-name-display.js?v=20261111-names1"></script><script defer src="./ui/compact-workspace.js?v=20261204-single-worklist-v3"></script><script defer src="./ui/daily-execution-coaching.js?v=20261204-overdue-clarity"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261204-activity-clarity"></script><script defer src="./ui/scorecard-source-summary.js?v=20261204-reconciliation-clarity"></script>
 
 
 <script defer src="./ui/relationship-activity-fields.js?v=20261118-ae3"></script>
