@@ -65,6 +65,7 @@ async function setup(page){
   const before=await page.evaluate(()=>window.rmGrowthCommand.rotationResult().queue.filter(r=>r.selected&&!r.liveWeek.length).map(r=>r.sourceName));
   assert(before.length>0,'Expected selected agents due for outreach');assert(!before.includes(profiles[0].agent_name),'Already contacted today excluded');assert(!before.includes(profiles[11].agent_name),'Director account excluded');
   await page.getByRole('button',{name:'Log contact ↗',exact:true}).first().click();
+  try{await page.locator('#execAssignmentOutcome').waitFor({state:'visible',timeout:5000})}catch(e){console.log('Contact form visibility diagnostics',JSON.stringify(await page.evaluate(()=>{let n=document.getElementById('execAssignmentOutcome'),out=[];while(n){let c=getComputedStyle(n);out.push({id:n.id,tag:n.tagName,hidden:n.hidden,display:c.display,visibility:c.visibility,rect:n.getBoundingClientRect().toJSON()});n=n.parentElement}return out})));throw e}
   await page.locator('#execAssignmentOutcome').selectOption('Talked');await page.locator('#execAssignmentNotes').fill('Fixture conversation and next buyer introduction');
   await page.locator('#execAssignmentSave').click();
   await page.waitForFunction(name=>!window.rmGrowthCommand.rotationResult().queue.some(r=>r.sourceName===name),before[0],{timeout:30000});
