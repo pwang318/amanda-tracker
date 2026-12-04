@@ -596,11 +596,13 @@ function openTask(q){
  }
  $('execAssignmentProfile').onclick=()=>{if(name&&typeof window.openContactModal==='function')window.openContactModal(name);else if(typeof window.switchTab==='function')window.switchTab('contacts')};
  const outcomeControl=$('execAssignmentOutcome'),followControl=$('execAssignmentFollowup');
+ if(q.meeting){outcomeControl.replaceChildren(...['','Talked','Voicemail','Text sent','No answer','Meeting scheduled','Meeting held','Meeting cancelled','Meeting rescheduled'].map(v=>{const o=document.createElement('option');o.value=v;o.textContent=v||'Choose actual outcome';return o}));$('execAssignmentSave').textContent='Save actual meeting activity';}
  const hint=document.createElement('p');hint.setAttribute('role','status');hint.style.cssText='font-size:12px;color:#573877';followControl.parentElement.after(hint);
  outcomeControl.addEventListener('change',()=>{
   const outcome=outcomeControl.value;
   const advice=/voicemail|no answer|text sent/i.test(outcome)?'Leave voicemail if possible, send a text, and retry next working day.':/meeting scheduled/i.test(outcome)?'Confirm the scheduled meeting and track until held.':/talked/i.test(outcome)?'Ask for a buyer introduction or concrete commitment; enter any new lead in Velocify and coordinate with the LP.':'Record the actual result and any remaining commitment.';
   hint.textContent=outcome?'Suggested next step: '+advice:'';
+  if(q.meeting&&/meeting scheduled|meeting rescheduled/i.test(outcome)){followControl.value='';hint.textContent='Enter the agreed meeting date; a booking is not counted as held.';return;}
   if(outcome&&outcome!=='Completed non-call task'&&!followControl.value){followControl.value=q.rotation&&outcome==='Talked'?addDays(iso(),q.cadence||30):nextWorkday(iso())||addDays(iso(),1)}
  });
  $('execAssignmentSave').onclick=async()=>{
@@ -613,7 +615,7 @@ function openTask(q){
   button.disabled=true;status.textContent='Saving activity to the shared tracker…';
   try{
    const activityType=/\bctc\b|clear[ -]?to[ -]?close/i.test(type)?'CTC Call':/new[ -]?contract|under contract/i.test(type)?'New Contract':/tuesday/i.test(type)?'Listing Agent Update':type;
-   const activity={agent_name:name,act_type:activityType,act_date:iso(),outcome,notes:(q.id||q.rotation?'':'[RM_SUPPLEMENT_KEY:'+rmSupplementKey(q)+'] ')+'RM assignment: '+type+'. '+notes+(q.reason?' | Assignment reason: '+String(q.reason):''),follow_up_date:follow||null};
+   const activity={agent_name:name,act_type:activityType,act_date:iso(),outcome:outcome==='Meeting rescheduled'?'Meeting scheduled':outcome,notes:(q.id||q.rotation?'':'[RM_SUPPLEMENT_KEY:'+rmSupplementKey(q)+'] ')+'RM assignment: '+type+'. '+notes+(q.reason?' | Assignment reason: '+String(q.reason):''),follow_up_date:follow||null};
    const written=await sbFetch('amanda_activities?select=id',{method:'POST',prefer:'return=representation',body:JSON.stringify(activity)});
    const id=Array.isArray(written)&&written[0]?.id;
    if(!id)throw Error('Activity save could not be verified; assignment has not been cleared');
@@ -713,6 +715,88 @@ function taskList(title,rows,empty,showHeading=true){
  return '<section class="execWorkCardSection">'+(showHeading?'<strong>'+safe(title)+' · '+rows.length+' assignments · '+grouped.size+' Realtors</strong>':'')+
   (rows.length?'<ul class="execWorkCardList">'+cards+'</ul>':'<p>'+safe(empty)+'</p>')+'</section>';
 }
+
+/* Meeting invitations are recommendations, never synthetic booked or held activity. */
+const meetingTypes=['Break Bread','Business Planning','Strategic Partner Meeting','New Realtor Meeting'];
+function meetingRecommendations(d=iso()){
+ const growth=window.rmGrowthCommand, result=growth?.rotationResult?.(),st=growth?.state;
+ if(!loaded||sourceWarnings.includes('Logged activities')||!result?.ready||!st?.loaded)return null;
+ const byName=new Map(), blocked=new Set(), owners=new Map();
+ for(const o of Object.values(st.ownerMap||{})){
+  const k=nameKey(o.agent_name);if(!k)continue;
+  if(String(o.rm||'').trim().toLowerCase()!=='amanda')blocked.add(k);
+  else owners.set(k,o);
+ }
+ for(const p of st.profiles||[]){const k=nameKey(p.agent_name);if(!k)continue;if(byName.has(k))blocked.add(k);else byName.set(k,p)}
+ const acts=activities.filter(a=>String(a.act_date||'').slice(0,10)<=d);
+ const meetingActs=acts.filter(a=>/^(Break Breads?|Business Planning|Strategic Partner Meeting|New Realtor Meeting)$/i.test(a.act_type||''));
+ const booked=meetingActs.filter(scheduledActivity),held=meetingActs.filter(heldMeeting);
+ const matched=new Set(linkBookedToHeld(booked,held).map(x=>x.booked));
+ const recent=(n,t)=>meetingActs.filter(a=>nameKey(a.agent_name)===nameKey(n)&&meetingFamily(a)===meetingFamily({act_type:t})).sort((a,b)=>String(b.act_date||'').localeCompare(String(a.act_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
+ const outstanding=booked.filter(a=>!matched.has(a)&&!recent(a.agent_name,a.act_type).some(x=>/cancel|no.show|reschedul/i.test(x.outcome||'')&&String(x.created_at||x.act_date)>String(a.created_at||a.act_date))).filter(a=>{
+  const k=nameKey(a.agent_name),p=byName.get(k);
+  return !blocked.has(k)&&(!p||!p.do_not_contact&&String(p.relationship_status||'').toLowerCase()!=='inactive'&&p.display_name!=='__HIDDEN__')&&(meetingFamily(a)==='new realtor meeting'||owners.has(k));
+ }).sort((a,b)=>String(a.follow_up_date||'').localeCompare(String(b.follow_up_date||'')));
+ const pending=new Set(outstanding.map(a=>nameKey(a.agent_name)));
+ const age=x=>x?Math.floor((Date.parse(d)-Date.parse(String(x).slice(0,10)))/86400000):null;
+ function candidate(n,type,why,priority){
+  const k=nameKey(n),p=byName.get(k);
+  if(!p||blocked.has(k)||!owners.has(k)||pending.has(k)||p.do_not_contact||String(p.relationship_status||'').toLowerCase()==='inactive'||p.display_name==='__HIDDEN__')return null;
+  const history=recent(n,type),last=history[0],lastHeld=history.find(heldMeeting);
+  if(history.some(a=>String(a.act_date||'').slice(0,10)===d))return null;
+  if(last?.follow_up_date&&String(last.follow_up_date).slice(0,10)>d)return null;
+  if(lastHeld&&age(lastHeld.act_date)<(type==='Business Planning'?30:21))return null;
+  const due=last?.follow_up_date&&String(last.follow_up_date).slice(0,10)<=d;
+  return {name:partnerLabel(p.display_name||n),sourceName:n,type,reason:(due?'Promised meeting outreach follow-up is due. ': '')+why,priority:priority+(due?100000:0)+(lastHeld?Math.min(90,age(lastHeld.act_date)):100),lastHeld:lastHeld?.act_date||''};
+ }
+ const used=new Set(),lists={};
+ const take=(type,items)=>{
+  const ranked=items.filter(Boolean).sort((a,b)=>b.priority-a.priority||a.name.localeCompare(b.name));
+  lists[type]=ranked.filter(x=>!used.has(nameKey(x.sourceName))).slice(0,3);for(const x of lists[type])used.add(nameKey(x.sourceName));
+ };
+ const pool=result.rows.filter(r=>r.lastAttempt!==d);
+ // Reserve a short list for each activity; avoid recommending the same person in every lane.
+ take('Break Bread',pool.map(r=>candidate(r.sourceName,'Break Bread',(r.risk?'Relationship needs attention. ':r.selected?'Weekly growth priority. ':'Assigned relationship. ')+(r.gap===null?'Recent live contact not verified.':r.gap+' days since meaningful contact.'),r.priority)));
+ take('Business Planning',pool.filter(r=>!used.has(nameKey(r.sourceName))).map(r=>{const p=byName.get(nameKey(r.sourceName));return candidate(r.sourceName,'Business Planning',p?.next_growth_opportunity?'Documented growth opportunity: '+p.next_growth_opportunity:r.selected?'Selected C-to-B growth agent; agree on a production plan.':'No current growth plan recorded; identify a buyer opportunity and next step.',r.priority+(r.selected?1000:0)+(!p?.next_growth_opportunity?500:0))}));
+ take('Strategic Partner Meeting',(st.profiles||[]).filter(p=>String(p.relationship_type||'').toLowerCase()==='strategic_partner').map(p=>candidate(p.agent_name,'Strategic Partner Meeting',(p.strategic_partner_category||'Assigned strategic partner')+' — explore a mutual introduction or collaborative opportunity.',age(p.last_meaningful_contact_date)??100)));
+ return {lists,outstanding};
+}
+const meetingGuidance={
+ 'Break Bread':['Reconnect personally; ask how business is going and where we can help.','Secure a meaningful meeting and a specific referral or relationship follow-up.'],
+ 'Business Planning':['Review buyer pipeline, growth opportunities and barriers; coordinate with the assigned LP.','Agree on a measurable business opportunity and dated next action.'],
+ 'Strategic Partner Meeting':['Explore mutual introductions, education or a collaborative opportunity.','Agree on a specific introduction or next collaboration.'],
+ 'New Realtor Meeting':['Lead with relevant value and ask for a specific first meeting.','Schedule a meeting, confirm attendance and record the next opportunity.']
+};
+function openMeetingPlan(scroll=true){
+ activeDetail='meeting-plan';
+ const home=$('execHomeWork'),detail=$('execDetailArea'),list=$('execTaskSummary');if(!home||!detail||!list)return;
+ home.hidden=true;detail.hidden=false;if($('execAssignmentAction'))$('execAssignmentAction').hidden=true;
+ $('execDetailTitle').textContent='Meeting opportunities & commitments';
+ list.replaceChildren();
+ const el=(tag,value)=>{const n=document.createElement(tag);if(value)n.textContent=value;return n};
+ const d=iso(),data=meetingRecommendations(d);
+ list.append(el('p',!loaded||sourceWarnings.includes('Logged activities')?'Meeting progress unavailable; refresh shared data.':!workday(d)?'Scheduled day off — review the next working day; no daily meeting target today.':'Today: '+newMeetingFor(d)+'/1 new Realtor meeting held · '+breadFor(d)+'/1 Break Bread held. Invitations and bookings do not count as held.'));
+ const history=el('button','View actual meeting records ↗');history.type='button';history.onclick=()=>openActivityDetail('meetings');list.append(history);
+ if(!data){list.append(el('p','Verified assignment or outreach history unavailable. Refresh before choosing relationship meeting contacts.'));}
+ else{
+  const due=el('section');due.append(el('h3','Booked meetings · follow through'));
+  if(!data.outstanding.length)due.append(el('p','No unmatched bookings in the loaded meeting history.'));
+  for(const a of data.outstanding.slice(0,12)){const row=el('div');row.className='execNotice';row.append(el('strong',partnerLabel(a.agent_name)+' · '+a.act_type),el('p','Scheduled date: '+(a.follow_up_date||'Not recorded — confirm')+' · verify whether held, rescheduled or cancelled.'));const b=el('button','Log actual meeting outcome ↗');b.type='button';b.onclick=()=>openTask({rotation:true,meeting:true,agent_name:a.agent_name,activity_type:a.act_type,reason:'Existing booking; verify actual meeting outcome.'});row.append(b);due.append(row)}
+  list.append(due);
+  for(const type of ['Break Bread','Business Planning','Strategic Partner Meeting']){
+   const section=el('section');section.append(el('h3',type+' · suggested invitations'));
+   const candidates=data.lists[type]||[];
+   if(!candidates.length)section.append(el('p','No eligible assigned contact in this category right now. Do not invent a contact.'));
+   for(const p of candidates){const row=el('div');row.className='execNotice';row.dataset.meetingCandidate=p.sourceName;row.append(el('strong',p.name),el('p',p.reason),el('small','Purpose: '+meetingGuidance[type][0]),el('p','Goal: '+meetingGuidance[type][1]));const b=el('button','Log invitation or outcome ↗');b.type='button';b.onclick=()=>openTask({rotation:true,meeting:true,agent_name:p.sourceName,activity_type:type,reason:p.reason+' | '+meetingGuidance[type][0]+' | Goal: '+meetingGuidance[type][1]});row.append(b);section.append(row)}
+   list.append(section);
+  }
+ }
+ const prospects=el('section');prospects.append(el('h3','New Realtor meetings · ranked prospects'));
+ prospects.append(el('p','Use the existing Smart New Meeting Opportunities list. It ranks qualified prospects, excludes Director-owned contacts and shows why to contact each person.'));
+ const go=el('button','Open ranked new Realtor meeting contacts ↗');go.type='button';go.onclick=async()=>{await openProspectList();try{await window.v191Refresh?.(true);const target=document.querySelector('#rmStableNewMeetingHost .v191-smart-prospect-card')||document.querySelector('.v191-smart-prospect-card');if(target&&target.getClientRects().length)target.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){console.warn('New meeting opportunities could not refresh',e)}};prospects.append(go);list.append(prospects);
+ if(scroll)detail.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
 function openActivityDetail(kind,scroll=true){
  const d=iso();
  const week=weeklyGoals(d);
@@ -844,6 +928,7 @@ function showOutreachDetail(scroll=true){
 function showDetail(key,scroll=true){
  if(key==='rotation:protect'||key==='rotation:grow')return showRotation(key.slice(9),scroll);
  if(key==='outreach')return openProspectList();
+ if(key==='meeting-plan')return openMeetingPlan(scroll);
  if(key==='handoffs'){if(scroll)return showReferralHandoffStatus();return}
  if(typeof key==='string'&&key.startsWith('activity:'))return openActivityDetail(key.slice(9),scroll);
  activeDetail=key;
@@ -1001,7 +1086,7 @@ function executionRoute(route){
  if(route==='overdue')return showDetail('section:0');
  if(route==='campaign')return showDetail('category:0');
  if(route==='prospect')return openProspectList();
- if(route==='meetings')return openActivityDetail('meetings');
+ if(route==='meetings')return openMeetingPlan();
  if(route==='handoff')return showReferralHandoffStatus();
  if(route==='grow'||route==='protect')return showRotation(route);
  if(['protect','grow','near'].includes(route)){const g=window.rmGrowthCommand;if(g){g.open();g.view(route);return}return window.switchTab('portfolio')}
@@ -1231,7 +1316,7 @@ function render(){
  const addWorkTile=(label,value,action)=>{const b=document.createElement('button');b.type='button';b.className='execCategoryBtn';const name=document.createElement('span');name.textContent=label;const count=document.createElement('strong');count.textContent=value;b.append(name,count);b.onclick=action;grid.append(b)};
  addWorkTile('Overdue commitments',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':late.length+' open ↗',()=>showDetail('section:0'));
  addWorkTile('Daily prospecting',offNow?'PTO':!loaded||sourceWarnings.includes('Logged activities')?'Not verified ↗':Math.max(0,25-cold)+' calls left ↗',()=>openProspectList());
- addWorkTile('Meetings held today',!loaded||sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openActivityDetail('meetings'));
+ addWorkTile('Meetings held today',!loaded||sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openMeetingPlan());
  addWorkTile('Growth opportunities','Checking ↗',()=>executionRoute('grow'));grid.lastElementChild.querySelector('strong').id='execGrowthCount';
  addWorkTile('Account protection','Checking ↗',()=>executionRoute('protect'));grid.lastElementChild.querySelector('strong').id='execProtectCount';
  updateGrowthTileCounts();
@@ -1596,7 +1681,7 @@ function init(){
  const root=document.getElementById('view-week')||document.body;
  new MutationObserver(()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;try{mount()}catch(e){console.error('RM daily plan mount failed',e)}})}).observe(root,{childList:true,subtree:false});
  window.addEventListener('rm-growth-updated',()=>{mount();updateGrowthTileCounts();renderBusinessResults()});
- window.addEventListener('rm-weekly-results-updated',()=>{renderBusinessResults();updateGrowthTileCounts();if(activeDetail?.startsWith('rotation:')&&(!$('execAssignmentAction')||$('execAssignmentAction').hidden))showRotation(activeDetail.slice(9),false)});
+ window.addEventListener('rm-weekly-results-updated',()=>{renderBusinessResults();updateGrowthTileCounts();if((!$('execAssignmentAction')||$('execAssignmentAction').hidden)){if(activeDetail?.startsWith('rotation:'))showRotation(activeDetail.slice(9),false);else if(activeDetail==='meeting-plan')openMeetingPlan(false)}});
  window.addEventListener('rm-handoff-changed',()=>{void fetchHandoffRows(true);if(activeDetail==='handoffs')void showReferralHandoffStatus()});
  window.addEventListener('focus',()=>void fetchHandoffRows(true));
  setInterval(()=>{if(!document.hidden)void fetchHandoffRows(true)},60000);
