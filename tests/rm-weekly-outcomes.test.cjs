@@ -21,7 +21,7 @@ const badge=daily.slice(daily.indexOf('function readTuesdayOutstanding(){'),dail
 assert.equal(new Function('const $=()=>({textContent:"11"});'+badge+'return readTuesdayOutstanding();')(),11);
 assert.equal(new Function('const $=()=>({textContent:"…"});'+badge+'return readTuesdayOutstanding();')(),null);
 const fmt=new Function(names.slice(names.indexOf('function displayName('),names.indexOf('window.rmFormatPartnerName'))+'return partnerLabel;')();
-assert.equal(fmt('JANE DOE'),'Doe, Jane');assert.equal(fmt('DOE, JANE'),'Doe, Jane');assert.equal(fmt('John Doe Jr.'),'Doe Jr., John');assert.equal(fmt('JOHN VAN DYKE'),'Van Dyke, John');
+assert.equal(fmt('JANE DOE'),'Jane Doe');assert.equal(fmt('DOE, JANE'),'Jane Doe');assert.equal(fmt('John Doe Jr.'),'John Doe Jr.');assert.equal(fmt('JOHN VAN DYKE'),'John Van Dyke');assert.equal(fmt('Jane Doe'),'Jane Doe');assert.equal(fmt('Van Dyke, John'),'John Van Dyke');
 assert(growth.includes('revision=eq.')&&growth.includes('rm_weekly_growth'));
 assert(daily.includes('execHandoffCount')&&daily.includes('rm_lp_flags?select='));
 assert(daily.includes('No zero substituted.')&&daily.includes('Follow-up completion rate cannot be confirmed'));
