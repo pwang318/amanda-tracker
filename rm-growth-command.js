@@ -342,18 +342,22 @@ function protectionAdvice(p){
 function protectionCandidates(){
  if(!state.loaded)return [];
  const cases=weeklyState.cases||[];
+ const latest=state.lastSeen;
  const seen=new Set(),out=[];
  for(const p of state.profiles){
   const name=String(p.agent_name||''),k=key(name);
   if(!k||seen.has(k)||getOwner(p)!=='Amanda'||p.do_not_contact===true||p.relationship_status==='inactive'||p.display_name==='__HIDDEN__'||p.relationship_type==='strategic_partner')continue;
+  const active=cases.find(c=>key(c.agent_name)===k&&!c.closed_at);
+  if(!active&&(!latest||p.powerbi_last_seen_at!==latest||!getTier(p)))continue;
   seen.add(k);
   const r={sourceName:name,name:rmNameLabel(p.display_name||name),tier:getTier(p)||'Unknown',rm:'Amanda',lp:state.ownerMap[k]?.lp||'Unassigned',daysNoLead:daysSince(p.latest_lead_date),last_contact:date(p.last_meaningful_contact_date),competitor_risk_flag:p.competitor_risk_flag,referral_leakage_notes:p.referral_leakage_notes,satisfaction_rating:p.satisfaction_rating,recovery_plan:p.recovery_plan,followup:date(p.next_rm_followup),growth_opportunity_deadline:p.growth_opportunity_deadline,next_growth_opportunity:p.next_growth_opportunity};
-  const active=cases.find(c=>key(c.agent_name)===k&&!c.closed_at);
-  const reasons=protectionReasons(r);
+  const reasons=protectionReasons(r).filter(x=>!/unknown|not recorded|plan missing/i.test(x));
   const trend=state.referralTrend?.get(k);
   if(trend&&trend.prior>=2&&trend.recent<trend.prior/2)reasons.push('Referral activity declining: '+trend.recent+' vs '+trend.prior+' in prior 90 days');
   if(active&&!reasons.length)reasons.push('Open recovery case');
-  if(!reasons.length)continue;
+  const substantive=Boolean(active||r.competitor_risk_flag||String(r.referral_leakage_notes||'').trim()||(r.satisfaction_rating!=null&&r.satisfaction_rating!==''&&Number(r.satisfaction_rating)<=2)||(r.daysNoLead!==null&&r.daysNoLead>=60)||(daysSince(r.last_contact)!==null&&daysSince(r.last_contact)>=30)||['overdue','today'].includes(dueType(r))||(trend&&trend.prior>=2&&trend.recent<trend.prior/2));
+  if(!substantive)continue;
+  if(!reasons.length)reasons.push('Open recovery case');
   const priority=(r.competitor_risk_flag?100:0)+(r.satisfaction_rating!=null&&Number(r.satisfaction_rating)<=2?120:0)+(r.daysNoLead>=90?70:r.daysNoLead>=60?55:r.daysNoLead>=30?25:0)+(active&&active.followup_date<easternToday()?90:0)+(['overdue','today'].includes(dueType(r))?45:0)+(r.referral_leakage_notes?35:0)+(daysSince(r.last_contact)>=30?15:0)+(trend&&trend.prior>=2&&trend.recent<trend.prior/2?40:0);
   out.push({...r,reasons,priority,active});
  }
