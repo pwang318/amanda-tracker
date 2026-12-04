@@ -7278,6 +7278,12 @@ document.getElementById("quickLogAgent").addEventListener("input",function(){
 });
 let rcData=[];
 let rcInactiveRosterNames=new Set();
+let rcContactProfiles=null;
+function rcProfileKey(n){return String(n||'').trim().replace(/\s+/g,' ').toLowerCase();}
+function rcIndexProfiles(rows){const m=new Map();for(const p of rows){const k=rcProfileKey(p.agent_name);if(k)m.set(k,m.has(k)?null:p);}return m;}
+function rcContactMarkup(r){const k=rcProfileKey(r.agent_name);if(!rcContactProfiles)return '<span>Contact details unavailable — refresh</span>';if(rcContactProfiles.has(k)&&!rcContactProfiles.get(k))return '<span>Multiple matching profiles — verify in Contacts</span>';const p=rcContactProfiles.get(k);if(p&&(p.do_not_contact||p.relationship_status==='inactive'||p.display_name==='__HIDDEN__'))return '<span>Contact restricted — review profile</span>';const phone=String(p?p.phone||'':r.phone||'').trim(),email=String(p?p.email||'':r.email||'').trim(),dial=phone.replace(/[^0-9+]/g,'');const phoneOk=/^\+?\d{7,15}$/.test(dial),emailOk=/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email);return '<span style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;overflow-wrap:anywhere">'+(phoneOk?'<a href="tel:'+escHtml(dial)+'">Call '+escHtml(phone)+'</a> <a href="sms:'+escHtml(dial)+'">Text</a>':'<span>Missing Phone</span>')+(emailOk?'<a href="mailto:'+escHtml(encodeURIComponent(email))+'">Email '+escHtml(email)+'</a>':'<span>Missing Email</span>')+'<button type="button" class="btn-sm" onclick="rcEditContact('+Number(r.id)+')">Edit Contact</button></span>';}
+async function rcEditContact(id){const r=rcData.find(x=>Number(x.id)===id);if(!r)return;const k=rcProfileKey(r.agent_name);if(!rcContactProfiles||(rcContactProfiles.has(k)&&!rcContactProfiles.get(k)))return;const p=rcContactProfiles.get(k);window._contactSaveCallback=()=>loadReconnect();await openContactModal(p?.agent_name||r.agent_name,p?undefined:r.phone,p?undefined:r.email);}
+
 let rcStrategicRosterNames=new Set();
 const RECONNECT_INTERNAL_LO_EXCLUSIONS=new Set(["jennifer galik"]);
 function isReconnectInternalLoExclusion(name){
@@ -7363,7 +7369,9 @@ async function loadReconnect(){
       sbFetch("call_logs?select=agent_name,call_date,lp&order=call_date.desc&limit=2000").catch(()=>[])
     ]);
     try{
-      const rosterRows=await sbFetch("agent_profiles?select=agent_name,relationship_status,relationship_type&limit=5000");
+      rcContactProfiles=null;
+      const rosterRows=await rm470LoadAllProfiles();
+      rcContactProfiles=rcIndexProfiles(rosterRows);
       rcInactiveRosterNames=new Set(rosterRows.filter(r=>r.relationship_status==="inactive").map(r=>(r.agent_name||"").trim().toLowerCase()));
       rcStrategicRosterNames=new Set(rosterRows.filter(r=>String(r.relationship_type||"").toLowerCase()==="strategic_partner").map(r=>(r.agent_name||"").trim().toLowerCase()));
       WP76_STRATEGIC_AFFILIATE_NAMES.forEach(n=>rcStrategicRosterNames.add(n));
@@ -7527,7 +7535,7 @@ function renderRcGroup(list,groupStatus){
     const removedBadge=r.status==="removed"?'<span class="rc-removed-badge">Removed</span>':"";
     const lastInteraction=r.last_interaction_type?(r.last_interaction_type+(r.last_interaction_date?" — "+r.last_interaction_date:"")):"No prior interaction";
     const closesInfo=r.closes_past_year?r.closes_past_year+" close"+(r.closes_past_year!==1?"s":"")+(r.volume_past_year?" / $"+Number(r.volume_past_year).toLocaleString():""):"";
-    const contactInfo=[r.phone?"📱 "+r.phone:null,r.email?"✉️ "+r.email:null].filter(Boolean).join(" · ");
+    const contactInfo=groupStatus==='removed'?'':rcContactMarkup(r);
     const lpKey=(r.agent_name||"").trim().toLowerCase();
     const lpTouch=rcLpLastTouch[lpKey];
     const lpTouchStr=lpTouch
@@ -7549,12 +7557,12 @@ function renderRcGroup(list,groupStatus){
       '<div class="rc-agent-top">'+
         (groupStatus!=="removed"?'<input type="checkbox" class="rc-select-box" data-id="'+rid+'" onchange="rcToggleSelect('+rid+',this.checked)" style="margin-right:8px;margin-top:4px;flex-shrink:0">':'')+
         '<div>'+
-          '<div class="rc-agent-name">'+properCase(r.agent_name)+' '+gradeBadge+' '+daysBadge+contactedBadge+removedBadge+'</div>'+
+          '<div class="rc-agent-name">'+escHtml(window.rmFormatPartnerName?.(resolvedDisplayName(r.agent_name))||resolvedDisplayName(r.agent_name))+' '+gradeBadge+' '+daysBadge+contactedBadge+removedBadge+'</div>'+
           '<div class="rc-agent-meta">'+
             '<span>Last lead: '+lastInteraction+'</span>'+
             (closesInfo?'<span>'+closesInfo+'</span>':'')+
             '<span>'+lpTouchStr+'</span>'+
-            (contactInfo?'<span>'+contactInfo+'</span>':'')+
+            (contactInfo?'<div style="width:100%">'+contactInfo+'</div>':'')+
             (r.notes?'<span>'+escHtml(typeof v301CleanVisibleActivityNote==='function'?v301CleanVisibleActivityNote(r.notes):r.notes)+'</span>':'')+
           '</div>'+
         '</div>'+
