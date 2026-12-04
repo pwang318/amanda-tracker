@@ -181,7 +181,7 @@ styles.textContent=[
 '#rmExecutionPlan .execTasks li{margin-bottom:6px}',
 '#rmExecutionPlan .execTaskGo{display:block;text-align:left;width:100%;padding:4px!important;border:0!important;background:transparent!important;color:#543781!important}',
 '#rmExecutionPlan .execForm{display:flex;flex-wrap:wrap;align-items:end;gap:9px;margin:10px 0}',
-'#rmExecutionPlan .execForm label{font-size:12px;display:flex;flex-direction:column;gap:3px;color:#56476b}',
+'#rmExecutionPlan .execForm label,#rmExecutionPlan .execField{font-size:12px;display:flex;flex-direction:column;gap:3px;color:#56476b}',
 '#rmExecutionPlan input,#rmExecutionPlan select,#rmExecutionPlan textarea{border:1px solid #ddd1e8;background:white;color:#302440;border-radius:7px;padding:8px;font:inherit;font-size:12px}',
 '#rmExecutionPlan textarea{width:100%;box-sizing:border-box;min-height:65px}',
 '#rmExecutionPlan .execStatus{font-size:12px;color:#664780;min-height:17px}',
@@ -585,8 +585,8 @@ function openTask(q){
  if(!panel){panel=document.createElement('section');panel.id='execAssignmentAction';panel.className='execAssignmentAction';list.before(panel)}
  panel.innerHTML='<div class="execRow"><div><strong>Complete assignment · '+safe(name||'Unassigned Realtor')+'</strong><p>'+safe(type)+'</p></div><button type="button" id="execAssignmentProfile">View Realtor profile</button></div>'+
  '<p><strong>Why here:</strong> '+safe(q.reason||'Saved outstanding assignment')+'</p>'+
- '<div class="execForm"><label>Contact outcome<select id="execAssignmentOutcome"><option value="">Choose actual outcome</option><option>Talked</option><option>Voicemail</option><option>Text sent</option><option>No answer</option><option>Meeting scheduled</option><option>Completed non-call task</option></select></label><label>Next follow-up date<input type="date" id="execAssignmentFollowup"></label></div>'+
- '<label>Notes / next steps<textarea id="execAssignmentNotes" rows="3" maxlength="2000" placeholder="What happened and what needs to happen next?"></textarea></label>'+
+ '<div class="execForm"><div class="execField"><span>Contact outcome</span><select id="execAssignmentOutcome" aria-label="Contact outcome"><option value="">Choose actual outcome</option><option>Talked</option><option>Voicemail</option><option>Text sent</option><option>No answer</option><option>Meeting scheduled</option><option>Completed non-call task</option></select></div><div class="execField"><span>Next follow-up date</span><input type="date" id="execAssignmentFollowup" aria-label="Next follow-up date"></div></div>'+
+ '<div class="execField"><span>Notes / next steps</span><textarea id="execAssignmentNotes" aria-label="Notes / next steps" rows="3" maxlength="2000" placeholder="What happened and what needs to happen next?"></textarea></div>'+
  '<div class="execRow"><button type="button" id="execAssignmentSave">'+'Save activity and complete this assignment'+'</button><button type="button" id="execAssignmentCancel">Cancel</button></div><p role="status" id="execAssignmentStatus"></p>'+
  (!q.id&&!q.rotation?'<small>This item comes from the portfolio worklist. After saving, its completed activity will be used to clear this exact generated assignment.</small>':'');
  panel.hidden=false;panel.scrollIntoView({behavior:'smooth',block:'nearest'});
