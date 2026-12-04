@@ -166,7 +166,8 @@ const groups=[
  {key:'week',label:'Today',routes:['week']},
  {key:'log',label:'Log Activity',routes:['log','feed'],items:[['log','Log activity'],['feed','Activity history']]},
  {key:'tuesday',label:'Transactions',routes:['tuesday','txnimports'],items:[['tuesday','Tuesday updates'],['txnimports','Transaction imports'],['contract','New contract calls'],['ctc','CTC calls']]},
- {key:'portfolio',label:'My Accounts',routes:['portfolio','growth-command','growth','history','contacts'],items:[['portfolio','Portfolio'],['growth-command','Protect & grow'],['face','Face time'],['contacts','Contacts'],['history','Agent history'],['growth','Tier history']]},
+ {key:'portfolio',label:'My Accounts',routes:['portfolio','growth-command','growth','history','face'],items:[['portfolio','Portfolio'],['growth-command','Protect & grow'],['face','Face time'],['history','Agent history'],['growth','Tier history']]},
+ {key:'contacts',label:'Contacts',routes:['contacts']},
  {key:'pipeline',label:'Prospecting',routes:['pipeline','reconnect'],items:[['pipeline','New agents'],['reconnect','Reconnect']]},
  {key:'scorecard',label:'My Scorecard',routes:['scorecard']},
  {key:'standard',label:'Resources',routes:['standard','learn'],items:[['standard','Operating standard'],['learn','Scripts & training']]}
