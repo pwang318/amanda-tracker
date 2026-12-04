@@ -227,7 +227,7 @@ document.addEventListener('click',()=>setTimeout(mount,50),true);
 'use strict';
 const css=document.createElement('style');css.textContent='.rmOutstandingBadge{display:inline-flex!important;align-items:center;justify-content:center;min-width:20px;padding:2px 6px;margin-left:auto;border-radius:12px;background:#fff0cc;color:#754400;font-size:11px;font-weight:750;line-height:1.4;white-space:nowrap}.rmOutstandingBadge[data-tone="overdue"]{background:#fee2e2;color:#991b1b}.rmOutstandingBadge[data-tone="unknown"]{background:#e9e8ec;color:#55515d}.rmOutstandingBadge[data-tone="done"]{background:#e0f3e6;color:#21633b}.rmGroupSubnav button .rmOutstandingBadge{margin-left:6px}.tabs.rmGroupedNav #rmV1TuesdayBadge{display:none!important}#rmDeskAssignmentDetails>summary .rmOutstandingBadge{margin-left:8px}';document.head.append(css);
 const number=raw=>/^\d+$/.test(String(raw??'').trim())?Number(raw):null;
-const statusFor=label=>{const b=[...document.querySelectorAll('#execCategoryGrid [data-category]')].find(x=>x.querySelector('span')?.textContent.trim()===label);const t=b?.querySelector('strong')?.textContent.trim()||'';const m=t.match(/^(\d+)\s+(?:calls outstanding|outstanding|open)/i);return m?Number(m[1]):/^(?:✓\s*)?Complete$/i.test(t)?0:null};
+const statusFor=label=>{const b=[...document.querySelectorAll('#execCategoryGrid [data-category], #execOtherWorklists [data-category]')].find(x=>x.querySelector('span')?.textContent.trim()===label);const t=b?.querySelector('strong')?.textContent.trim()||'';const m=t.match(/^(\d+)\s+(?:calls outstanding|outstanding|open)/i);return m?Number(m[1]):/^(?:✓\s*)?Complete$/i.test(t)?0:null};
 function badge(el,value,tone='open',label='',showDone=false){
  if(!el)return;
  let b=el.querySelector(':scope > .rmOutstandingBadge');
@@ -256,7 +256,7 @@ function paint(){
  badge(sub('portfolio'),account,'open','Portfolio attention assignments',true);
  badge(document.querySelector('#rmDeskAssignmentDetails>summary'),overdue,'overdue','Overdue assignments');
  for(const [label,n] of [['Relationship follow-ups',follow],['4-week campaigns',campaign],['Weekly Realtor calls',statusFor('Weekly Realtor calls')],['Meetings and growth plans',statusFor('Meetings and growth plans')],['Portfolio attention reviews',account],['Tuesday transaction updates',tue],['New contract calls',contract],['CTC calls',ctc]]){
-  const el=[...document.querySelectorAll('#execCategoryGrid [data-category]')].find(x=>x.querySelector('span')?.textContent.trim()===label);
+  const el=[...document.querySelectorAll('#execCategoryGrid [data-category], #execOtherWorklists [data-category]')].find(x=>x.querySelector('span')?.textContent.trim()===label);
   if(el){el.classList.toggle('rmWorkOutstanding',n!==null&&n>0);if(n!==null&&n>0){el.querySelector('strong')?.style.setProperty('color','#815000','important')}else el.querySelector('strong')?.style.removeProperty('color')}
  }
 }
