@@ -36,6 +36,13 @@ async function setup(page){
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
   await page.locator('#execCategoryGrid').waitFor({state:'attached',timeout:45000});
+  await page.locator('#directorHubNav').click();
+  await page.getByRole('heading',{name:'Director sign-in',exact:true}).waitFor({state:'visible'});
+  assert.equal(await page.locator('#directorHub nav button').count(),0,'Private navigation must remain locked before sign-in');
+  assert.equal(await page.locator('#directorHub .dhCount').count(),0,'No private counts before authorization');
+  await page.getByRole('button',{name:'Back to RM Tracker',exact:true}).click();
+  await page.locator('#directorHub').waitFor({state:'hidden'});
+  console.log('PASS Director Hub entry opens locked workspace and returns to RM');
   await page.waitForFunction(()=>window.rmGrowthCommand?.state?.loaded===true,{timeout:45000});
   await page.evaluate(()=>window.rmGrowthCommand.openWeekly());
   await page.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});
@@ -44,6 +51,10 @@ async function setup(page){
   console.log('PASS automatic current-week Top 10 initialization without manual selection');
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'America/New_York'});await setup(mobile);const mobileErrors=[];mobile.on('pageerror',e=>mobileErrors.push(e.message));
   await mobile.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
+  await mobile.locator('#directorHubNav').evaluate(el=>el.click());
+  await mobile.getByRole('heading',{name:'Director sign-in',exact:true}).waitFor({state:'visible'});
+  assert(await mobile.locator('#directorHub').evaluate(el=>el.scrollWidth<=innerWidth+2),'Director sign-in fits mobile');
+  await mobile.getByRole('button',{name:'Back to RM Tracker',exact:true}).click();
   await mobile.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:45000});
   await mobile.evaluate(()=>window.rmGrowthCommand.openWeekly());
   await mobile.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});
@@ -58,6 +69,7 @@ async function setup(page){
   const nextProtect=await page.locator('#execProtectCount').locator('..').locator('.execNextPartner').textContent();
   const nextGrow=await page.locator('#execGrowthCount').locator('..').locator('.execNextPartner').textContent();
   assert(!nextProtect.startsWith('Next:')||nextProtect!==nextGrow,'A contact must not be next in both queues');
+  assert.match(await page.locator('#execProtectCount').textContent(),/suggested now.*eligible|Checking call list/);
   const titles=await page.locator('#execCategoryGrid button').allTextContents();
   for(const title of ['New contract calls','CTC calls','Tuesday transaction updates','4-week campaigns','Daily prospecting','Account protection','Growth opportunities','Referral handoffs','Overdue commitments','Meetings held today'])assert(titles.some(x=>x.includes(title)),'Missing tile '+title);
   async function home(){await page.evaluate(()=>window.switchTab('week'));const back=page.locator('#execBack');if(await back.isVisible())await back.click();await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});}
