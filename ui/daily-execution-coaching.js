@@ -602,7 +602,7 @@ function openTask(q){
  '<div class="execForm"><label>Contact outcome<select id="execAssignmentOutcome"><option value="">Choose actual outcome</option><option>Talked</option><option>Voicemail</option><option>Text sent</option><option>No answer</option><option>Meeting scheduled</option><option>Completed non-call task</option></select></label><label>Next follow-up date<input type="date" id="execAssignmentFollowup"></label></div>'+
  '<label>Notes / next steps<textarea id="execAssignmentNotes" rows="3" maxlength="2000" placeholder="What happened and what needs to happen next?"></textarea></label>'+
  '<div class="execRow"><button type="button" id="execAssignmentSave">'+'Save activity and complete this assignment'+'</button><button type="button" id="execAssignmentCancel">Cancel</button></div><p role="status" id="execAssignmentStatus"></p>'+
- (!q.id?'<small>This item comes from the portfolio worklist. After saving, its completed activity will be used to clear this exact generated assignment.</small>':'');
+ (!q.id&&!q.rotation?'<small>This item comes from the portfolio worklist. After saving, its completed activity will be used to clear this exact generated assignment.</small>':'');
  panel.hidden=false;panel.scrollIntoView({behavior:'smooth',block:'nearest'});
  $('execAssignmentCancel').onclick=()=>{panel.hidden=true};
  if(/\bctc\b|clear[ -]?to[ -]?close|new[ -]?contract|under contract/i.test(type)){
@@ -615,21 +615,23 @@ function openTask(q){
   const outcome=outcomeControl.value;
   const advice=/voicemail|no answer|text sent/i.test(outcome)?'Leave voicemail if possible, send a text, and retry next working day.':/meeting scheduled/i.test(outcome)?'Confirm the scheduled meeting and track until held.':/talked/i.test(outcome)?'Ask for a buyer introduction or concrete commitment; enter any new lead in Velocify and coordinate with the LP.':'Record the actual result and any remaining commitment.';
   hint.textContent=outcome?'Suggested next step: '+advice:'';
-  if(outcome&&outcome!=='Completed non-call task'&&!followControl.value){followControl.value=nextWorkday(iso())||addDays(iso(),1)}
+  if(outcome&&outcome!=='Completed non-call task'&&!followControl.value){followControl.value=q.rotation&&outcome==='Talked'?addDays(iso(),q.cadence||30):nextWorkday(iso())||addDays(iso(),1)}
  });
  $('execAssignmentSave').onclick=async()=>{
   const outcome=$('execAssignmentOutcome').value,notes=$('execAssignmentNotes').value.trim(),follow=$('execAssignmentFollowup').value,status=$('execAssignmentStatus'),button=$('execAssignmentSave');
   if(!name||!outcome){status.textContent='Choose a contact outcome and verify the Realtor name.';return}
+  if(q.rotation&&outcome==='Completed non-call task'){status.textContent='Choose the actual contact outcome for this call.';return}
  
   if(!notes&&outcome==='Completed non-call task'){status.textContent='Describe the completed task before saving.';return}
   if(outcome!=='Completed non-call task'&&(!follow||follow<iso()||!notes)){status.textContent='Record the result, next action and a current or future follow-up date before saving.';return}
   button.disabled=true;status.textContent='Saving activity to the shared tracker…';
   try{
    const activityType=/\bctc\b|clear[ -]?to[ -]?close/i.test(type)?'CTC Call':/new[ -]?contract|under contract/i.test(type)?'New Contract':/tuesday/i.test(type)?'Listing Agent Update':type;
-   const activity={agent_name:name,act_type:activityType,act_date:iso(),outcome,notes:(q.id?'':'[RM_SUPPLEMENT_KEY:'+rmSupplementKey(q)+'] ')+'RM assignment: '+type+'. '+notes+(q.reason?' | Assignment reason: '+String(q.reason):''),follow_up_date:follow||null};
+   const activity={agent_name:name,act_type:activityType,act_date:iso(),outcome,notes:(q.id||q.rotation?'':'[RM_SUPPLEMENT_KEY:'+rmSupplementKey(q)+'] ')+'RM assignment: '+type+'. '+notes+(q.reason?' | Assignment reason: '+String(q.reason):''),follow_up_date:follow||null};
    const written=await sbFetch('amanda_activities?select=id',{method:'POST',prefer:'return=representation',body:JSON.stringify(activity)});
    const id=Array.isArray(written)&&written[0]?.id;
    if(!id)throw Error('Activity save could not be verified; assignment has not been cleared');
+   if(q.rotation){status.textContent='Contact saved to shared activity.';panel.hidden=true;await window.rmGrowthCommand?.refreshWeekly?.();await refresh(true);if(activeDetail)showDetail(activeDetail,false);return;}
    if(!q.id){
     status.textContent='Activity saved. Verifying this supplemental assignment is cleared…';
     panel.hidden=true;
@@ -854,6 +856,7 @@ function showOutreachDetail(scroll=true){
  if(scroll)detail.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function showDetail(key,scroll=true){
+ if(key==='rotation:protect'||key==='rotation:grow')return showRotation(key.slice(9),scroll);
  if(key==='outreach')return openProspectList();
  if(key==='handoffs'){if(scroll)return showReferralHandoffStatus();return}
  if(typeof key==='string'&&key.startsWith('activity:'))return openActivityDetail(key.slice(9),scroll);
@@ -936,10 +939,9 @@ async function showReferralHandoffStatus(){
 function renderGuidedPriorities(){
  const grid=$('execCategoryGrid');if(!grid)return;
  const groups=[
- ['Catch up','Finish promised commitments and transaction calls first.',['Overdue commitments','Tuesday transaction updates','New contract calls','CTC calls','4-week campaigns']],
- ['Protect','Start with the five highest-risk relationships.',['Account protection']],
- ['Grow','Work the shared weekly growth list; aim for five distinct live conversations.',['Growth opportunities']],
- ['Generate','Use the ranked prospect list, secure introductions and hold meetings.',['Daily prospecting','Referral handoffs','Meetings held today']]
+ ['Must complete','Finish promised commitments and transaction calls first.',['Overdue commitments','Tuesday transaction updates','New contract calls','CTC calls','4-week campaigns','Referral handoffs']],
+ ['Protect and grow','The call lists rotate after meaningful contact; overdue promises stay first.',['Account protection','Growth opportunities']],
+ ['Generate new business','Use the prospect list, secure introductions and hold meetings.',['Daily prospecting','Meetings held today']]
  ];
  let host=$('execGuidedGroups');if(!host){host=document.createElement('div');host.id='execGuidedGroups';grid.before(host)}
  // Move existing controls rather than duplicate worklists. Return them to the grid
@@ -960,14 +962,51 @@ function renderGuidedPriorities(){
  if(protect&&g?.ready&&g.protection.length)protect.title='Start with '+g.protection[0].name+' — '+g.protection[0].reason;
  if(grow&&w?.ready)grow.title=w.names.length+' selected · '+(w.contact===null?'Live conversations unavailable':w.contact.length+'/5 live conversations');
 }
+
+function rotationRows(kind,result){
+ if(!result?.ready)return null;
+ return result.queue.filter(x=>kind==='grow'?x.selected&&!x.liveWeek.length:x.risk||x.urgent||!x.selected);
+}
 function updateGrowthTileCounts(){
- const summary=window.rmGrowthCommand?.dashboardSummary?.();
- for(const [id,key,suffix] of [['execProtectCount','protectionCount',' to review ↗'],['execGrowthCount','growthCount',' near B ↗']]){
- const node=$(id);if(node)node.textContent=summary?.ready?summary[key]+suffix:'Not verified · View ↗';
+ const result=window.rmGrowthCommand?.rotationResult?.(),w=window.rmGrowthCommand?.weeklyResult?.();
+ const protection=rotationRows('protect',result),growth=rotationRows('grow',result);
+ const p=$('execProtectCount'),g=$('execGrowthCount');
+ if(p)p.textContent=protection===null?'Checking call list ↗':protection.length+' to call ↗';
+ if(g)g.textContent=growth===null?'Checking call list ↗':growth.length+' to call · '+(w?.contact==null?'Live unverified':w.contact.length+'/5 live')+' ↗';
+ for(const [el,rows] of [[p,protection],[g,growth]]){
+  if(!el)continue;
+  const parent=el.parentElement;let preview=parent.querySelector('.execNextPartner');
+  if(!preview){preview=document.createElement('small');preview.className='execNextPartner';preview.style.cssText='display:block;grid-column:1/-1;font-weight:500;overflow-wrap:anywhere';parent.append(preview)}
+  preview.textContent=rows?.length?'Next: '+rows[0].name:rows===null?'':'No eligible calls today';
  }
- const w=window.rmGrowthCommand?.weeklyResult?.();if($('execGrowthCount')&&w?.ready)$('execGrowthCount').textContent=w.names.length+' selected · '+(w.contact===null?'Live unverified':w.contact.length+'/5 live')+' ↗';
- const p=$('execProtectCount');if(p&&summary?.ready)p.textContent=Math.min(5,summary.protectionCount)+' priority today ↗';
- if($('execGrowthCount')&&!w?.ready)$('execGrowthCount').textContent='Checking weekly list ↗';
+}
+function showRotation(kind,scroll=true){
+ activeDetail='rotation:'+kind;
+ const home=$('execHomeWork'),detail=$('execDetailArea'),list=$('execTaskSummary');
+ if(!home||!detail||!list)return;
+ home.hidden=true;detail.hidden=false;if($('execAssignmentAction'))$('execAssignmentAction').hidden=true;
+ const result=window.rmGrowthCommand?.rotationResult?.(),rows=rotationRows(kind,result);
+ $('execDetailTitle').textContent=(kind==='grow'?'Growth calls':'Protection & portfolio calls')+' · '+(rows===null?'Checking':rows.length);
+ list.replaceChildren();
+ const note=document.createElement('p');note.textContent='Work from the top. A saved conversation or attempt updates this list; due commitments take priority over rotation.';list.append(note);
+ const action=document.createElement('button');action.type='button';action.textContent=kind==='grow'?'Manage weekly Top 10 plans ↗':'Manage recovery cases ↗';action.onclick=()=>kind==='grow'?window.rmGrowthCommand?.openWeekly?.():window.rmGrowthCommand?.openRecovery?.();list.append(action);
+ if(rows===null){const msg=document.createElement('p');msg.textContent='Verified activity or portfolio data unavailable. Refresh before relying on this list.';list.append(msg)}
+ else{
+  if(!rows.length){const msg=document.createElement('p');msg.textContent='No additional eligible calls in this list today. Complete other outstanding commitments.';list.append(msg)}
+  const more=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Remaining '+Math.max(0,rows.length-5)+' eligible contacts';more.append(summary);
+  rows.forEach((r,i)=>{const card=document.createElement('div');card.className='execNotice';card.style.cssText='margin:6px 0;display:grid;gap:4px;overflow-wrap:anywhere';
+   const name=document.createElement('strong');name.textContent=r.name+' · '+r.tier+' · LP '+r.lp;
+   const reason=document.createElement('small');reason.textContent=r.reason+' · Last live: '+(r.lastLive||'Not verified');
+   const purpose=document.createElement('div');purpose.textContent=r.action+' — '+r.conversation;
+   const goal=document.createElement('small');goal.textContent='Goal: '+r.outcome;
+   const button=document.createElement('button');button.type='button';button.textContent='Log contact ↗';button.onclick=()=>openTask({rotation:true,cadence:r.cadence,agent_name:r.sourceName,activity_type:'Relationship Follow-up',reason:r.reason+' | '+r.action+' | Goal: '+r.outcome,work_date:iso()});
+   card.append(name,reason,purpose,goal,button);(i<5?list:more).append(card);
+  });
+  if(rows.length>5)list.append(more);
+  const coverage=document.createElement('details'),c=document.createElement('summary');c.textContent='Portfolio coverage · by tier';coverage.append(c);
+  for(const t of result.tiers){const line=document.createElement('p');line.textContent=t.tier+': '+t.liveWeek+'/'+t.total+' live this week · '+t.liveMonth+'/'+t.total+' live this month · '+t.overdue+' due for contact · '+t.repeated+' repeated attempts this week';coverage.append(line)}list.append(coverage);
+ }
+ if(scroll)detail.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
 function executionRoute(route){
@@ -978,8 +1017,7 @@ function executionRoute(route){
  if(route==='prospect')return openProspectList();
  if(route==='meetings')return openActivityDetail('meetings');
  if(route==='handoff')return showReferralHandoffStatus();
- if(route==='grow'&&window.rmGrowthCommand?.openWeekly)return window.rmGrowthCommand.openWeekly();
- if(route==='protect'&&window.rmGrowthCommand?.openRecovery)return window.rmGrowthCommand.openRecovery();
+ if(route==='grow'||route==='protect')return showRotation(route);
  if(['protect','grow','near'].includes(route)){const g=window.rmGrowthCommand;if(g){g.open();g.view(route);return}return window.switchTab('portfolio')}
 }
 function renderExecutionDates(d){
@@ -1330,6 +1368,7 @@ function renderBusinessResults(){
  const verified=cases?.filter(c=>c.evidence?.some(l=>range(l.date_added)))??null;
  const overdue=loaded&&fullVerified&&sourceWarnings.length===0?(detailGroups[0]?.[1]||[]):null;
  const openFollow=loaded&&!sourceWarnings.includes('Outstanding assignments')?queue.filter(q=>/follow.up|campaign|weekly.*call|growth/i.test(String(q.activity_type||''))):null;
+ const coverage=window.rmGrowthCommand?.rotationResult?.();
  const tiles=[
  ['Referrals received · assigned accounts',refs,r=>partnerLabel(r.referral_partner_name)+' · '+String(r.date_added).slice(0,10)],
  ['Buyer introductions received',intros,r=>partnerLabel(r.agent_name)+' · LP '+r.lp+' · '+String(r.introduction_at).slice(0,10)],
@@ -1344,7 +1383,12 @@ function renderBusinessResults(){
  ['Priority agents with live conversations',sameWeek?g.contact:null,r=>partnerLabel(g.names.find(n=>String(n).trim().toLowerCase().replace(/\s+/g,' ')===r)||r)],
  ['Open relationship follow-ups',openFollow,r=>partnerLabel(r.agent_name)+' · '+r.activity_type+' · '+(r.work_date||'Date missing')],
  ['Overdue commitments · current',overdue,r=>partnerLabel(r.agent_name||r['Agent / Item'])+' · '+(r.activity_type||r.Category||'Follow-up')+' · '+(r.work_date||r['Due Date']||'Date missing')],
- ['C-to-B migrations',data?.migrations?data.migrations.filter(r=>range(r.migration_date)):null,r=>partnerLabel(r.agent_name)+' · '+r.migration_date]
+ ['C-to-B migrations',data?.migrations?data.migrations.filter(r=>range(r.migration_date)):null,r=>partnerLabel(r.agent_name)+' · '+r.migration_date],
+ ['Portfolio · unique agents contacted this week',coverage?.ready&&week===weekStart(now)?coverage.rows.filter(r=>r.attemptedWeek.length):null,r=>r.name+' · '+r.tier+' · '+r.attemptedWeek.length+' attempts'],
+ ['Portfolio · unique live agents this week',coverage?.ready&&week===weekStart(now)?coverage.rows.filter(r=>r.liveWeek.length):null,r=>r.name+' · '+r.tier+' · '+r.liveWeek.length+' live conversations'],
+ ['Portfolio · unique live agents this month',coverage?.ready?coverage.rows.filter(r=>r.liveMonth.length):null,r=>r.name+' · '+r.tier+' · '+r.liveMonth.length+' live conversations'],
+ ['Portfolio · contact overdue or unverified',coverage?.ready?coverage.rows.filter(r=>r.gap===null||r.gap>=r.cadence):null,r=>r.name+' · '+r.tier+' · Last live '+(r.lastLive||'Unverified')],
+ ['Portfolio · repeated attempts this week',coverage?.ready&&week===weekStart(now)?coverage.rows.filter(r=>r.attemptedWeek.length>1):null,r=>r.name+' · '+r.tier+' · '+r.attemptedWeek.length+' attempts']
  ];
  host.replaceChildren();
  const bar=document.createElement('div');bar.className='execRow';
@@ -1563,7 +1607,7 @@ function init(){
  const root=document.getElementById('view-week')||document.body;
  new MutationObserver(()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;try{mount()}catch(e){console.error('RM daily plan mount failed',e)}})}).observe(root,{childList:true,subtree:false});
  window.addEventListener('rm-growth-updated',()=>{mount();updateGrowthTileCounts();renderBusinessResults()});
- window.addEventListener('rm-weekly-results-updated',()=>{renderBusinessResults();updateGrowthTileCounts()});
+ window.addEventListener('rm-weekly-results-updated',()=>{renderBusinessResults();updateGrowthTileCounts();if(activeDetail?.startsWith('rotation:')&&(!$('execAssignmentAction')||$('execAssignmentAction').hidden))showRotation(activeDetail.slice(9),false)});
  window.addEventListener('rm-handoff-changed',()=>{void fetchHandoffRows(true);if(activeDetail==='handoffs')void showReferralHandoffStatus()});
  window.addEventListener('focus',()=>void fetchHandoffRows(true));
  setInterval(()=>{if(!document.hidden)void fetchHandoffRows(true)},60000);
