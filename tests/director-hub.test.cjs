@@ -47,3 +47,5 @@ assert(!rules.buyerWorkError('Complete','Actively looking',now,'Talked to buyer'
 assert(rules.buyerWorkError('Complete','Actively looking',now,'Talked to buyer','',''));
 assert(rules.buyerOrder({...buyer,due_date:'2026-12-03'},buyer,now)<0);
 console.log('PASS buyer outreach cadence, independent LP requests, dated worklists and confirmed closure rules');
+
+assert(!src.split('\n').find(x=>x.includes('message.value=isLP?')).includes(String.fromCharCode(92,92,110)),'Draft text uses real newlines rather than literal escaped markers');
