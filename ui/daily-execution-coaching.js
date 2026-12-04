@@ -673,6 +673,26 @@ function taskNextAction(q){
  return 'Review the saved reason, complete the assigned action, and log the outcome and next step.';
 }
 document.addEventListener('click',function(event){const button=event.target.closest('[data-contact-index]');if(!button)return;const card=button.closest('.execGroupedCard');const name=card?.dataset.contactName;if(name&&typeof window.openContactModal==='function')window.openContactModal(name);});
+function execContactDetails(name){
+ const profiles=window.rmGrowthCommand?.state?.profiles;
+ const contacts=typeof allContacts!=='undefined'&&Array.isArray(allContacts)?allContacts:[];
+ const key=s=>String(s||'').trim().toLowerCase();
+ const match=p=>key(p.agent_name)===key(name);
+ const primary=Array.isArray(profiles)?profiles.filter(match):[];
+ const secondary=contacts.filter(match);
+ if(primary.length>1||secondary.length>1)return '<small>Ambiguous contact — verify in Contacts</small>';
+ const p=primary[0]||secondary[0];
+ if(!p)return '<small>Contact details not loaded — use Edit Contact</small>';
+ if(p.do_not_contact||p.relationship_status==='inactive')return '<small>Contact restricted or inactive — review profile</small>';
+ const phone=String(p.phone||secondary[0]?.phone||'').trim(),email=String(p.email||secondary[0]?.email||'').trim();
+ const dial=phone.replace(/[^0-9+]/g,'');
+ const validPhone=/^\+?\d{7,15}$/.test(dial),validEmail=/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email);
+ const owner=typeof getAgentOwnership==='function'?getAgentOwnership(p.agent_name)||{}:{};
+ return '<div class="execContactDetails" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;overflow-wrap:anywhere;font-size:12px">'+
+ '<small>'+safe([p.powerbi_level||p.tier,owner.lp?'LP: '+owner.lp:'',p.last_meaningful_contact_date?'Last meaningful contact: '+String(p.last_meaningful_contact_date).slice(0,10):'Last meaningful contact not verified'].filter(Boolean).join(' · '))+'</small>'+
+ (validPhone?'<a href="tel:'+safe(dial)+'">Call '+safe(phone)+'</a> <a href="sms:'+safe(dial)+'">Text</a>':'<small>Missing or invalid phone</small>')+
+ (validEmail?'<a href="mailto:'+safe(encodeURIComponent(email))+'">Email '+safe(email)+'</a>':'<small>Missing or invalid email</small>')+'</div>';
+}
 function taskList(title,rows,empty,showHeading=true){
  // One visible Realtor card, with individually actionable work items beneath it.
  // Never collapse separate activities in the database or lose their original row indexes.
@@ -702,6 +722,7 @@ function taskList(title,rows,empty,showHeading=true){
   }).join('');
   return '<li class="execWorkCard execGroupedCard" data-contact-name="'+safe(group.agent)+'"><div class="execWorkCardHeader"><div><b>'+safe(readableName)+'</b>'+
     '<span>'+group.items.length+' outstanding '+(group.items.length===1?'action':'actions')+'</span></div><button type="button" class="execTaskGo" data-contact-index="'+group.items[0].i+'">Edit Contact</button></div>'+
+    execContactDetails(group.agent)+
     '<details class="execGroupedActions" '+(group.items.length===1?'open':'')+'><summary style="cursor:pointer;padding:8px 0;font-weight:600">View '+group.items.length+' outstanding '+(group.items.length===1?'action':'actions')+'</summary>'+tasks+'</details></li>';
  }).join('');
  return '<section class="execWorkCardSection">'+(showHeading?'<strong>'+safe(title)+' · '+rows.length+' assignments · '+grouped.size+' Realtors</strong>':'')+
