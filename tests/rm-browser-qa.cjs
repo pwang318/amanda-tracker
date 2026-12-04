@@ -37,22 +37,20 @@ async function setup(page){
   await page.waitForFunction(()=>window.rmGrowthCommand?.state?.loaded===true,{timeout:45000});
   await page.evaluate(()=>window.rmGrowthCommand.openWeekly());
   await page.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});
-  await page.getByRole('button',{name:'Use ranked suggestions'}).waitFor({state:'visible',timeout:30000});
-  await page.getByRole('button',{name:'Use ranked suggestions'}).click();
-  await page.getByRole('button',{name:'Save weekly selection'}).click();
   await page.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:30000});
   assert.equal(selection.agent_names.length,10);assert(!selection.agent_names.includes(profiles[11].agent_name));assert.equal(writes,1);
-  console.log('PASS desktop Top 10 selection and shared save via isolated fixture');
+  console.log('PASS automatic current-week Top 10 initialization without manual selection');
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'America/New_York'});await setup(mobile);const mobileErrors=[];mobile.on('pageerror',e=>mobileErrors.push(e.message));
   await mobile.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
   await mobile.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:45000});
   await mobile.evaluate(()=>window.rmGrowthCommand.openWeekly());
   await mobile.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});
   const mobileWidth=await mobile.locator('#rmSuggestedTop10').evaluate(el=>({width:el.getBoundingClientRect().width,viewport:innerWidth}));
-  assert(mobileWidth.width<=mobileWidth.viewport+2,'Top 10 panel overflows mobile viewport');
+  assert.equal(writes,1,'Second device must not overwrite weekly selection');assert(mobileWidth.width<=mobileWidth.viewport+2,'Top 10 panel overflows mobile viewport');
   console.log('PASS second browser context loads saved Top 10 and mobile panel fits');
   await page.evaluate(()=>window.switchTab('week'));
   await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});
+  assert.deepEqual(await page.locator('#execCategoryGrid .execGuideHeading strong').allTextContents(),['Catch up','Protect','Grow','Generate']);
   const titles=await page.locator('#execCategoryGrid button').allTextContents();
   for(const title of ['New contract calls','CTC calls','Tuesday transaction updates','4-week campaigns','Daily prospecting','Account protection','Growth opportunities','Referral handoffs','Overdue commitments','Meetings held today'])assert(titles.some(x=>x.includes(title)),'Missing tile '+title);
   async function home(){await page.evaluate(()=>window.switchTab('week'));const back=page.locator('#execBack');if(await back.isVisible())await back.click();await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});}
