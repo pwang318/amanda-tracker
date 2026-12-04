@@ -2,11 +2,13 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync('ui/director-hub.js','utf8'),daily=fs.readFileSync('ui/daily-execution-coaching.js','utf8'),html=fs.readFileSync('index.html','utf8');
 new vm.Script(src);new vm.Script(daily);
-assert(src.includes('app_metadata?.director_hub!==true'));
-assert(src.includes('persistSession:false'));
-assert(src.includes("from('director_hub_items')"));
+assert(src.includes('/functions/v1/director-device-access'));
+assert(src.includes("request(pairing?'pair':'unlock'"));
+assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
+assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
+assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261204-private-v1'));
+assert(html.includes('./ui/director-hub.js?v=20261204-device-pin-v2'));
 assert(daily.includes('function dailyRotationPlan'));
 assert(daily.includes('urgent.concat(routine.slice'));
-console.log('PASS private hub syntax, explicit verified role, no PIN, daily pace and urgent coverage');
+console.log('PASS device PIN auth syntax, server-only verification, no PIN or session in persistent storage, daily pace');

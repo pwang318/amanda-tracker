@@ -13,6 +13,16 @@ async function setup(page){
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url()),method=route.request().method();
   if(url.hostname==='127.0.0.1')return route.continue();
+  if(url.pathname.endsWith('/functions/v1/director-device-access')){
+   const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'*','content-type':'application/json'};
+   if(method==='OPTIONS')return route.fulfill({status:204,headers});
+   const req=route.request().postDataJSON();let result={error:'Not authorized'};
+   if(req.op==='pair'&&req.code==='a'.repeat(64)&&req.pin==='8462')result={ok:true,device:'b'.repeat(64),session:'c'.repeat(64)};
+   if(req.op==='unlock'&&req.device==='b'.repeat(64)&&req.pin==='8462')result={ok:true,session:'c'.repeat(64)};
+   if(req.op==='list'&&req.session==='c'.repeat(64))result={ok:true,items:[]};
+   if(req.op==='lock'&&req.session==='c'.repeat(64))result={ok:true};
+   return route.fulfill({status:result.ok?200:401,headers,body:JSON.stringify(result)});
+  }
   if(!url.pathname.includes('/rest/v1/'))return route.abort();
   const table=url.pathname.split('/rest/v1/')[1];
   let rows=table==='agent_profiles'?profiles:table==='agent_assignments'?assignments:table==='amanda_activities'?activity:table==='rm_weekly_growth'?(selection?[selection]:[]):table==='rm_recovery_cases'?recoveries:table==='rm_lp_flags'?handoffs:table==='powerbi_import_log'?[{imported_at:stamp,source_app:'core-team-tracker;raw=12;Channel=0;A=0;B=0;C=12;blank=0;other=0;reportVerified=1',rows_processed:12,errors:'0'}]:[];
@@ -43,6 +53,23 @@ async function setup(page){
   await page.getByRole('button',{name:'Back to RM Tracker',exact:true}).click();
   await page.locator('#directorHub').waitFor({state:'hidden'});
   console.log('PASS Director Hub entry opens locked workspace and returns to RM');
+  await page.locator('#directorHubNav').click();
+  await page.locator('#dhPairCode').fill('a'.repeat(64));
+  await page.locator('#dhPin').fill('8462');
+  await page.getByRole('button',{name:'Authorize device and unlock',exact:true}).click();
+  await page.locator('#directorHub nav button').first().waitFor({state:'visible'});
+  assert.equal(await page.locator('#directorHub nav button').count(),6);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('rm-director-authorized-device-v1')),'b'.repeat(64));
+  assert.equal(await page.evaluate(()=>Object.values(localStorage).includes('c'.repeat(64))),false);
+  await page.getByRole('button',{name:'Lock Director Hub',exact:true}).click();
+  await page.locator('#dhPin').waitFor({state:'visible'});
+  assert.equal(await page.locator('#dhPairCode').count(),0);
+  await page.locator('#dhPin').fill('8462');
+  await page.getByRole('button',{name:'Unlock',exact:true}).click();
+  await page.locator('#directorHub nav button').first().waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Back to RM Tracker',exact:true}).click();
+  await page.locator('#directorHub').waitFor({state:'hidden'});
+  console.log('PASS one-time device pairing, PIN unlock, session lock and no persisted session token (mock API)');
   await page.waitForFunction(()=>window.rmGrowthCommand?.state?.loaded===true,{timeout:45000});
   await page.evaluate(()=>window.rmGrowthCommand.openWeekly());
   await page.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});

@@ -23,7 +23,7 @@ jobs:
         run: |
           node - <<'NODE'
           const fs=require('node:fs'),crypto=require('node:crypto');
-          const files=['rm-growth-command.js','ui/daily-execution-coaching.js','ui/rm-name-display.js'];
+          const files=['rm-growth-command.js','ui/daily-execution-coaching.js','ui/rm-name-display.js','ui/director-hub.js'];
           const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
           (async()=>{for(let attempt=0;attempt<12;attempt++){let matched=0;for(const path of files){try{const r=await fetch('https://pwang318.github.io/amanda-tracker/'+path+'?verify='+process.env.GITHUB_SHA+'-'+attempt,{cache:'no-store'});if(r.ok&&hash(Buffer.from(await r.arrayBuffer()))===hash(fs.readFileSync(path)))matched++;}catch(e){}}if(matched===files.length){console.log('Live deployed JS matches checkout for all '+files.length+' modules');return;}await new Promise(r=>setTimeout(r,10000));}throw Error('Live JavaScript did not match this checkout');})().catch(e=>{console.error(e.message);process.exitCode=1});
           NODE
