@@ -19,7 +19,12 @@ async function setup(page){
    const req=route.request().postDataJSON();let result={error:'Not authorized'};
    if(req.op==='pair'&&req.code==='a'.repeat(64)&&req.pin==='8462')result={ok:true,device:'b'.repeat(64),session:'c'.repeat(64)};
    if(req.op==='unlock'&&req.device==='b'.repeat(64)&&req.pin==='8462')result={ok:true,session:'c'.repeat(64)};
-   if(req.op==='list'&&req.session==='c'.repeat(64))result={ok:true,items:[]};
+   if(req.op==='list'&&req.session==='c'.repeat(64))result={ok:true,items:[
+    {id:'fixture-buyer-active',kind:'buyer',title:'Fixture Active Buyer',agent_name:'Fixture Realtor',lp_name:'Gavin',lead_key:'fixture-lead-active',status:'Complete',details:{disposition:'Actively looking'},notes:'Follow-up completed'},
+    {id:'fixture-buyer-closed',kind:'buyer',title:'Fixture Closed Buyer',agent_name:'Fixture Realtor',lp_name:'Gavin',lead_key:'fixture-lead-closed',status:'Complete',details:{disposition:'Purchased with another lender'},notes:'Verified closed'},
+    {id:'fixture-due',kind:'team',title:'Fixture commitment due today',status:'Action Required',due_date:today,notes:'Verify next action'},
+    {id:'fixture-undated',kind:'team',title:'Fixture commitment needs date',status:'Action Required',notes:'Review old record'}
+   ]};
    if(req.op==='lock'&&req.session==='c'.repeat(64))result={ok:true};
    return route.fulfill({status:result.ok?200:401,headers,body:JSON.stringify(result)});
   }
@@ -61,6 +66,18 @@ async function setup(page){
   assert.equal(await page.locator('#directorHub nav button').count(),6);
   assert.equal(await page.evaluate(()=>localStorage.getItem('rm-director-authorized-device-v1')),'b'.repeat(64));
   assert.equal(await page.evaluate(()=>Object.values(localStorage).includes('c'.repeat(64))),false);
+  await page.getByRole('heading',{name:'Due today · 1',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Needs a due date · 1',exact:true}).waitFor();
+  await page.locator('#directorHub nav').getByRole('button',{name:'Buyer Opportunities',exact:true}).click();
+  await page.getByLabel('Show',{exact:true}).selectOption('Eligible for biweekly email');
+  await page.getByText('Fixture Active Buyer',{exact:true}).waitFor();
+  assert.equal(await page.getByText('Fixture Closed Buyer',{exact:true}).count(),0);
+  await page.getByRole('button',{name:'Prepare biweekly Realtor drafts',exact:true}).click();
+  const draft=page.getByLabel('Draft for the listed buyers',{exact:true});
+  assert((await draft.inputValue()).includes('Fixture Active Buyer'));
+  assert(!(await draft.inputValue()).includes('Fixture Closed Buyer'));
+  assert.equal(await draft.evaluate(el=>el.readOnly),true);
+  console.log('PASS Director due work and recurring buyer draft browser behavior');
   await page.getByRole('button',{name:'Lock Director Hub',exact:true}).click();
   await page.locator('#dhPin').waitFor({state:'visible'});
   assert.equal(await page.locator('#dhPairCode').count(),0);
