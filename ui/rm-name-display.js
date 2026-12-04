@@ -31,14 +31,10 @@ function partnerLabel(value){
  const input=String(value||'').trim().replace(/\s+/g,' ');
  if(!input||/^(unknown|unassigned|realtor not recorded|agent not recorded|general|rm tracker)$/i.test(input))return displayName(input);
  const comma=input.indexOf(',');
- if(comma>=0)return displayName(input.slice(0,comma).trim())+', '+displayName(input.slice(comma+1).trim());
+ if(comma>=0)return displayName(input.slice(comma+1).trim()+' '+input.slice(0,comma).trim());
  // Explicitly preserve company/team names and non-person records rather than guessing.
  if(/\b(team|group|realty|properties|homes|partners|llc|inc|brokerage)\b/i.test(input))return displayName(input);
- const parts=input.split(' ');if(parts.length<2)return displayName(input);
- let suffix='';if(/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(parts.at(-1)))suffix=parts.pop();
- if(parts.length<2)return displayName(input);
- let last=parts.pop();while(parts.length>1&&/^(de|del|da|dos|das|di|van|von|der|den|la|le)$/i.test(parts.at(-1)))last=parts.pop()+' '+last;
- return displayName(last)+(suffix?' '+displayName(suffix):'')+', '+displayName(parts.join(' '));
+ return displayName(input);
 }
 window.rmFormatPartnerName=partnerLabel;
 function updateLabel(el){
