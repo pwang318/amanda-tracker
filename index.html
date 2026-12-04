@@ -21323,7 +21323,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   function isInactive(contact){return String(contact&&contact.relationship_status||'').trim().toLowerCase()==='inactive';}
   function searchMatch(contact,query){
     if(!query)return true;
-    return [contact.agent_name,contact.display_name,contact.phone,contact.email,contact.birthday,contact.brokerage,contact.team]
+    return [contact.agent_name,contact.display_name,window.rmFormatPartnerName?.(contact.display_name||contact.agent_name),contact.phone,contact.email,contact.birthday,contact.brokerage,contact.team]
       .some(function(value){return String(value||'').toLowerCase().includes(query);});
   }
   function filterContacts(contacts,historyOnly,filter,query,ownership){
@@ -21480,7 +21480,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    }
    base=(list||[]).filter(c=>c.display_name!==HIDDEN_PROFILE_MARKER);
    const need=$('rm470Missing')?.value||'';
-   current=base.filter(c=>matches(c,need));
+   const lp=$('rmContactLpFilter')?.value||'';
+   const label=c=>window.rmFormatPartnerName?.(c.display_name||c.agent_name)||String(c.display_name||c.agent_name||'');
+   const last=c=>{const raw=String(c.display_name||c.agent_name||'');return raw.includes(',')?raw.split(',')[0].trim():label(c).replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/i,'').split(/\s+/).at(-1)||'';};
+   const owner=c=>typeof getAgentOwnership==='function'?String(getAgentOwnership(c.agent_name)?.lp||'Unassigned'):'Unassigned';
+   const lpSelect=$('rmContactLpFilter');if(lpSelect){const values=[...new Set((allContacts||[]).map(owner))].sort();lpSelect.replaceChildren(new Option('All LPs',''),...values.map(v=>new Option(v,v)));lpSelect.value=lp;}
+   current=base.filter(c=>matches(c,need)&&(!lp||owner(c)===lp));
+   const byLast=$('rmContactSort')?.value==='last';current.sort((a,b)=>(byLast?last(a).localeCompare(last(b),undefined,{sensitivity:'base'}):0)||label(a).localeCompare(label(b),undefined,{sensitivity:'base'}));
    previousRender(current);
    const counts=fields.map(([key,label])=>label+': '+base.filter(c=>missing(c).includes(key)).length).join(' · ');
    if($('rm470Summary'))$('rm470Summary').textContent=current.length+' shown of '+base.length+' in this search / roster · Missing '+counts;
@@ -21551,6 +21557,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const list=$('contacts-list');if(!list||$('rm470Tools'))return;
    const tools=document.createElement('div');tools.id='rm470Tools';tools.className='rm470-tools';
    tools.innerHTML='<label>Contact details <select id="rm470Missing" aria-label="Filter missing contact details"><option value="">All details</option><option value="any">Missing any detail</option><option value="email">Missing email</option><option value="phone">Missing phone</option><option value="birthday">Missing birthday</option><option value="address">Missing home address</option><option value="complete">Complete contact details</option><option value="profile">Needs saved contact profile</option></select></label><button type="button" data-export="filtered">Export filtered contacts</button><button type="button" data-export="all">Export all saved contacts</button><button type="button" data-export="selected">Export selected shown</button>';
+   const sort=document.createElement('select');sort.id='rmContactSort';sort.setAttribute('aria-label','Sort contacts');sort.append(new Option('Sort by first name','first'),new Option('Sort by last name','last'));sort.onchange=()=>filterContacts();tools.prepend(sort);
+   const lp=document.createElement('select');lp.id='rmContactLpFilter';lp.setAttribute('aria-label','Filter assigned LP');lp.append(new Option('All LPs',''));lp.onchange=()=>filterContacts();tools.prepend(lp);
    list.parentNode.insertBefore(tools,$('contactsDupeBanner'));
    const help=document.createElement('div');help.className='rm470-help';help.textContent='Choose a roster or owner above, then filter missing details. CSV exports open in Excel and include agent names, phone numbers, emails and additional contact fields. Select rows to delete in bulk. Hidden contacts are excluded.';tools.after(help);
    const summary=document.createElement('div');summary.id='rm470Summary';summary.setAttribute('aria-live','polite');help.after(summary);
@@ -21879,7 +21887,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261111-names1"></script><script defer src="./ui/compact-workspace.js?v=20261204-mandatory-count"></script><script defer src="./ui/daily-execution-coaching.js?v=20261204-saved-commitments"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261204-activity-clarity"></script><script defer src="./ui/scorecard-source-summary.js?v=20261204-reconciliation-clarity"></script>
+<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts"></script><script defer src="./ui/daily-execution-coaching.js?v=20261204-expandable"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261204-activity-clarity"></script><script defer src="./ui/scorecard-source-summary.js?v=20261204-reconciliation-clarity"></script>
 
 
 <script defer src="./ui/relationship-activity-fields.js?v=20261118-ae3"></script>
