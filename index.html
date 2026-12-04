@@ -2913,7 +2913,7 @@ const NOT_MEANINGFUL_RM_OUTCOMES=["left voicemail","no answer"];
 const NOT_MEANINGFUL_LP_OUTCOMES=["left vm"];
 const MEETING_ACT_TYPES=["Business Planning","Break Bread","Team Meeting","Partner Meeting","Break Breads","Strategic Partner Meeting","Channel Meeting","Team / Office Presentation","Retention Meeting","New Realtor Meeting"];
 function isMeaningfulOutcome(outcome,list,actType){
-  if(actType&&MEETING_ACT_TYPES.indexOf(actType)>=0)return true;
+  if(actType&&MEETING_ACT_TYPES.indexOf(actType)>=0)return rmConfirmedHeldOutcome(outcome);
   const o=(outcome||"").trim().toLowerCase();
   if(!o)return false;
   if(/meeting scheduled|left voicemail|left vm|no answer|remove \/ no further contact|not interested|do not contact/.test(o))return false;
@@ -2988,8 +2988,9 @@ function activityCreditsPerson(a,name){
 }
 function syncActivityParticipants(){const a=!!document.getElementById("activityRmAmanda")?.checked,n=!!document.getElementById("activityRmNyny")?.checked;if(!a&&!n){document.getElementById("activityRmAmanda").checked=true;return syncActivityParticipants();}const owner=document.getElementById("activityOwner");if(owner)owner.value=(!a&&n)?"Nyny":"Amanda";try{localStorage.setItem("rm_activity_owner",owner?.value||"Amanda");}catch(e){}const hint=document.getElementById("ownerRoleHint");if(hint)hint.innerHTML=(a&&n?"<strong>Joint RM activity:</strong> Amanda + Nyny both receive individual attendance credit. The RM Team counts the meeting once.":"<strong>RM involved:</strong> "+(n?"Nyny":"Amanda")+". Attendance never changes Relationship Owner.");}
 function updateActivityRelationshipOwnerHint(name){const el=document.getElementById("activityRelationshipOwnerHint");if(!el)return;const target=String(name||document.getElementById("agentInput")?.value||"").trim();if(!target){el.textContent="Relationship Owner stays separate from attendance.";return;}const own=getAgentOwnership(target);el.innerHTML="<strong>Current Relationship Owner:</strong> "+escHtml(own.rm||"Unassigned")+" · Logging this activity will not change ownership.";}
-function isExistingMeeting(a){return !!a&&EXISTING_MEETING_TYPES.indexOf(a.act_type)>=0;}
-function isPartnerMeetingActivity(a){return !!a&&(a.act_type==="New Realtor Meeting"||isExistingMeeting(a));}
+function rmConfirmedHeldOutcome(outcome){return /^(meeting held|positive|held|completed meeting)$/i.test(String(outcome||'').trim());}
+function isExistingMeeting(a){return !!a&&EXISTING_MEETING_TYPES.indexOf(a.act_type)>=0&&rmConfirmedHeldOutcome(a.outcome);}
+function isPartnerMeetingActivity(a){return !!a&&((a.act_type==="New Realtor Meeting"&&rmConfirmedHeldOutcome(a.outcome))||isExistingMeeting(a));}
 function onActivityOwnerChange(){
   const owner=document.getElementById("activityOwner")?.value||"Amanda";
   try{localStorage.setItem("rm_activity_owner",owner);}catch(e){}
@@ -3018,6 +3019,7 @@ const GOAL_THRESHOLD=0.8; // 80% = passing
 function countGoalActivity(data,type){
   if(type==="__talkto__")return cntTalkTo(data);
   if(type==="__existingmeeting__")return (data||[]).filter(a=>isExistingMeeting(a)).length;
+  if(type==="New Realtor Meeting")return (data||[]).filter(a=>a.act_type===type&&rmConfirmedHeldOutcome(a.outcome)).length;
   return (data||[]).filter(a=>a.act_type===type).length;
 }
 const CTC_TYPE="CTC Call";
@@ -3072,13 +3074,14 @@ function rmActivitySignals(a){
   const voicemail=/left voicemail|left vm|voicemail/.test(outcome);
   const noAnswer=/no answer|no response|attempted/.test(outcome);
   const explicitPhone=/☎/.test(methodPrefix)||/phone call|called agent|spoke by phone|live call/i.test(notes);
-  const callType=type==="Cold Calls"||/\bcall\b/i.test(type)||type==="CTC Call"||type==="Under Contract Call";
+  const callType=type==="Cold Calls"||/\bcall\b/i.test(type)||["Agent Talk-to","Active Agent Talk-to","Active Agent Check-in","Agent Partner conversation","Reconnect Outreach","Listing Agent Update","Buyer Agent Update","Transaction Update","Loan Client Contact"].includes(type);
   const callAttempt=explicitPhone||callType;
   const outboundText=/📱/.test(methodPrefix)||/text sent|follow-up text|sent text/i.test(outcome+" "+notes);
   const email=/✉/.test(methodPrefix)||/email/i.test(type)||/email sent|sent email/i.test(outcome+" "+notes);
-  const positive=/positive|connected|meaningful conversation|talked|spoke|meeting scheduled|buyer opportunity received/.test(outcome);
-  const connection=isMeeting||(!voicemail&&!noAnswer&&positive);
-  const liveCall=!isMeeting&&callAttempt&&!outboundText&&!voicemail&&!noAnswer&&positive;
+  const positive=/^(positive|connected|meaningful conversation|talked|spoke|reached\s*\/\s*talked|live conversation|talked with agent \+ sent follow-up text)$/.test(outcome);
+  const explicitNonPhone=/📱|✉/.test(methodPrefix);
+  const connection=isMeeting?rmConfirmedHeldOutcome(outcome):(!voicemail&&!noAnswer&&positive);
+  const liveCall=!isMeeting&&callAttempt&&!explicitNonPhone&&!voicemail&&!noAnswer&&positive;
   const twoWayText=!isMeeting&&outboundText&&!voicemail&&!noAnswer&&positive;
   const followupCompleted=type==="New Agent Follow-up"&&!/follow-up needed|requires follow-up/.test(outcome);
   return {callAttempt,liveCall,voicemail,outboundText,twoWayText,email,connection,meeting:isMeeting,followupCompleted};
@@ -5069,7 +5072,7 @@ function renderSnapshotStats(acts, period){
   }).length;
   const buddyAsks=rows.filter(a=>a.act_type==="Realtor Buddy Referral Ask").length;
   const meetingsBooked=rows.filter(a=>String(a.outcome||'').trim()==="Meeting Scheduled").length;
-  const meetingsHeld=rows.filter(a=>a.act_type==="New Realtor Meeting"||isExistingMeeting(a)).length;
+  const meetingsHeld=rows.filter(isPartnerMeetingActivity).length;
   const statCard=(num,label,filterType,sub)=>{
     const clickFn=filterType?' onclick="snapshotDrillDown(\''+filterType+'\')" style="cursor:pointer"':'';
     return '<div'+clickFn+' class="rm-glance-execution-card" style="padding:12px 12px;background:#fff;border:1px solid #E4DDF0;border-radius:11px;min-width:0;text-align:left">'
@@ -5176,9 +5179,9 @@ async function renderAmandaRmScorecard(){
   const goals=p==="wtd"
     ?{total:8,teamNew:5,existing:5,cold:125,talk:100,buddy:3}
     :{total:30*factor,teamNew:20*factor,existing:20*factor,cold:500*factor,talk:400*factor,buddy:12*factor};
-  const newM=data.filter(a=>a.act_type==="New Realtor Meeting").length;
+  const newM=data.filter(a=>a.act_type==="New Realtor Meeting"&&rmConfirmedHeldOutcome(a.outcome)).length;
   const teamPeriod=(window._v255RmTeamPeriodData&&window._v255RmTeamPeriodData[p])||data;
-  const rmTeamNew=(teamPeriod||[]).filter(a=>a.act_type==="New Realtor Meeting").length;
+  const rmTeamNew=(teamPeriod||[]).filter(a=>a.act_type==="New Realtor Meeting"&&rmConfirmedHeldOutcome(a.outcome)).length;
   const existing=data.filter(a=>isExistingMeeting(a)).length;
   const total=newM+existing;
   const cold=data.filter(a=>a.act_type==="Cold Calls").length;
@@ -5467,7 +5470,7 @@ async function loadRmTeamScorecard(){
     const acts=await sbFetch("amanda_activities?select=agent_name,act_type,act_date,outcome,notes&act_date=gte."+monthStart+"&order=act_date.desc&limit=3000").catch(()=>[]);
     const mine=owner=>(acts||[]).filter(a=>activityCreditsPerson(a,owner));
     const amanda=mine("Amanda"), nyny=mine("Nyny");
-    const newCount=arr=>arr.filter(a=>a.act_type==="New Realtor Meeting").length;
+    const newCount=arr=>arr.filter(a=>a.act_type==="New Realtor Meeting"&&rmConfirmedHeldOutcome(a.outcome)).length;
     const existingCount=arr=>arr.filter(a=>isExistingMeeting(a)).length;
     const meetingCount=arr=>arr.filter(a=>isPartnerMeetingActivity(a)).length;
     const aNew=newCount(amanda),nNew=newCount(nyny),teamNew=newCount(acts||[]);
@@ -5554,7 +5557,7 @@ async function loadWeek(){
     const psSub=document.getElementById("personalScorecardSub");
     if(psGrid){
       const amandaMtd=(mtdActs||[]).filter(isAmandaDailyActivity);
-      const mtdMeetings=amandaMtd.filter(a=>a.act_type==="New Realtor Meeting").length;
+      const mtdMeetings=amandaMtd.filter(a=>a.act_type==="New Realtor Meeting"&&rmConfirmedHeldOutcome(a.outcome)).length;
       const mtdExistingMeetings=amandaMtd.filter(a=>isExistingMeeting(a)).length;
       const normalizeWin=s=>(s||"").toLowerCase().trim();
       const everMeetingNames=new Set((everMeetings||[]).map(a=>normalizeWin(a.agent_name)).filter(Boolean));
@@ -8494,7 +8497,7 @@ async function loadPortfolioReview(){
       sbFetch("call_logs?select=agent_name,call_date,outcome&order=call_date.desc&limit=3000").catch(()=>[]),
       sbFetch("amanda_activities?select=agent_name,act_type,act_date,outcome,notes&act_date=gte."+range.start+"&act_date=lte."+range.end+"&limit=3000").catch(()=>[]),
       sbFetch("tier_migrations?select=agent_name,from_tier,to_tier,migration_date&migration_date=gte."+range.start+"&migration_date=lte."+range.end+"&limit=1000").catch(()=>[]),
-      sbFetch("amanda_activities?select=agent_name,act_date,act_type&order=act_date.desc&limit=3000").then(rows=>(rows||[]).filter(a=>isExistingMeeting(a))).catch(()=>[]),
+      sbFetch("amanda_activities?select=agent_name,act_date,act_type,outcome&order=act_date.desc&limit=3000").then(rows=>(rows||[]).filter(a=>isExistingMeeting(a))).catch(()=>[]),
       sbFetch("velocify_leads?date_added=gte."+monthStart+"&select=referral_partner_name,date_added&limit=5000").catch(()=>[]),
       sbFetch("velocify_leads?select=referral_partner_name,date_added&order=date_added.desc&limit=5000&date_added=gte."+trailingLeadStart).catch(()=>[]),
       sbFetch("received_leads?select=agent_name,logged_date&logged_date=gte."+trailingLeadStart+"&order=logged_date.desc&limit=5000").catch(()=>[])
@@ -8576,7 +8579,7 @@ async function loadPortfolioReview(){
     const escalation=active.filter(a=>(a.tier==="Channel"||a.tier==="A")&&!a.next_growth_opportunity);
     const channelAndACount=active.filter(a=>a.tier==="Channel"||a.tier==="A").length;
     const growthOppPct=totalActive>0?Math.round(((totalActive-missingGrowthOpp.length)/totalActive)*100):0;
-    const newMeetings=periodActs.filter(a=>a.act_type==="New Realtor Meeting").length;
+    const newMeetings=periodActs.filter(a=>a.act_type==="New Realtor Meeting"&&rmConfirmedHeldOutcome(a.outcome)).length;
     const partnerMeetings=periodActs.filter(a=>isExistingMeeting(a)).length;
     const newMeetingTarget=Math.round(RM_TEAM_GOALS.teamNew*range.meetingTargetMult);
     const partnerMeetingTarget=Math.round((RM_TEAM_GOALS.amandaExisting+RM_TEAM_GOALS.nynyExistingMin)*range.meetingTargetMult);
@@ -10480,7 +10483,7 @@ function wp34BuildHealthTasks(data,date,owner,excludeKeys){
 }
 function v21BuildTasks(owner,items,data,acts,monthActs,date,freeMinutes){
   const ownerActs=(acts||[]).filter(a=>activityCreditsPerson(a,owner)),partnerToday=ownerActs.filter(a=>isPartnerMeetingActivity(a)).length;
-  const monthOwner=(monthActs||[]).filter(a=>activityCreditsPerson(a,owner)),monthPartner=monthOwner.filter(a=>isPartnerMeetingActivity(a)).length,monthNew=monthOwner.filter(a=>a.act_type==="New Realtor Meeting").length;
+  const monthOwner=(monthActs||[]).filter(a=>activityCreditsPerson(a,owner)),monthPartner=monthOwner.filter(a=>isPartnerMeetingActivity(a)).length,monthNew=monthOwner.filter(a=>a.act_type==="New Realtor Meeting"&&rmConfirmedHeldOutcome(a.outcome)).length;
   let q=v21UniqueItems(items,data,date,owner,freeMinutes),tasks=[];
   const escalationTasks=wp33BuildEscalationTasks(data,owner);escalationTasks.forEach(t=>tasks.push(t));
   const transactionTasks=wp30BuildTransactionTasks(data,date,owner);transactionTasks.forEach(t=>tasks.push(t));
@@ -17747,7 +17750,7 @@ window.v901OpenNewMtgHeldModal=async function(){
       }).join('');
   }catch(e){listEl.innerHTML='<div class="no-data">Could not load — '+escHtml(e&&e.message?e.message:'Unknown error')+'</div>';}
 };
-function rm358Priority(){const d=rm358Daily,tx=firstNum(txt($('rm350Status-calls'))),tue=firstNum(txt($('rm350Status-tuesday'))),hand=firstNum(txt($('rm350Status-handoffs'))),convText=txt($('rm350Status-conversion')),conv=firstNum(convText),isTue=new Date().getDay()===2;if(tx>0)return{kind:'calls',html:'<strong>'+tx+' transaction call'+(tx===1?' is':'s are')+' waiting.</strong> Clear mandatory file work before moving into prospecting.'};if(isTue&&tue>0)return{kind:'tuesday',html:'<strong>'+tue+' Tuesday update'+(tue===1?' is':'s are')+' open.</strong> Complete listing-agent updates and log the outcome.'};if(/overdue/i.test(convText)&&conv>0)return{kind:'conversion',html:'<strong>'+conv+' 4-week follow-up'+(conv===1?' is':'s are')+' overdue.</strong> Protect the new relationship before adding more names.'};if(d.cold<25)return{kind:'cold',html:'<strong>'+(25-d.cold)+' cold call'+(25-d.cold===1?' remains':'s remain')+'.</strong> Keep moving through the best new-Realtor opportunities.'};if(d.talk<20)return{kind:'smart',html:'<strong>'+(20-d.talk)+' meaningful conversation'+(20-d.talk===1?' remains':'s remain')+'.</strong> Work the highest-intent relationship opportunities next.'};if(d.newHeld<1)return{kind:'schedule',html:'<strong>No new Realtor meeting held yet today.</strong> Check today’s schedule and protect the meeting target.'};if(d.bread<1)return{kind:'facetime',html:'<strong>Break Bread goal is still open.</strong> Use the relationship meeting pipeline to schedule the right partner.'};if(d.buddy<1)return{kind:'reconnect',html:'<strong>Buddy ask is still open.</strong> Use a strong current relationship to ask for an introduction.'};return{kind:'growth',html:'<strong>Daily execution goals are covered.</strong> Use the remaining time on your strongest C → B relationship opportunities.'}}
+function rm358Priority(){const d=rm358Daily,tx=firstNum(txt($('rm350Status-calls'))),tue=firstNum(txt($('rm350Status-tuesday'))),hand=firstNum(txt($('rm350Status-handoffs'))),convText=txt($('rm350Status-conversion')),conv=firstNum(convText),isTue=new Date().getDay()===2;if(tx>0)return{kind:'calls',html:'<strong>'+tx+' transaction call'+(tx===1?' is':'s are')+' waiting.</strong> Clear mandatory file work before moving into prospecting.'};if(tue>0)return{kind:'tuesday',html:'<strong>'+tue+' Tuesday update'+(tue===1?' is':'s are')+' open.</strong> Complete listing-agent updates and log the outcome.'};if(/overdue/i.test(convText)&&conv>0)return{kind:'conversion',html:'<strong>'+conv+' 4-week follow-up'+(conv===1?' is':'s are')+' overdue.</strong> Protect the new relationship before adding more names.'};if(d.cold<25)return{kind:'cold',html:'<strong>'+(25-d.cold)+' cold call'+(25-d.cold===1?' remains':'s remain')+'.</strong> Keep moving through the best new-Realtor opportunities.'};if(d.talk<20)return{kind:'smart',html:'<strong>'+(20-d.talk)+' meaningful conversation'+(20-d.talk===1?' remains':'s remain')+'.</strong> Work the highest-intent relationship opportunities next.'};if(d.newHeld<1)return{kind:'schedule',html:'<strong>No new Realtor meeting held yet today.</strong> Check today’s schedule and protect the meeting target.'};if(d.bread<1)return{kind:'facetime',html:'<strong>Break Bread goal is still open.</strong> Use the relationship meeting pipeline to schedule the right partner.'};if(d.buddy<1)return{kind:'reconnect',html:'<strong>Buddy ask is still open.</strong> Use a strong current relationship to ask for an introduction.'};return{kind:'growth',html:'<strong>Daily execution goals are covered.</strong> Use the remaining time on your strongest C → B relationship opportunities.'}}
 function rm358RenderNext(){const n=rm358Priority(),copy=$('rm358NextCopy'),btn=$('rm358NextBtn');if(copy)copy.innerHTML=n.html;if(btn){btn.onclick=()=>{if(n.kind==='reconnect')window.v350Go('portfolio');else window.v350OpenLane(n.kind)};}document.querySelectorAll('.rm350-card.rm358-next-card').forEach(x=>x.classList.remove('rm358-next-card'));document.querySelector('.rm350-card[data-kind="'+n.kind+'"]')?.classList.add('rm358-next-card')}
 function rm358RenderDaily(){
  const d=rm358Daily||{};
@@ -19315,7 +19318,7 @@ function rm411Rows(kind,rows){
  if(kind==='booked')return credited.filter(x=>String(x.outcome||'').trim()==='Meeting Scheduled');
  if(kind==='held')return credited.filter(x=>{
    const type=String(x&&x.act_type||'').trim();
-   if(!RM411_HELD_TYPES.has(type))return false;
+   if(!RM411_HELD_TYPES.has(type)||!rmConfirmedHeldOutcome(x.outcome))return false;
    try{
      const attendees=typeof getRmAttendees==='function'?getRmAttendees(x):[];
      return attendees.includes('Amanda');
@@ -19350,7 +19353,7 @@ function rm358RenderNext(){const n=rm358Priority(),copy=$('rm358NextCopy'),btn=$
 function rm358Priority(){
  const d=rm358Daily,tx=firstNum(txt(document.getElementById('rm350Status-calls'))),tue=firstNum(txt(document.getElementById('rm350Status-tuesday'))),hand=firstNum(txt(document.getElementById('rm350Status-handoffs'))),isTue=new Date().getDay()===2;
  if(tx>0)return{kind:'calls',html:'<strong>'+tx+' transaction call'+(tx===1?' is':'s are')+' waiting.</strong> Clear mandatory file work before moving into prospecting.'};
- if(isTue&&tue>0)return{kind:'tuesday',html:'<strong>'+tue+' Tuesday update'+(tue===1?' is':'s are')+' open.</strong> Complete listing-agent updates and log the outcome.'};
+ if(tue>0)return{kind:'tuesday',html:'<strong>'+tue+' Tuesday update'+(tue===1?' is':'s are')+' open.</strong> Complete listing-agent updates and log the outcome.'};
  
  
  if(d.cold<25)return{kind:'cold',html:'<strong>'+(25-d.cold)+' cold call'+(25-d.cold===1?' remains':'s remain')+'.</strong> Keep moving through the best new-Realtor opportunities.'};
@@ -19434,7 +19437,7 @@ async function rm358LoadTodayBanner(force){
    // Do not route held meetings through the generic call/activity-credit filter first.
    raw.forEach(x=>{
      const type=String(x&&x.act_type||'').trim();
-     if(!RM411_HELD_TYPES.has(type))return;
+     if(!RM411_HELD_TYPES.has(type)||!rmConfirmedHeldOutcome(x.outcome))return;
      let rms=[];
      try{
        const meta=typeof extractRmMeta==='function'?extractRmMeta(x&&x.notes||''):null;
@@ -20216,7 +20219,7 @@ function heldRows(rows,attendeeResolver){
   var seen=new Set(),out=[];
   (Array.isArray(rows)?rows:[]).forEach(function(row){
     var type=String(row&&row.act_type||'').trim();
-    if(!HELD_TYPES.has(type))return;
+    if(!HELD_TYPES.has(type)||!rmConfirmedHeldOutcome(row.outcome))return;
     var attendees=[];
     try{attendees=attendeeResolver(row)||[];}catch(e){attendees=[];}
     if(!Array.isArray(attendees)||!attendees.some(function(x){return String(x||'').trim().toLowerCase()==='amanda';}))return;
@@ -21576,7 +21579,7 @@ function rows(){return Array.isArray(window.__rmV437HeldRows)?window.__rmV437Hel
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function close(){document.getElementById('rmv487Modal')?.remove();}
 function modal(title,body){close();const el=document.createElement('div');el.id='rmv487Modal';el.innerHTML='<section role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><button style="float:right" id="rmv487Close">Close</button><h2>'+esc(title)+'</h2>'+body+'</section>';el.onclick=e=>{if(e.target===el)close();};document.body.appendChild(el);document.getElementById('rmv487Close').onclick=close;document.getElementById('rmv487Close').focus();}
-window.rmV487Help=function(){modal('Using your RM Tracker','<p>Start with Today: review calls made, live phone conversations, booked meetings and held meetings. Click a number to see the saved records, outcomes, notes and timestamps behind it.</p><p>Log Business Planning as a meeting type. Record what you agreed, the next step, its owner and follow-up date. The other meeting types are Break Bread, Team Meeting, New Realtor Meeting and Strategic Partner Meeting.</p><p>Review Portfolio daily. Open Missing Growth Plans to document the next opportunity, then use the Work List for relationship health and meeting cadence.</p><p>Tuesday Updates appears in Today on Tuesdays. The monthly referral floor is 100; the scorecard referral target is 1.15 leads per active Power BI agent.</p>');};
+window.rmV487Help=function(){modal('Using your RM Tracker','<p>Start with Today: review calls made, live phone conversations, booked meetings and held meetings. Click a number to see the saved records, outcomes, notes and timestamps behind it.</p><p>Log Business Planning as a meeting type. Record what you agreed, the next step, its owner and follow-up date. The other meeting types are Break Bread, Team Meeting, New Realtor Meeting and Strategic Partner Meeting.</p><p>Review Portfolio daily. Open Missing Growth Plans to document the next opportunity, then use the Work List for relationship health and meeting cadence.</p><p>Tuesday Updates stays visible until the outstanding work is complete. The monthly referral floor is 100; the scorecard referral target is 1.15 leads per active Power BI agent.</p>');};
 window.rmV487Settings=function(){modal('Tracker settings and targets','<p><b>Scorecard:</b> 50% Tier Growth, 30% Active Agent-to-Lead, 20% Active Agent Count.</p><p><b>Referral goals:</b> at least 100 monthly referred leads; scorecard target = 1.15 × the current Power BI active roster, rounded up.</p><p><b>Active agent goal:</b> 200 by year-end. Power BI controls the active roster. Channel accounts remain included in A accounts.</p><p><b>Daily planning:</b> review business-planning opportunities, missing portfolio plans, calls and meetings. Activity supports the scorecard outcomes.</p><button id="rmv487OpenScore">Open current scorecard</button>');document.getElementById('rmv487OpenScore').onclick=()=>{close();switchTab('scorecard');};};
 window.rmV487MeetingDetails=function(type){const matched=rows().filter(r=>category(r)===type);modal(type+' — held today',matched.length?matched.map(r=>'<p><b>'+esc(r.agent_name)+'</b><br>'+esc(r.act_date)+(r.created_at?' · Logged '+esc(new Date(r.created_at).toLocaleString()):'')+'<br>'+esc(r.outcome)+'<br>'+esc(typeof v301CleanVisibleActivityNote==='function'?v301CleanVisibleActivityNote(r.notes||''):r.notes||'')+(r.follow_up_date?'<br>Follow-up: '+esc(r.follow_up_date):'')+'</p>').join(''):'<p>No saved held meetings of this type today.</p>');};
 function mount(){
@@ -21584,7 +21587,7 @@ const host=document.getElementById('rm350Workboard');if(!host)return;
 const hero=host.querySelector('.rm350-hero-side');
 if(!document.getElementById('rmv487Meetings')){const section=document.createElement('section');section.id='rmv487Meetings';section.className='rmv487-panel';section.innerHTML='<div class="rmv487-grid">'+types.map((t,i)=>'<button data-meeting-index="'+i+'"><b>'+t+'</b><strong id="rmv487MeetingCount'+i+'">0</strong><small>View saved meetings →</small></button>').join('')+'</div>';(document.getElementById('rm358Pace')||host.firstChild).after(section);section.querySelectorAll('button').forEach(b=>b.onclick=()=>window.rmV487MeetingDetails(types[Number(b.dataset.meetingIndex)]));}
 types.forEach((t,i)=>{const el=document.getElementById('rmv487MeetingCount'+i),value=String(rows().filter(r=>category(r)===t).length);if(el&&el.textContent!==value)el.textContent=value;});
-host.querySelectorAll('.rm350-card[data-kind="tuesday"]').forEach(el=>{el.hidden=new Date().getDay()!==2;el.style.display=el.hidden?'none':'';});
+host.querySelectorAll('.rm350-card[data-kind="tuesday"]').forEach(el=>{const badge=document.getElementById('rmV1TuesdayBadge');const raw=badge?.textContent?.trim()||'';const known=/^\d+$/.test(raw);const complete=known&&Number(raw)===0;el.hidden=new Date().getDay()!==2&&complete;el.style.display=el.hidden?'none':'';});
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
 let pending=false;new MutationObserver(()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;mount();});}}).observe(document.body,{childList:true,subtree:true});
