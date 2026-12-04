@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261204-device-pin-v2'));
+assert.equal((html.match(/<script\b[^>]*\bsrc=["']\.\/ui\/director-hub\.js\?v=[^"']+["'][^>]*>/g)||[]).length,1,'Director Hub must load exactly one versioned script');
 assert(daily.includes('function dailyRotationPlan'));
 assert(daily.includes('urgent.concat(routine.slice'));
 console.log('PASS device PIN auth syntax, server-only verification, no PIN or session in persistent storage, daily pace');
