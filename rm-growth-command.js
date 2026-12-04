@@ -247,7 +247,7 @@ async function refreshWeekly(){
  const end=shiftDate(week,6),today=easternToday(),from=[week,shiftDate(today,-60)].sort()[0],through=[end,today].sort().at(-1);
  const [records,act,leads,cases]=await Promise.allSettled([
  sbFetch('rm_weekly_growth?owner=eq.Amanda&week_start=eq.'+week+'&select=owner,week_start,agent_names,revision,updated_at&limit=1'),
- paged('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date&act_date=gte.'+from+'&act_date=lte.'+through+'&order=id.asc'),
+ paged('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&act_date=gte.'+from+'&act_date=lte.'+through+'&order=id.asc'),
  paged('velocify_leads?select=lead_key,referral_partner_name,date_added&date_added=gte.'+week+'&date_added=lte.'+end+'&order=id.asc'),
  paged('rm_recovery_cases?select=id,agent_name,opened_at,risk_type,next_action,followup_date,recovery_action_at,closed_at,verified_referral_date,revision&order=id.asc')
  ]);
@@ -670,10 +670,11 @@ function rotationResult(today=easternToday()){
   const v=contact.get(k)||{attempts:[],live:[]},risk=risks.get(k),tier=getTier(p),cadence=tier==='A'||tier==='Channel'?14:tier==='B'?21:30;
   const lastLive=[date(p.last_meaningful_contact_date),...v.live.map(a=>date(a.act_date))].filter(d=>d&&d<=today).sort().at(-1)||'';
   const lastAttempt=v.attempts.map(a=>date(a.act_date)).sort().at(-1)||'';
-  const followup=[date(p.next_rm_followup),date(risk?.active?.followup_date),date(p.growth_opportunity_deadline)].filter(Boolean).sort()[0]||'';
-  const latestRecord=v.attempts.slice().sort((a,b)=>date(b.act_date).localeCompare(date(a.act_date))||Number(b.id||0)-Number(a.id||0))[0];
-  const loggedDue=date(latestRecord?.follow_up_date);
-  const due=[followup,loggedDue].filter(Boolean).sort()[0]||'';
+  const latestRecord=v.attempts.slice().sort((a,b)=>date(b.act_date).localeCompare(date(a.act_date))||String(b.created_at||'').localeCompare(String(a.created_at||''))||String(b.id||'').localeCompare(String(a.id||'')))[0];
+  const loggedDue=date(latestRecord?.follow_up_date),profileDue=date(p.next_rm_followup),growthDue=date(p.growth_opportunity_deadline),recoveryDue=date(risk?.active?.followup_date);
+  // The latest recorded follow-up supersedes stale routine dates, not an independent open recovery commitment.
+  const routineDue=loggedDue||[profileDue,growthDue].filter(d=>d&&(!lastLive||d>lastLive)).sort()[0]||'';
+  const due=[routineDue,recoveryDue].filter(Boolean).sort()[0]||'';
   const urgent=Boolean(due&&due<=today);
   const liveWeek=v.live.filter(a=>date(a.act_date)>=monday),liveMonth=v.live.filter(a=>date(a.act_date)>=month);
   const attemptedWeek=v.attempts.filter(a=>date(a.act_date)>=monday),attemptedMonth=v.attempts.filter(a=>date(a.act_date)>=month);
