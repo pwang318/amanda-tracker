@@ -5,6 +5,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+new UR
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),stamp=today+'T12:00:00Z';
 const profiles=Array.from({length:12},(_,i)=>({agent_name:'Fixture Agent '+(i+1),powerbi_level:'C',tier:'C',closes_past_year:1,total_leads_past_year:12-i,powerbi_last_seen_at:stamp,latest_lead_date:today,relationship_status:'active',next_growth_opportunity:'Secure next referral',growth_opportunity_deadline:today,last_meaningful_contact_date:today}));
 const assignments=profiles.map((p,i)=>({agent_name:p.agent_name,rm:i===11?'Nyny':'Amanda',lp:'Gavin',level:'C'}));
+profiles.push({agent_name:'Fixture Strategic Partner',relationship_type:'strategic_partner',strategic_partner_category:'Stager',relationship_status:'active'});assignments.push({agent_name:'Fixture Strategic Partner',rm:'Amanda'});
 const activity=[{id:'fixture-activity',agent_name:profiles[0].agent_name,act_type:'Cold Calls',act_date:today,outcome:'Talked',notes:'☎ Phone call',created_at:stamp}];
 let selection=null,recoveries=[],handoffs=[],writes=0,unexpectedWrites=0;
 function filter(rows,url){for(const [k,v] of url.searchParams){if(v.startsWith('eq.')&&k!=='select')rows=rows.filter(r=>String(r[k])===v.slice(3));if(v.startsWith('gte.'))rows=rows.filter(r=>String(r[k]||'')>=v.slice(4));if(v.startsWith('lte.'))rows=rows.filter(r=>String(r[k]||'')<=v.slice(4));}return rows.slice(Number(url.searchParams.get('offset')||0),Number(url.searchParams.get('offset')||0)+Number(url.searchParams.get('limit')||1000))}
@@ -19,7 +20,7 @@ async function setup(page){
   if(method==='POST'||method==='PATCH'){
    if(table==='rm_weekly_growth'){const b=route.request().postDataJSON();selection={...selection,...b,revision:(selection?.revision||0)+1,updated_at:stamp};rows=[selection];writes++}
    else if(table==='rm_recovery_cases'){const b=route.request().postDataJSON();recoveries=[{id:'fixture-case',opened_at:stamp,revision:1,...b}];rows=recoveries;writes++}
-   else if(table==='amanda_activities'&&method==='POST'&&route.request().postDataJSON()?.act_type==='Relationship Follow-up'){const b=route.request().postDataJSON();const saved={id:'fixture-rotation-'+activity.length,created_at:stamp,...b};activity.push(saved);rows=[saved];}
+   else if(table==='amanda_activities'&&method==='POST'&&/^(Relationship Follow-up|Break Bread|Business Planning|Strategic Partner Meeting)$/.test(route.request().postDataJSON()?.act_type||'')){const b=route.request().postDataJSON();const saved={id:'fixture-rotation-'+activity.length,created_at:stamp,...b};activity.push(saved);rows=[saved];}
    else if(table==='rm_lp_flags'){const b=route.request().postDataJSON();handoffs=[{id:'fixture-handoff',created_at:stamp,resolved:false,due_date:today,...b}];rows=handoffs;writes++}
    else{unexpectedWrites++;rows=[];}
   }else if(method==='GET')rows=filter(rows,url);
@@ -59,6 +60,24 @@ async function setup(page){
   await tile('Tuesday transaction updates');await page.locator('#view-tuesday').waitFor({state:'visible',timeout:15000});
   for(const label of ['New contract calls','CTC calls']){await tile(label);await page.locator('#execWhatsAppTemplate').waitFor({state:'visible'});await page.locator('#execWaClose').click();}
   for(const label of ['4-week campaigns','Overdue commitments','Meetings held today']){await tile(label);await page.locator('#execDetailArea').waitFor({state:'visible'});assert((await page.locator('#execDetailTitle').innerText()).length>0);await page.locator('#execBack').click();}
+  await tile('Meetings held today');
+  await page.waitForFunction(()=>document.querySelectorAll('[data-meeting-candidate]').length>0,{timeout:15000});
+  const invites=await page.locator('[data-meeting-candidate]').evaluateAll(els=>els.map(el=>el.dataset.meetingCandidate));
+  assert(invites.includes('Fixture Strategic Partner'),'Assigned strategic partner must be suggested');
+  assert(!invites.includes(profiles[11].agent_name),'Director account must not appear in meeting invitations');
+  assert(!invites.includes(profiles[0].agent_name),'Already contacted today must not be invited again unnecessarily');
+  assert.equal(new Set(invites).size,invites.length,'Meeting invitation categories must not repeat a contact');
+  await page.locator('[data-meeting-candidate]').first().getByRole('button',{name:'Log invitation or outcome ↗'}).click();
+  await page.locator('#execAssignmentOutcome').selectOption('Meeting scheduled');
+  assert.equal(await page.locator('#execAssignmentFollowup').inputValue(),'','Scheduled meeting date must be entered explicitly');
+  await page.locator('#execAssignmentFollowup').fill(today);
+  await page.locator('#execAssignmentNotes').fill('Fixture booking, not a held meeting');
+  await page.locator('#execAssignmentSave').click();
+  await page.waitForFunction(()=>document.querySelector('#execAssignmentAction')?.hidden===true,{timeout:15000});
+  await page.getByText('Booked meetings · follow through',{exact:true}).waitFor({state:'visible'});
+  assert(activity.some(a=>a.agent_name===invites[0]&&a.outcome==='Meeting scheduled'),'Actual booking saved without marking held');
+  await page.waitForFunction(n=>!Array.from(document.querySelectorAll('[data-meeting-candidate]')).some(el=>el.dataset.meetingCandidate===n),invites[0]);
+  console.log('PASS meeting invitations respect ownership, rotate across categories, preserve booked vs held');
   await tile('Daily prospecting');await page.locator('#view-pipeline').waitFor({state:'visible',timeout:15000});
   await tile('Growth opportunities');await page.getByRole('heading',{name:/Growth calls/}).waitFor({state:'visible',timeout:15000});
   await page.waitForFunction(()=>window.rmGrowthCommand?.rotationResult()?.ready===true);
