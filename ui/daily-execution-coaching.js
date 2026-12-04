@@ -300,7 +300,8 @@ function mount(){
  lead.before(dashboard);
  const admin=document.createElement('details');admin.id='rmDeskAssignmentDetails';admin.innerHTML='<summary>Assignment details &amp; scheduling</summary>';admin.append(priority);compact.before(admin);
  const generate=document.createElement('section');generate.id='rmDeskGenerate';generate.innerHTML='<h3>3. Generate new business</h3>';generate.append(prospect,inline);
- const relationshipTitle=document.createElement('h3');relationshipTitle.textContent='2. Protect & grow relationships';right.prepend(relationshipTitle);
+ // Retire duplicate relationship summary; canonical Protect/Grow worklists are above.
+ right.remove();
  left.append(lead,work);dashboard.append(generate);compact.prepend(score);
  const focusStyle=document.createElement('style');focusStyle.textContent='#rmExecutionPlan #rmDailyDesk{display:flex!important;flex-direction:column!important;gap:12px!important;max-width:840px!important}#rmExecutionPlan #rmDailyDesk[hidden]{display:none!important}#rmExecutionPlan #rmDeskWork,#rmExecutionPlan #rmDeskRelationships,#rmExecutionPlan #rmDeskGenerate{display:block!important;width:100%!important;min-width:0!important;padding:12px 16px!important;border:1px solid #e4dfea!important;border-radius:10px!important;background:#fff!important;box-sizing:border-box!important}#rmExecutionPlan #rmDeskRelationships{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important}#rmExecutionPlan #rmDeskRelationships>h3{grid-column:1/-1;margin:0!important}#rmExecutionPlan #rmDeskProtect,#rmExecutionPlan #rmDeskGrow{padding:10px!important;border:1px solid #e4dfea!important;border-radius:8px!important;margin:0!important}#rmExecutionPlan #rmDeskRiskRows .rmDeskMeta,#rmExecutionPlan #rmDeskGrowthRows .rmDeskMeta{font-size:13px!important;display:block!important;margin:5px 0!important}#rmExecutionPlan #execHomeWork{border:0!important;padding:0!important;margin:6px 0!important}#rmExecutionPlan #execCategoryGrid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:5px!important}#rmExecutionPlan #execCategoryGrid .execCategoryBtn{min-height:42px!important;padding:8px 10px!important}#rmExecutionPlan #execNextBest{margin:8px 0!important;padding:9px 12px!important}#rmExecutionPlan #rmDeskAssignmentDetails{max-width:840px;margin:12px 0}#rmExecutionPlan #rmDeskGenerate #execProspecting{margin:5px 0!important;padding:8px!important;background:transparent!important;border:0!important}#rmExecutionPlan #rmDeskGenerate #execInlineProspects{margin:4px 0!important}#rmExecutionPlan #rmDeskGrow .execGrowthLinks{display:none!important}@media(max-width:600px){#rmExecutionPlan #rmDeskRelationships,#rmExecutionPlan #execCategoryGrid{grid-template-columns:1fr!important}}';div.append(focusStyle);
  const detailPanel=div.querySelector('#execDetailArea');dashboard.before(detailPanel);
@@ -608,6 +609,14 @@ function openTask(q){
   const button=document.createElement('button');button.type='button';button.textContent='Prepare WhatsApp management update';button.onclick=()=>openManagementTemplate(/\bctc\b|clear[ -]?to[ -]?close/i.test(type)?'ctc':'contract',q);panel.append(button);
  }
  $('execAssignmentProfile').onclick=()=>{if(name&&typeof window.openContactModal==='function')window.openContactModal(name);else if(typeof window.switchTab==='function')window.switchTab('contacts')};
+ const outcomeControl=$('execAssignmentOutcome'),followControl=$('execAssignmentFollowup');
+ const hint=document.createElement('p');hint.setAttribute('role','status');hint.style.cssText='font-size:12px;color:#573877';followControl.parentElement.after(hint);
+ outcomeControl.addEventListener('change',()=>{
+  const outcome=outcomeControl.value;
+  const advice=/voicemail|no answer|text sent/i.test(outcome)?'Leave voicemail if possible, send a text, and retry next working day.':/meeting scheduled/i.test(outcome)?'Confirm the scheduled meeting and track until held.':/talked/i.test(outcome)?'Ask for a buyer introduction or concrete commitment; enter any new lead in Velocify and coordinate with the LP.':'Record the actual result and any remaining commitment.';
+  hint.textContent=outcome?'Suggested next step: '+advice:'';
+  if(outcome&&outcome!=='Completed non-call task'&&!followControl.value){followControl.value=nextWorkday(iso())||addDays(iso(),1)}
+ });
  $('execAssignmentSave').onclick=async()=>{
   const outcome=$('execAssignmentOutcome').value,notes=$('execAssignmentNotes').value.trim(),follow=$('execAssignmentFollowup').value,status=$('execAssignmentStatus'),button=$('execAssignmentSave');
   if(!name||!outcome){status.textContent='Choose a contact outcome and verify the Realtor name.';return}
@@ -957,7 +966,8 @@ function updateGrowthTileCounts(){
  const node=$(id);if(node)node.textContent=summary?.ready?summary[key]+suffix:'Not verified · View ↗';
  }
  const w=window.rmGrowthCommand?.weeklyResult?.();if($('execGrowthCount')&&w?.ready)$('execGrowthCount').textContent=w.names.length+' selected · '+(w.contact===null?'Live unverified':w.contact.length+'/5 live')+' ↗';
- const p=$('execProtectCount');if(p&&summary?.ready)p.textContent=Math.min(5,summary.protectionCount)+' priority · '+summary.protectionCount+' total ↗';
+ const p=$('execProtectCount');if(p&&summary?.ready)p.textContent=Math.min(5,summary.protectionCount)+' priority today ↗';
+ if($('execGrowthCount')&&!w?.ready)$('execGrowthCount').textContent='Checking weekly list ↗';
 }
 
 function executionRoute(route){
