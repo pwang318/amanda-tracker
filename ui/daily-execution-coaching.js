@@ -1277,7 +1277,8 @@ function render(){
   tile.onclick=action;
   tile.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();action()}};
  });
- showDetail(activeDetail,false);
+ // Automatic data refresh must not dismiss or replace a form being edited.
+ if(!$('execAssignmentAction')||$('execAssignmentAction').hidden)showDetail(activeDetail,false);
  renderBusinessResults();
  const dayEls=$('execDates');dayEls.replaceChildren();
  for(const b of blocks.filter(off).sort((a,b)=>a.work_date.localeCompare(b.work_date))){
