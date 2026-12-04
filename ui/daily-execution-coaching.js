@@ -603,7 +603,7 @@ function openTask(q){
   const advice=/voicemail|no answer|text sent/i.test(outcome)?'Leave voicemail if possible, send a text, and retry next working day.':/meeting scheduled/i.test(outcome)?'Confirm the scheduled meeting and track until held.':/talked/i.test(outcome)?'Ask for a buyer introduction or concrete commitment; enter any new lead in Velocify and coordinate with the LP.':'Record the actual result and any remaining commitment.';
   hint.textContent=outcome?'Suggested next step: '+advice:'';
   if(q.meeting&&/meeting scheduled|meeting rescheduled/i.test(outcome)){followControl.value='';hint.textContent='Enter the agreed meeting date; a booking is not counted as held.';return;}
-  if(outcome&&outcome!=='Completed non-call task'&&!followControl.value){followControl.value=q.rotation&&outcome==='Talked'?addDays(iso(),q.cadence||30):nextWorkday(iso())||addDays(iso(),1)}
+  if(outcome&&outcome!=='Completed non-call task'&&!followControl.value){followControl.value=q.rotation&&!q.meeting&&outcome==='Talked'?addDays(iso(),q.cadence||30):nextWorkday(iso())||addDays(iso(),1)}
  });
  $('execAssignmentSave').onclick=async()=>{
   const outcome=$('execAssignmentOutcome').value,notes=$('execAssignmentNotes').value.trim(),follow=$('execAssignmentFollowup').value,status=$('execAssignmentStatus'),button=$('execAssignmentSave');
@@ -614,7 +614,7 @@ function openTask(q){
   if(outcome!=='Completed non-call task'&&(!follow||follow<iso()||!notes)){status.textContent='Record the result, next action and a current or future follow-up date before saving.';return}
   button.disabled=true;status.textContent='Saving activity to the shared tracker…';
   try{
-   const activityType=/\bctc\b|clear[ -]?to[ -]?close/i.test(type)?'CTC Call':/new[ -]?contract|under contract/i.test(type)?'New Contract':/tuesday/i.test(type)?'Listing Agent Update':type;
+   const activityType=q.meeting&&type==='New Realtor Meeting'&&/^(Talked|Voicemail|Text sent|No answer)$/.test(outcome)?'New Realtor Outreach':/\bctc\b|clear[ -]?to[ -]?close/i.test(type)?'CTC Call':/new[ -]?contract|under contract/i.test(type)?'New Contract':/tuesday/i.test(type)?'Listing Agent Update':type;
    const activity={agent_name:name,act_type:activityType,act_date:iso(),outcome:outcome==='Meeting rescheduled'?'Meeting scheduled':outcome,notes:(q.id||q.rotation?'':'[RM_SUPPLEMENT_KEY:'+rmSupplementKey(q)+'] ')+'RM assignment: '+type+'. '+notes+(q.reason?' | Assignment reason: '+String(q.reason):''),follow_up_date:follow||null};
    const written=await sbFetch('amanda_activities?select=id',{method:'POST',prefer:'return=representation',body:JSON.stringify(activity)});
    const id=Array.isArray(written)&&written[0]?.id;
