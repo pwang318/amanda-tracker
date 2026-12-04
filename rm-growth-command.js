@@ -219,6 +219,7 @@ const weekMonday=d=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate(
 const shiftDate=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const easternToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const isLiveRelationship=a=>{
+ if(/snapshot|lp tuesday file update|internal|funded unit/i.test(String(a.act_type||'')))return false;
  const o=String(a.outcome||'').toLowerCase(),t=String(a.act_type||'');
  if(/voicemail|no answer|no response|cancel|no.show|reschedul|meeting scheduled|meeting booked|appointment scheduled|text sent|email sent/i.test(o)&&!/^talked with agent \+ sent follow-up text$/i.test(o))return false;
  if(/meeting|break bread|business planning/i.test(t))return /\bheld\b|\bcompleted\b|^positive$/i.test(o);
@@ -234,6 +235,7 @@ const recoveryStage=(c,activity,leads)=>{
  const evidence=actionDay&&leads!==null?keyedLeads(leads).filter(l=>key(l.referral_partner_name)===key(c.agent_name)&&date(l.date_added)>actionDay):[];
  return {stage:evidence.length?'Verified retention':c.recovery_action_at?(leads===null?'Recovery action · evidence unavailable':'Recovery action completed · awaiting business'):follow.length?'Meaningful conversation':actions.some(a=>/call|outreach|talk.to|follow.up/i.test(a.act_type||''))?'Outreach attempted':'Risk identified',evidence,actions,follow};
 };
+let rotationHistory=null;
 let weeklyState={week:weekMonday(easternToday()),record:null,loaded:false,busy:false,activity:null,leads:null,cases:null,caseActivity:null,caseLeads:null,error:'',draft:null};
 async function paged(path){
  let out=[];for(let offset=0;offset<20000;offset+=1000){const rows=await sbFetch(path+'&limit=1000&offset='+offset);if(!Array.isArray(rows))throw Error('Shared source unavailable');out.push(...rows);if(rows.length<1000)return out;}throw Error('Source exceeds safe page limit; narrower period required');
@@ -242,10 +244,10 @@ function amandaOnly(rows){return rows.filter(a=>typeof window.isAmandaDailyActiv
 async function refreshWeekly(){
  if(weeklyState.busy){weeklyState.refreshPending=true;return}weeklyState.busy=true;const week=weeklyState.week;weeklyState.error='';
  try{
- const end=shiftDate(week,6);
+ const end=shiftDate(week,6),today=easternToday(),from=[week,shiftDate(today,-60)].sort()[0],through=[end,today].sort().at(-1);
  const [records,act,leads,cases]=await Promise.allSettled([
  sbFetch('rm_weekly_growth?owner=eq.Amanda&week_start=eq.'+week+'&select=owner,week_start,agent_names,revision,updated_at&limit=1'),
- paged('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date&act_date=gte.'+week+'&act_date=lte.'+end+'&order=id.asc'),
+ paged('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date&act_date=gte.'+from+'&act_date=lte.'+through+'&order=id.asc'),
  paged('velocify_leads?select=lead_key,referral_partner_name,date_added&date_added=gte.'+week+'&date_added=lte.'+end+'&order=id.asc'),
  paged('rm_recovery_cases?select=id,agent_name,opened_at,risk_type,next_action,followup_date,recovery_action_at,closed_at,verified_referral_date,revision&order=id.asc')
  ]);
@@ -265,14 +267,14 @@ async function refreshWeekly(){
  }
  if(weeklyState.week!==week)return;
  const previousRevision=weeklyState.record?.revision;weeklyState.record=records.value[0]||null;if(previousRevision!==weeklyState.record?.revision)weeklyState.draft=null;weeklyState.loaded=true;
- weeklyState.activity=good(act)?amandaOnly(act.value):null;weeklyState.leads=good(leads)?keyedLeads(leads.value):null;weeklyState.cases=good(cases)?cases.value:null;
+ rotationHistory=good(act)?amandaOnly(act.value).filter(a=>date(a.act_date)<=today):null;weeklyState.activity=rotationHistory===null?null:rotationHistory.filter(a=>date(a.act_date)>=week&&date(a.act_date)<=end);weeklyState.leads=good(leads)?keyedLeads(leads.value):null;weeklyState.cases=good(cases)?cases.value:null;
  weeklyState.caseActivity=null;weeklyState.caseLeads=null;
  if(weeklyState.cases?.length){
   const first=weeklyState.cases.map(x=>date(x.opened_at)).sort()[0];
   const [a,l]=await Promise.allSettled([paged('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date&act_date=gte.'+first+'&order=id.asc'),paged('velocify_leads?select=lead_key,referral_partner_name,date_added&date_added=gte.'+first+'&order=id.asc')]);
   weeklyState.caseActivity=good(a)?amandaOnly(a.value):null;weeklyState.caseLeads=good(l)?keyedLeads(l.value):null;
  }else if(weeklyState.cases){weeklyState.caseActivity=[];weeklyState.caseLeads=[]}
- }catch(e){weeklyState.error=e.message||'Shared weekly data unavailable';weeklyState.loaded=false;weeklyState.record=null;weeklyState.draft=null}
+ }catch(e){rotationHistory=null;weeklyState.error=e.message||'Shared weekly data unavailable';weeklyState.loaded=false;weeklyState.record=null;weeklyState.draft=null}
  finally{weeklyState.busy=false;renderPrioritySuggestions();renderRecoveryCases();window.dispatchEvent(new Event('rm-weekly-results-updated'));if(weeklyState.refreshPending){weeklyState.refreshPending=false;void refreshWeekly()}}
 }
 function selectWeek(value){if(!validDay(value))return;const week=weekMonday(value);if(week!==weeklyState.week){weeklyState.week=week;weeklyState.record=null;weeklyState.loaded=false;weeklyState.draft=null;}renderPrioritySuggestions();void refreshWeekly()}
@@ -450,7 +452,7 @@ function view(v){state.view=v;document.querySelectorAll('.rmGrowNav button').for
 
 /* Compact daily activity overview. Independent of work queue: only real activity, not imported transaction triggers. */
 const rmActivityEscape=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','"':'&quot;'}[ch]));
-const rmActivityToday=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+const rmActivityToday=easternToday;
 
 function rmActivityCardCreate(){
  const home=document.getElementById('view-week');
@@ -644,6 +646,48 @@ function openFaceTime(){
  tryFocus();
  setTimeout(tryFocus,250);
 }
+
+function rotationResult(today=easternToday()){
+ if(!state.loaded||rotationHistory===null)return {ready:false};
+ const monday=weekMonday(today),month=today.slice(0,7)+'-01',weekNames=new Set((weeklyState.week===monday?weeklyState.record?.agent_names:[])?.map(key)||[]);
+ const risks=new Map(protectionCandidates().map(p=>[key(p.sourceName),p])),profiles=new Map();
+ for(const p of state.profiles){
+  const k=key(p.agent_name),tier=getTier(p);
+  if(!k||profiles.has(k)||getOwner(p)!=='Amanda'||!tier||date(p.powerbi_last_seen_at)!==date(state.lastSeen)||p.do_not_contact===true||p.relationship_status==='inactive'||p.display_name==='__HIDDEN__'||p.relationship_type==='strategic_partner')continue;
+  profiles.set(k,p);
+ }
+ const contact=new Map();
+ for(const a of rotationHistory){
+  const k=key(a.agent_name),day=date(a.act_date);
+  if(!profiles.has(k)||!day||day>today||/snapshot|lp tuesday file update|internal|funded unit/i.test(a.act_type||''))continue;
+  const live=isLiveRelationship(a),attempt=live||(/call|outreach|follow.up|agent talk.to|listing agent update/i.test(a.act_type||'')&&/voicemail|no answer|no response|text sent|email sent|attempt|meeting scheduled/i.test(a.outcome||''));
+  if(!attempt)continue;
+  const v=contact.get(k)||{attempts:[],live:[]};
+  v.attempts.push(a);if(live)v.live.push(a);contact.set(k,v);
+ }
+ const rows=[];
+ for(const [k,p] of profiles){
+  const v=contact.get(k)||{attempts:[],live:[]},risk=risks.get(k),tier=getTier(p),cadence=tier==='A'||tier==='Channel'?14:tier==='B'?21:30;
+  const lastLive=[date(p.last_meaningful_contact_date),...v.live.map(a=>date(a.act_date))].filter(d=>d&&d<=today).sort().at(-1)||'';
+  const lastAttempt=v.attempts.map(a=>date(a.act_date)).sort().at(-1)||'';
+  const followup=[date(p.next_rm_followup),date(risk?.active?.followup_date),date(p.growth_opportunity_deadline)].filter(Boolean).sort()[0]||'';
+  const latestRecord=v.attempts.slice().sort((a,b)=>date(b.act_date).localeCompare(date(a.act_date))||Number(b.id||0)-Number(a.id||0))[0];
+  const loggedDue=date(latestRecord?.follow_up_date);
+  const due=[followup,loggedDue].filter(Boolean).sort()[0]||'';
+  const urgent=Boolean(due&&due<=today);
+  const liveWeek=v.live.filter(a=>date(a.act_date)>=monday),liveMonth=v.live.filter(a=>date(a.act_date)>=month);
+  const attemptedWeek=v.attempts.filter(a=>date(a.act_date)>=monday),attemptedMonth=v.attempts.filter(a=>date(a.act_date)>=month);
+  const gap=lastLive?Math.max(0,Math.round((Date.parse(today)-Date.parse(lastLive))/86400000)):null;
+  const selected=weekNames.has(k),reason=urgent?'Promised follow-up due '+due:risk?risk.reasons.join(' · '):selected&&!liveWeek.length?'Selected growth agent — meaningful conversation still needed':gap===null?'No verified recent meaningful contact':gap>=cadence?gap+' days since meaningful contact':'Portfolio coverage';
+  // A completed live conversation moves a routine account down; a promised due action always overrides rotation.
+  const eligible=lastAttempt!==today&&(urgent||!liveWeek.length&&(Boolean(risk)||selected||gap===null||gap>=cadence));
+  const advice=risk?protectionAdvice(risk):selected?{action:'Review growth plan and next buyer opportunity',conversation:'What buyers are you working with and how can we help secure the next closing?',outcome:'Buyer introduction or dated growth commitment'}:{action:'Reconnect and ask for current buyer pipeline',conversation:'How is business and where can we help with your next buyer?',outcome:'Meaningful conversation and specific next step'};
+  rows.push({name:rmNameLabel(p.display_name||p.agent_name),sourceName:p.agent_name,tier,lp:state.ownerMap[k]?.lp||'Unassigned',lastLive,lastAttempt,gap,cadence,urgent,eligible,risk:Boolean(risk),selected,reason,...advice,liveWeek,liveMonth,attemptedWeek,attemptedMonth,priority:(urgent?100000:0)+(risk?1000+Math.min(risk.priority,300):0)+(selected&&!liveWeek.length?700:0)+(gap===null?300:Math.min(gap,180)*4)-(attemptedWeek.length*80)});
+ }
+ rows.sort((a,b)=>b.priority-a.priority||a.name.localeCompare(b.name));
+ return {ready:true,rows,queue:rows.filter(x=>x.eligible),tiers:['Channel','A','B','C'].map(t=>{const r=rows.filter(x=>x.tier===t);return {tier:t,total:r.length,attemptedWeek:r.filter(x=>x.attemptedWeek.length).length,liveWeek:r.filter(x=>x.liveWeek.length).length,attemptedMonth:r.filter(x=>x.attemptedMonth.length).length,liveMonth:r.filter(x=>x.liveMonth.length).length,overdue:r.filter(x=>x.gap===null||x.gap>=x.cadence).length,repeated:r.filter(x=>x.attemptedWeek.length>1).length}})};
+}
+
 function dashboardSummary(){if(!state.loaded)return {ready:false};const ranked=state.rows.filter(p=>p.rm==='Amanda').sort((a,b)=>todayRank(b)-todayRank(a)||a.name.localeCompare(b.name));const protection=protectionCandidates();const growth=ranked.filter(p=>p.closings===1);const describe=p=>({name:p.name,sourceName:p.sourceName,reason:(p.reasons||protectionReasons(p)).join(' · '),action:p.action||p.active?.next_action||'Review the risk, record recovery action and follow-up date'});return {ready:true,sourceDate:state.lastSeen,protectionCount:protection.length,growthCount:growth.length,referralCount:ranked.filter(p=>p.leads>0).length,missingCount:ranked.filter(p=>!String(p.next_growth_opportunity||'').trim()).length,protection:protection.slice(0,5).map(p=>({...describe(p),tier:p.tier,followup:p.active?.followup_date||p.followup||null,action:protectionAdvice(p).action,conversation:protectionAdvice(p).conversation,outcome:protectionAdvice(p).outcome})),growth:growth.slice(0,2).map(p=>({...describe(p),reason:'One verified annual closing away from B',action:'Coordinate with the assigned LP on the next buyer or closing opportunity.'}))};}
-window.rmGrowthCommand={refresh,open,openFaceTime,mountActivityCard:rmActivityMountInWorkday,view,state,dashboardSummary,weeklyResult,refreshWeekly,selectWeek,openWeekly:()=>{open();const panel=document.getElementById('rmSuggestedTop10');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}},openRecovery:()=>{open();const panel=document.getElementById('rmRecoveryLifecycle');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}}};window.addEventListener('focus',()=>{if(state.loaded)refreshWeekly()});window.addEventListener('rm-work-queue-changed',()=>{if(state.loaded)refreshWeekly()});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',create);else create();
+window.rmGrowthCommand={refresh,open,openFaceTime,mountActivityCard:rmActivityMountInWorkday,view,state,dashboardSummary,rotationResult,weeklyResult,refreshWeekly,selectWeek,openWeekly:()=>{open();const panel=document.getElementById('rmSuggestedTop10');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}},openRecovery:()=>{open();const panel=document.getElementById('rmRecoveryLifecycle');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}}};window.addEventListener('focus',()=>{if(state.loaded)refreshWeekly()});window.addEventListener('rm-work-queue-changed',()=>{if(state.loaded)refreshWeekly()});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',create);else create();
 })();
