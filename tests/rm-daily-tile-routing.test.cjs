@@ -103,8 +103,8 @@ assert.equal(html.split('<script defer src="./ui/compact-workspace.js?v=').lengt
 assert(code.includes("id=\"execMoreMetrics\""),'Secondary statistics should be collapsed into details');
 assert(code.includes("mainMetricKeys"),'Primary snapshot uses a focused metric subset');
 
-assert(code.includes('id="execProspecting"'),'Prospecting must be prominent in Today view');
-assert(code.includes('execProspectLog') && !code.includes('execProspectTime'),'Prospecting retains call logging without time-entry actions');
+assert(code.includes("addWorkTile('Daily prospecting'"),'Single prospecting action must be prominent in Today');
+assert(code.includes('openProspectList()') && !code.includes('execProspectTime'),'Prospecting retains call-list access without time-entry actions');
 assert(code.includes('todayCampaigns=need.filter'),'Due today must show the four-week campaign breakdown');
 assert(code.includes('todayOther=need.filter'),'Due today must show non-campaign assigned work separately');
 assert(code.includes('const all=allRaw.map'),'Snapshot normalizes assignment dates without merging distinct saved tasks');
@@ -126,7 +126,7 @@ assert(code.includes('observe(root,{childList:true,subtree:false})'), 'Daily das
 assert(code.includes('New Realtor prospecting · view call list'),'The single prospecting section clearly names the call list');
 assert(code.includes('<summary>New Realtor prospecting · view call list</summary>'),'Single prospecting list provides clear expand-to-view action');
 assert(!code.includes('New Realtor prospect list <small>Assigned outreach</small>'),'No misleading zero-review prospect tile');
-assert(code.includes("addEventListener('toggle',()=>{if($('execInlineProspects').open)showInlineProspects()})"),'Single Realtor call-list section loads on expansion');
+assert(!code.includes('showInlineProspects'),'Do not clone the authoritative Realtor call list');
 
 assert(code.includes("group('Overdue — explanation required',overdue,true,true)"),'Manager review lists every overdue assignment');
 assert(code.includes("group('Due today — review or document a blocker',due,true,true)"),'Manager review lists every due-today assignment');
@@ -150,7 +150,7 @@ assert(code.includes('catchupRows.push(q);\n  }\n  const type='), 'Catch-up CTC 
 assert(code.includes("!['Catch-up assignments','New Realtor outreach assignments'].includes(group[0])"), 'Do not duplicate prospecting in relationship tiles');
 assert(code.includes("id=\"execCatchupList\""), 'Catch-up work remains available in primary work order');
 
-assert(code.includes('id="execInlineProspects"'),'One Realtor call-list section stays in Prospect & Grow');
+assert(!code.includes('id="execInlineProspects"'),'Remove the redundant Realtor call-list panel');
 assert(code.includes('worklistExplanation(group[0],group[1])'),'Each category displays why its Realtors are listed and what to do');
 assert(code.includes("const key=title.startsWith('Due today')"), 'Date-varying sections must still show their guidance');
 assert(code.includes("const type=String(q.Category||q.activity_type||'Assigned work');") && code.includes("safe(taskNextAction(q))"),'Every grouped action retains its own type and next action');
@@ -227,4 +227,4 @@ assert(code.includes("status==='REMOVED'"),'Removed Realtor contacts may not rem
 assert(code.includes("file.outstanding++"),'Count unresolved buyer and listing calls separately');
 assert(code.includes("watcher.observe(modal"),'Counter refreshes when original call workbench closes');
 
-assert(code.includes('execGrowActions')&&code.includes('execScoreFocus')&&code.includes('execProtectAccounts'),'Today exposes protection, growth and scorecard actions');
+assert(code.includes("addWorkTile('Account protection'")&&code.includes("addWorkTile('Growth opportunities'")&&code.includes('execScoreFocus'),'Today exposes one protection and growth action plus scorecard');

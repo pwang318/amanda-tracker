@@ -53,6 +53,11 @@ async function setup(page){
   await page.evaluate(()=>window.switchTab('week'));
   await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});
   assert.deepEqual(await page.locator('#execCategoryGrid .execGuideHeading strong').allTextContents(),['Must complete','Protect and grow','Generate new business']);
+  assert.equal(await page.locator('#rmDeskGenerate,#execInlineProspects,#execProspecting').count(),0,'No duplicate prospecting panels');
+  assert.equal(await page.locator('#execCategoryGrid button').filter({hasText:'Daily prospecting'}).count(),1,'Exactly one Today prospecting tile');
+  const nextProtect=await page.locator('#execProtectCount').locator('..').locator('.execNextPartner').textContent();
+  const nextGrow=await page.locator('#execGrowthCount').locator('..').locator('.execNextPartner').textContent();
+  assert(!nextProtect.startsWith('Next:')||nextProtect!==nextGrow,'A contact must not be next in both queues');
   const titles=await page.locator('#execCategoryGrid button').allTextContents();
   for(const title of ['New contract calls','CTC calls','Tuesday transaction updates','4-week campaigns','Daily prospecting','Account protection','Growth opportunities','Referral handoffs','Overdue commitments','Meetings held today'])assert(titles.some(x=>x.includes(title)),'Missing tile '+title);
   async function home(){await page.evaluate(()=>window.switchTab('week'));const back=page.locator('#execBack');if(await back.isVisible())await back.click();await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});}

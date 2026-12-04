@@ -10,7 +10,7 @@ assert(index.includes("['Must do','Get these done today',['schedule','calls','tu
 assert(!index.includes('Work Mack’s weekly listing-agent update list.'),'No stale employee name in Tuesday help');
 assert(index.includes("const level=String(r.powerbi_level||r.tier||'').trim().toUpperCase()"),'Tier drilldowns must match Power BI classification');
 assert(daily.includes("window.rmOpenProspectList=openProspectList"),'All prospect links share the verified opener');
-assert(daily.includes('id="execInlineProspects"'),'In-page Realtor call-list is actionable');
+assert(daily.includes("addWorkTile('Daily prospecting'"),'Single Today prospecting action is available');
 assert(daily.includes('New Realtor prospecting · view call list'), 'Single prospect section identifies actual call list');
 assert(daily.includes('<summary>New Realtor prospecting · view call list</summary>'), 'Prospect shortcut must not show an unrelated assignment count');
 assert(!daily.includes('New Realtor prospect list <small>Assigned outreach</small>'), 'Legacy misleading zero-count label must be absent');

@@ -31,7 +31,6 @@ styles.textContent=[
 '#rmExecutionPlan button:disabled{opacity:.5}',
 '#rmExecutionPlan .execRow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}',
 '#rmExecutionPlan .execMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}',
-'#rmExecutionPlan #execProspecting{background:#f5effb;border:1px solid #ddd0ed;padding:15px}',
 '#rmExecutionPlan #execTimedNudge{display:none;margin:10px 0;padding:12px 14px;background:#faf6ff;border:1px solid #d9c7ee;border-radius:10px;color:#38244e}',
 '#rmExecutionPlan #execTimedNudge.isVisible{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}',
 '#rmExecutionPlan #execTimedNudge strong{display:block;margin-bottom:3px}',
@@ -71,8 +70,6 @@ styles.textContent=[
 '#rmExecutionPlan .execCategoryBtn.execTransactionComplete strong{color:#31704e!important}',
 '#rmExecutionPlan .execCategoryBtn{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;padding:14px!important;min-height:60px!important;font-size:13px!important}',
 '#rmExecutionPlan .execCategoryBtn strong{font-size:19px;color:#523784}',
-'#rmExecutionPlan .execInlineProspects{border:1px solid #d9c8ed;background:#fcfaff;border-radius:11px;padding:5px 14px;margin:0 0 15px}',
-'#rmExecutionPlan .execInlineProspects>summary{font-size:14px;font-weight:750;padding:11px 0}',
 '#rmExecutionPlan #execInlineProspectContent{background:white;padding:11px;max-height:520px;overflow:auto}',
 '#rmExecutionPlan #execInlineProspectContent button{min-height:38px;margin:6px 0}',
 '#rmExecutionPlan .execProspectHint{font-size:12px;line-height:1.45;color:#615474}',
@@ -137,12 +134,10 @@ styles.textContent=[
 '#rmExecutionPlan #execPriorities>.execRow{align-items:flex-start;gap:10px}',
 '#rmExecutionPlan #execPriorities>.execRow>div:last-child{display:flex;flex-wrap:wrap;gap:6px}',
 '#rmExecutionPlan #execPriorities>.execRow button{flex:1 1 115px;padding:10px 8px;min-height:44px}',
-'#rmExecutionPlan #execProspecting{margin:10px 0;padding:13px 14px;border:1px solid #dfd2ee}',
-'#rmExecutionPlan #execProspecting .execRow{align-items:center}',
 '#rmExecutionPlan #execHomeWork{margin:11px 0}',
 '#rmExecutionPlan #execHomeWork h3{font-size:14px;margin:4px 0}',
 '#rmExecutionPlan #execCoaching,#rmExecutionPlan #execWeeklyDisclosure{border-top:1px solid #ebe4f1;margin-top:8px}',
-'@media(max-width:540px){#rmExecutionPlan #execPriorities>.execRow{display:block}#rmExecutionPlan #execPriorities>.execRow>div:last-child{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px}#rmExecutionPlan #execPriorities>.execRow button{min-width:0;font-size:11px!important;white-space:normal}#rmExecutionPlan #execProspecting .execRow{display:block}#rmExecutionPlan #execProspecting .execRow>div:last-child{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}}',
+'@media(max-width:540px){#rmExecutionPlan #execPriorities>.execRow{display:block}#rmExecutionPlan #execPriorities>.execRow>div:last-child{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px}#rmExecutionPlan #execPriorities>.execRow button{min-width:0;font-size:11px!important;white-space:normal}}',
 '#rmExecutionPlan .execWarn{background:#fff8ee;color:#795028}',
  '#rmExecutionPlan .execCatchupStatus{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:1px solid #d9c8eb;background:#f7f3fc;border-radius:10px;padding:12px 14px;margin:12px 0}',
  '#rmExecutionPlan .execCatchupStatus strong{font-size:14px;color:#39205c}',
@@ -257,7 +252,7 @@ function mount(){
  '<button type="button" id="execCampaignShortcut" aria-label="Open 4-Week Campaign follow-ups"><span>4-Week Campaign ↗</span><strong id="execCampaignShortcutStatus">Checking follow-ups…</strong></button>'+ 
  '<div id="execSourceStatus" class="execSourceStatus" role="status">Checking live data…</div><div id="execNotice" class="execNotice">Loading shared activity and schedule…</div>'+
  '<div id="execTimedNudge" role="status" aria-live="polite"></div>'+
- '<div class="execSectionTitle"><span class="execStep">1</span><h3>Due & overdue</h3></div><div id="execPriorities" class="execNotice" aria-live="polite"></div><div class="execSectionTitle"><span class="execStep">2</span><h3>Daily prospecting</h3></div><div id="execProspecting" class="execNotice" aria-live="polite"></div><details id="execInlineProspects" class="execInlineProspects"><summary>New Realtor prospecting · view call list</summary><div id="execInlineProspectContent" class="execNotice">Open this section to load Realtors from the Pipeline call list.</div></details><div class="execHomeWork" id="execHomeWork"><h3>Worklists</h3><div id="execCategoryGrid" class="execCategoryGrid"></div></div><div class="execSectionTitle execWeeklyTitle"><span class="execStep">3</span><h3>Weekly progress</h3></div><div id="execMetrics" class="execMetrics"></div><details id="execMoreMetrics"><summary>More work and activity details</summary><div id="execSecondaryMetrics" class="execMetrics"></div></details><details id="execWeeklyDisclosure" class="execTaskDetails"><summary>Weekly activity details</summary><div id="execWeeklyGoals" class="execNotice" aria-live="polite"></div></details>'+ '<details id="execBusinessDetails"><summary>Business results: meetings, referrals, and C-to-B growth</summary><div id="execBusinessResults" class="execNotice">Checking source records…</div></details>'+
+ '<div class="execSectionTitle"><span class="execStep">1</span><h3>Due & overdue</h3></div><div id="execPriorities" class="execNotice" aria-live="polite"></div><div class="execHomeWork" id="execHomeWork"><h3>Worklists</h3><div id="execCategoryGrid" class="execCategoryGrid"></div></div><div class="execSectionTitle execWeeklyTitle"><span class="execStep">3</span><h3>Weekly progress</h3></div><div id="execMetrics" class="execMetrics"></div><details id="execMoreMetrics"><summary>More work and activity details</summary><div id="execSecondaryMetrics" class="execMetrics"></div></details><details id="execWeeklyDisclosure" class="execTaskDetails"><summary>Weekly activity details</summary><div id="execWeeklyGoals" class="execNotice" aria-live="polite"></div></details>'+ '<details id="execBusinessDetails"><summary>Business results: meetings, referrals, and C-to-B growth</summary><div id="execBusinessResults" class="execNotice">Checking source records…</div></details>'+
  
  '<div class="execDetailArea" id="execDetailArea" hidden><button type="button" id="execBack" class="execBack">← Back to Today</button><div class="execRow"><h3 id="execDetailTitle"></h3><button type="button" id="execDetailRefresh">Refresh worklist</button></div><div id="execTaskSummary" class="execTasks"></div></div>'+
  '<details id="execCloseout"><summary>End-of-day review</summary><div id="execMissedSummary" class="execNotice" aria-live="polite"></div>'+
@@ -283,24 +278,18 @@ function mount(){
  const nudge=div.querySelector('#execTimedNudge');if(nudge)compact.append(nudge);
  const title=div.querySelector('h2');if(title)title.textContent='Today';
  const desc=title?.nextElementSibling;if(desc)desc.textContent='Handle urgent work, protect accounts, then prospect.';
- const protect=document.createElement('button');protect.type='button';protect.id='execProtectAccounts';protect.textContent='Protect & grow accounts ↗';protect.onclick=()=>{if(window.rmOpenCWork)window.rmOpenCWork('protect');else window.rmGrowthCommand?.open()};work?.append(protect);
- const grow=document.createElement('section');grow.id='execGrowActions';grow.innerHTML='<h3>Grow existing business</h3><div class="execGrowthLinks"><button data-grow="near">C agents close to B</button><button data-grow="convert">Referral opportunities</button><button data-grow="missing">Missing growth actions</button></div>';work?.after(grow);grow.querySelectorAll('[data-grow]').forEach(b=>b.onclick=()=>window.rmOpenCWork?.(b.dataset.grow));
- const score=document.createElement('section');score.id='execScoreFocus';score.innerHTML='<div class="execRow"><h3>Scorecard progress</h3><button type="button" id="execScoreOpen">View scorecard ↗</button></div><div id="execScoreSummary">Checking shared scorecard…</div>';const inline=div.querySelector('#execInlineProspects');inline?.after(score);score.querySelector('button').onclick=()=>window.switchTab?.('scorecard');
- const lead=document.createElement('div');lead.id='execNextBest';lead.innerHTML='<div><small>START HERE</small><strong id="execNextBestTitle">Checking today’s priorities…</strong><span id="execNextBestHint"></span></div><button type="button" id="execNextBestGo">Start ↗</button>';priority?.before(lead);lead.querySelector('button').onclick=()=>refresh(true);const priorityTitle=div.querySelector('.execSectionTitle h3');if(priorityTitle)priorityTitle.textContent='Protect existing business';const prospectTitle=div.querySelectorAll('.execSectionTitle h3')[1];if(prospectTitle)prospectTitle.textContent='Generate new business';div.querySelectorAll('.execStep').forEach(el=>el.hidden=true);
+ const score=document.createElement('section');score.id='execScoreFocus';score.innerHTML='<div class="execRow"><h3>Scorecard progress</h3><button type="button" id="execScoreOpen">View scorecard ↗</button></div><div id="execScoreSummary">Checking shared scorecard…</div>';score.querySelector('button').onclick=()=>window.switchTab?.('scorecard');
+ const lead=document.createElement('div');lead.id='execNextBest';lead.innerHTML='<div><small>START HERE</small><strong id="execNextBestTitle">Checking today’s priorities…</strong><span id="execNextBestHint"></span></div><button type="button" id="execNextBestGo">Start ↗</button>';priority?.before(lead);lead.querySelector('button').onclick=()=>refresh(true);const priorityTitle=div.querySelector('.execSectionTitle h3');if(priorityTitle)priorityTitle.textContent='Protect existing business';div.querySelectorAll('.execStep').forEach(el=>el.hidden=true);
  const updateScore=()=>{const box=$('execScoreSummary'),d=window.rmV429ScoreData;if(!box)return;if(!d||!Number.isFinite(d.weighted)){box.textContent='Scorecard verification pending. Open the scorecard for source details.';return;}const gap=[{label:'Tier growth',points:d.tierPoints,max:50,action:'Focus on C agents one closing away from B.'},{label:'Referral ratio',points:d.ratioPoints,max:30,action:'Reconnect with active partners and ask for a specific buyer referral.'},{label:'Active agents',points:d.activePoints,max:20,action:'Prioritize reactivation and new agent conversion.'}].filter(x=>Number.isFinite(x.points)).sort((a,b)=>(b.max-b.points)-(a.max-a.points));box.innerHTML='<strong>'+safe(d.weighted.toFixed(1))+' / 100 · estimate</strong><p>Goal ≥80 · Referral verification pending</p>'+(gap[0]?'<p><b>Focus: '+safe(gap[0].label)+'</b> — '+safe(gap[0].action)+'</p>':'')+'<small>Team portfolio estimate, not a verified individual payout score.</small>';};window.addEventListener('rm-scorecard-updated',updateScore);updateScore();if(typeof window.rmV428RenderOfficialScorecard==='function')Promise.resolve(window.rmV428RenderOfficialScorecard(false)).then(updateScore).catch(updateScore);
  const dashboard=document.createElement('div');dashboard.id='rmDailyDesk';
  const left=document.createElement('section');left.id='rmDeskWork';left.innerHTML='<h3>Today’s priorities</h3>';
- const prospect=div.querySelector('#execProspecting');
  dashboard.append(left);
  lead.before(dashboard);
  const admin=document.createElement('details');admin.id='rmDeskAssignmentDetails';admin.innerHTML='<summary>Assignment details &amp; scheduling</summary>';admin.append(priority);compact.before(admin);
- const generate=document.createElement('section');generate.id='rmDeskGenerate';generate.innerHTML='<h3>Prospecting</h3>';generate.append(prospect,inline);
- left.append(lead,work);dashboard.append(generate);compact.prepend(score);
- const focusStyle=document.createElement('style');focusStyle.textContent='#rmExecutionPlan #rmDailyDesk{display:flex!important;flex-direction:column!important;gap:12px!important;max-width:840px!important}#rmExecutionPlan #rmDailyDesk[hidden]{display:none!important}#rmExecutionPlan #rmDeskWork,#rmExecutionPlan #rmDeskRelationships,#rmExecutionPlan #rmDeskGenerate{display:block!important;width:100%!important;min-width:0!important;padding:12px 16px!important;border:1px solid #e4dfea!important;border-radius:10px!important;background:#fff!important;box-sizing:border-box!important}#rmExecutionPlan #rmDeskRelationships{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important}#rmExecutionPlan #rmDeskRelationships>h3{grid-column:1/-1;margin:0!important}#rmExecutionPlan #rmDeskProtect,#rmExecutionPlan #rmDeskGrow{padding:10px!important;border:1px solid #e4dfea!important;border-radius:8px!important;margin:0!important}#rmExecutionPlan #rmDeskRiskRows .rmDeskMeta,#rmExecutionPlan #rmDeskGrowthRows .rmDeskMeta{font-size:13px!important;display:block!important;margin:5px 0!important}#rmExecutionPlan #execHomeWork{border:0!important;padding:0!important;margin:6px 0!important}#rmExecutionPlan #execCategoryGrid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:5px!important}#rmExecutionPlan #execCategoryGrid .execCategoryBtn{min-height:42px!important;padding:8px 10px!important}#rmExecutionPlan #execNextBest{margin:8px 0!important;padding:9px 12px!important}#rmExecutionPlan #rmDeskAssignmentDetails{max-width:840px;margin:12px 0}#rmExecutionPlan #rmDeskGenerate #execProspecting{margin:5px 0!important;padding:8px!important;background:transparent!important;border:0!important}#rmExecutionPlan #rmDeskGenerate #execInlineProspects{margin:4px 0!important}#rmExecutionPlan #rmDeskGrow .execGrowthLinks{display:none!important}@media(max-width:600px){#rmExecutionPlan #rmDeskRelationships,#rmExecutionPlan #execCategoryGrid{grid-template-columns:1fr!important}}';div.append(focusStyle);
+ left.append(lead,work);compact.prepend(score);
+ const focusStyle=document.createElement('style');focusStyle.textContent='#rmExecutionPlan #rmDailyDesk{display:flex!important;flex-direction:column!important;gap:12px!important;max-width:840px!important}#rmExecutionPlan #rmDailyDesk[hidden]{display:none!important}#rmExecutionPlan #rmDeskWork{display:block!important;width:100%!important;min-width:0!important;padding:12px 16px!important;border:1px solid #e4dfea!important;border-radius:10px!important;background:#fff!important;box-sizing:border-box!important}#rmExecutionPlan #rmDeskRelationships{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important}#rmExecutionPlan #rmDeskRelationships>h3{grid-column:1/-1;margin:0!important}#rmExecutionPlan #rmDeskProtect,#rmExecutionPlan #rmDeskGrow{padding:10px!important;border:1px solid #e4dfea!important;border-radius:8px!important;margin:0!important}#rmExecutionPlan #rmDeskRiskRows .rmDeskMeta,#rmExecutionPlan #rmDeskGrowthRows .rmDeskMeta{font-size:13px!important;display:block!important;margin:5px 0!important}#rmExecutionPlan #execHomeWork{border:0!important;padding:0!important;margin:6px 0!important}#rmExecutionPlan #execCategoryGrid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:5px!important}#rmExecutionPlan #execCategoryGrid .execCategoryBtn{min-height:42px!important;padding:8px 10px!important}#rmExecutionPlan #execNextBest{margin:8px 0!important;padding:9px 12px!important}#rmExecutionPlan #rmDeskAssignmentDetails{max-width:840px;margin:12px 0}#rmExecutionPlan #rmDeskGrow .execGrowthLinks{display:none!important}@media(max-width:600px){#rmExecutionPlan #execCategoryGrid{grid-template-columns:1fr!important}}';div.append(focusStyle);
  const detailPanel=div.querySelector('#execDetailArea');dashboard.before(detailPanel);
- grow.remove();
  div.querySelectorAll('.execSectionTitle').forEach(el=>{if(!compact.contains(el))el.remove()});
- protect.textContent='All account protection work ↗';protect.hidden=true;
  board.prepend(div);
  updateScore();
  window.rmGrowthCommand?.mountActivityCard?.();
@@ -889,46 +878,6 @@ async function openProspectList(){
  }
 }
 window.rmOpenProspectList=openProspectList;
-// Keep the actual Pipeline call-list data visible in Prospect & Grow.
-// This view mirrors the existing ranked list; the Pipeline remains the owner of call logging.
-async function showInlineProspects(){
- const host=$('execInlineProspectContent');if(!host)return false;
- host.textContent='Loading the live Realtor prospect list…';
- try{
-  if(typeof window.loadPipeline==='function')await window.loadPipeline();
-  if(typeof window.rmRenderNewAgentCallList==='function')await window.rmRenderNewAgentCallList();
-  const list=document.getElementById('rmNewAgentCallList');
-  if(!list||!list.children.length)throw Error('The ranked list has not loaded in Pipeline.');
-  const preview=list.cloneNode(true);
-  preview.removeAttribute('id');
-  preview.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
-  host.replaceChildren();
-  const hint=document.createElement('p');hint.className='execProspectHint';hint.textContent='Live Pipeline call-list preview. Select a Realtor or action to open the full working list.';
-  const open=document.createElement('button');open.type='button';open.textContent='Open full working list ↗';open.onclick=openProspectList;
-  preview.addEventListener('click',event=>{
-   const target=event.target.closest('button,a,[role="button"]');if(!target)return;
-   event.preventDefault();event.stopPropagation();
-   // Forward the click to the original Pipeline control so the live list's actual
-   // agent and activity handlers work without making the preview a second data source.
-   const indices=[];for(let el=target;el&&el!==preview;el=el.parentElement){
-    if(!el.parentElement)break;
-    indices.unshift(Array.prototype.indexOf.call(el.parentElement.children,el));
-   }
-   let original=list;for(const index of indices)original=original?.children?.[index];
-   if(original&&typeof original.click==='function')original.click();else openProspectList();
-  },true);
-  preview.querySelectorAll('input,select,textarea').forEach(el=>{el.disabled=true});
-  const refresh=document.createElement('button');refresh.type='button';refresh.textContent='Refresh prospects';refresh.onclick=showInlineProspects;
-  host.append(hint,open,refresh,preview);
-  return true;
- }catch(err){
-  console.warn('Inline Realtor prospect list unavailable',err);
-  host.innerHTML='<p>The Pipeline call list could not be loaded in this section. The source list is still available in Pipeline.</p>';
-  const open=document.createElement('button');open.type='button';open.textContent='Open Pipeline call list ↗';open.onclick=openProspectList;host.append(open);
-  return false;
- }
-}
-
 function showProspectRouteError(){
  let message=$('execProspectRouteStatus');
  if(!message){message=document.createElement('p');message.id='execProspectRouteStatus';message.className='execNotice execWarn';$('rmExecutionPlan')?.prepend(message)}
@@ -1037,8 +986,8 @@ function renderGuidedPriorities(){
  const grid=$('execCategoryGrid');if(!grid)return;
  const groups=[
  ['Must complete','Finish promised commitments and transaction calls first.',['Overdue commitments','Tuesday transaction updates','New contract calls','CTC calls','4-week campaigns','Referral handoffs']],
- ['Protect and grow','The call lists rotate after meaningful contact; overdue promises stay first.',['Account protection','Growth opportunities']],
- ['Generate new business','Use the prospect list, secure introductions and hold meetings.',['Daily prospecting','Meetings held today']]
+ ['Protect and grow','Each contact appears in one call list; urgent promises stay first. Growth calls can also protect a relationship.',['Account protection','Growth opportunities']],
+ ['Generate new business','Protect 60 minutes for prospecting and make 25 cold-call attempts each workday.',['Daily prospecting','Meetings held today']]
  ];
  let host=$('execGuidedGroups');if(!host){host=document.createElement('div');host.id='execGuidedGroups';grid.before(host)}
  // Move existing controls rather than duplicate worklists. Return them to the grid
@@ -1062,7 +1011,7 @@ function renderGuidedPriorities(){
 
 function rotationRows(kind,result){
  if(!result?.ready)return null;
- return result.queue.filter(x=>kind==='grow'?x.selected&&!x.liveWeek.length:x.risk||x.urgent||!x.selected);
+ return result.queue.filter(x=>{const growth=x.selected&&!x.liveWeek.length;return kind==='grow'?growth:!growth});
 }
 function updateGrowthTileCounts(){
  const result=window.rmGrowthCommand?.rotationResult?.(),w=window.rmGrowthCommand?.weeklyResult?.();
@@ -1232,8 +1181,7 @@ function render(){
  const exactPlans=['Missing growth plans',missingPlans,'No agents with missing growth plans found in available worklists'];
  const todayCampaigns=need.filter(q=>/4.week|campaign/i.test(q.Category||q.activity_type||''));
  const todayOther=need.filter(q=>!/4.week|campaign/i.test(q.Category||q.activity_type||''));
- $('execProspecting').innerHTML='<div class="execRow"><div><strong>Cold calls: '+(offNow?'PTO':cold+' / 25')+'</strong><p>Protect 60 minutes daily (one hour or two 30-minute blocks). No manual time report.</p></div><button type="button" id="execProspectLog">Log cold call</button></div>';
- $('execProspectLog').onclick=()=>{if(typeof window.switchTab==='function')window.switchTab('log');const agent=$('rmFastAgent')||$('agentInput');if(agent)agent.focus()};
+
 
  const timeline=$('execTimelineRows');if(timeline){const todayRows=activeFor(d).slice().sort((a,b)=>String(b.created_at||b.act_date||'').localeCompare(String(a.created_at||a.act_date||'')));$('execActivityTimeline').classList.toggle('execTimelineEmpty',todayRows.length===0);timeline.innerHTML=todayRows.length?todayRows.slice(0,3).map(a=>{const time=activityTime(a.created_at);return '<div class="execTimelineItem"><time>'+safe(time)+'</time><div><strong>'+safe(a.agent_name||'Agent not specified')+'</strong><span>'+safe([a.act_type,a.outcome].filter(Boolean).join(' · ')||'Activity logged')+'</span></div></div>'}).join(''):'<p>No activity yet today.</p>';const all=$('execActivityAll');if(all){all.textContent='View all activity ('+todayRows.length+')';all.onclick=()=>showDetail('activity:all')}}
 
@@ -1342,6 +1290,7 @@ function render(){
  const addWorkTile=(label,value,action)=>{const b=document.createElement('button');b.type='button';b.className='execCategoryBtn';const name=document.createElement('span');name.textContent=label;const count=document.createElement('strong');count.textContent=value;b.append(name,count);b.onclick=action;grid.append(b)};
  addWorkTile('Overdue commitments',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':late.length+' open ↗',()=>showDetail('section:0'));
  addWorkTile('Daily prospecting',offNow?'PTO':!loaded||sourceWarnings.includes('Logged activities')?'Not verified ↗':Math.max(0,25-cold)+' calls left ↗',()=>openProspectList());
+ const prospectTile=grid.lastElementChild,prospectHint=document.createElement('small');prospectHint.textContent=offNow?'No daily target':!loaded||sourceWarnings.includes('Logged activities')?'Refresh shared activity':cold+' / 25 logged · Open call list';prospectHint.style.cssText='display:block;grid-column:1/-1;font-weight:600';prospectTile.append(prospectHint);
  addWorkTile('Meetings held today',!loaded||sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openMeetingPlan());
  const meetingTile=grid.lastElementChild,meetingHint=document.createElement('small');meetingHint.textContent='Who to invite · meeting plans & bookings';meetingHint.style.cssText='display:block;grid-column:1/-1;font-weight:600';meetingTile.append(meetingHint);
  addWorkTile('Growth opportunities','Checking ↗',()=>executionRoute('grow'));grid.lastElementChild.querySelector('strong').id='execGrowthCount';
@@ -1357,7 +1306,6 @@ function render(){
  paintImportedCallCounters();
  if(!rmImportSummary.checked&&!rmImportSummary.busy)refreshImportedCallCounters(true);
  else if(Date.now()-rmImportSummary.checked>60000&&!rmImportSummary.busy)refreshImportedCallCounters(true);
- if(!$('execInlineProspects').dataset.wired){$('execInlineProspects').dataset.wired='1';$('execInlineProspects').addEventListener('toggle',()=>{if($('execInlineProspects').open)showInlineProspects()});}
  $('rmExecutionPlan').querySelectorAll('[data-exec-target]').forEach(tile=>{
   const action=()=>{
    const kind=tile.dataset.execTarget;

@@ -27,7 +27,7 @@ style.textContent=[
  '#view-week #rmExecutionPlan p,#view-week #rmExecutionPlan small{color:#6e707a!important;line-height:1.5!important}',
  '#view-week #rmExecutionPlan button{font-weight:600!important;transition:background .16s,border-color .16s!important}',
  '#view-week #rmExecutionPlan button:focus-visible{outline:2px solid #86749f!important;outline-offset:2px!important}',
- '#view-week #rmExecutionPlan .execQuickLog,#view-week #rmExecutionPlan #execProspecting,#view-week #rmExecutionPlan #execPriorities,#view-week #rmExecutionPlan #execWeeklyGoals,#view-week #rmExecutionPlan #execOutreach{background:#fafafb!important;border:1px solid #e9e9ed!important;border-radius:12px!important;box-shadow:none!important}',
+ '#view-week #rmExecutionPlan .execQuickLog,#view-week #rmExecutionPlan #execPriorities,#view-week #rmExecutionPlan #execWeeklyGoals,#view-week #rmExecutionPlan #execOutreach{background:#fafafb!important;border:1px solid #e9e9ed!important;border-radius:12px!important;box-shadow:none!important}',
  '#view-week #rmExecutionPlan #execQuickLogBtn,#view-week #rmExecutionPlan .execTaskGo,#view-week #rmExecutionPlan .execManagerOpen{background:#66547e!important;border-color:#66547e!important;color:#fff!important;border-radius:9px!important;box-shadow:none!important}',
  '#view-week #rmExecutionPlan .execMetric,#view-week #rmExecutionPlan .execCategoryBtn,#view-week #rmExecutionPlan .execOutcomeMetric{background:#fff!important;border:1px solid #e8e8ed!important;border-radius:11px!important;box-shadow:none!important}',
  '#view-week #rmExecutionPlan .execMetric strong,#view-week #rmExecutionPlan .execCategoryBtn strong{color:#453956!important}',
