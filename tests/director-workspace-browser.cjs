@@ -1,0 +1,69 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium}=require('playwright');
+const source=fs.readFileSync('ui/director-hub.js','utf8');
+const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const items=[
+ {id:'1',kind:'account',title:'Call back today',agent_name:'First Agent',status:'Action Required',due_date:today,notes:'Discuss buyer introduction'},
+ {id:'2',kind:'team',title:'Past due check',status:'Action Required',due_date:'2020-01-01',notes:'Confirm follow-up'},
+ {id:'3',kind:'account',title:'Closed task',status:'Complete',due_date:today,notes:'Finished'}
+];
+const accounts=[
+ {agent_name:'First Agent',rm:'Nyny',lp:'Jordan',level:'B',current_source:true,total_leads_past_year:9,closes_past_year:4,phone:'6145550101',email:'fixture@example.com'},
+ {agent_name:'Second Agent',rm:'Nyny',lp:'Gavin',level:'A',current_source:true,latest_lead_date:'2020-01-01',total_leads_past_year:15,closes_past_year:8},
+ {agent_name:'Other Agent',rm:'Amanda',lp:'Unassigned',level:'B',current_source:true,total_leads_past_year:30,closes_past_year:20}
+];
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ try {
+  for(const width of [1280,390]){
+   const page=await browser.newPage({viewport:{width,height:850}});const errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('https://fixture.test/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><div class="tabs"></div><script>const SB_URL="https://fixture-api.test",SB_KEY="fixture";window.rmFormatPartnerName=x=>x;window.rmV429ScoreData={weighted:72.5,tierPoints:35,ratioPoints:24.3,activePoints:13.2,monthlyLeadCount:85,projectedLeadCount:122,activePartnerCount:132,total:132,ratioTarget:1.15,counts:{Channel:2,A:17,B:24},target:{Channel:4,A:20,B:30},sourceStamp:"2026-12-07"};</script>'}));
+   await page.route('https://fixture-api.test/**',async route=>{
+    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS','content-type':'application/json'};
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+    const req=route.request().postDataJSON();let data={ok:true};
+    if(req.op==='pair')data={ok:true,device:'d'.repeat(64),session:'s'.repeat(64)};
+    if(req.op==='list')data={ok:true,items,shared:{accounts,amanda_overdue:[],handoffs:[],amanda_ownership_review:[],portfolio:{raw_graded:3,excluded_graded:0}}};
+    return route.fulfill({status:200,headers,body:JSON.stringify(data)});
+   });
+   await page.goto('https://fixture.test/');await page.addScriptTag({content:source});
+   await page.locator('#directorHubNav').click();await page.locator('#dhPairCode').fill('a'.repeat(64));await page.locator('#dhPin').fill('1234');
+   await page.getByRole('button',{name:'Authorize device and unlock'}).click();
+   await page.getByRole('heading',{name:'Your Director workspace'}).waitFor();
+   const hub=page.locator('#directorHub');
+   assert.equal(await hub.locator('#dhScorecard').getByText('72.5 / 100',{exact:true}).count(),1);
+   assert.equal(await hub.locator('#dhScorecard').getByText('85 / 100',{exact:true}).count(),1);
+   assert.equal(await hub.locator('#dhScorecard').getByText('122 / 152',{exact:true}).count(),1);
+   assert.equal(await hub.locator('.dhMetric').filter({hasText:'Saved commitments past due'}).locator('.dhCount').textContent(),'1');
+   assert.equal(await hub.locator('.dhMetric').filter({hasText:'Saved commitments due today'}).locator('.dhCount').textContent(),'1');
+   assert.equal(await hub.locator('#dhPriorities').getByText('Closed task').count(),0);
+   assert.equal(await hub.getByText('Other Agent',{exact:true}).count(),0);
+   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/director-'+width+'.png',fullPage:false});
+   await hub.locator('.dhMetric').filter({hasText:'B-to-A growth'}).click();
+   assert.equal(await hub.getByLabel('Show').inputValue(),'My B-level growth');
+   assert.equal(await hub.getByText('First Agent',{exact:true}).count(),1);
+   assert.equal(await hub.getByText('Other Agent',{exact:true}).count(),0);
+   assert.equal(await hub.getByRole('link',{name:'Call'}).getAttribute('href'),'tel:6145550101');
+   await hub.getByRole('button',{name:'Plan follow-up'}).click();
+   assert.equal(await hub.getByLabel('Title',{exact:true}).inputValue(),'B-to-A growth plan · First Agent');
+   assert.equal(await hub.getByLabel('Realtor / partner').inputValue(),'First Agent');
+   await hub.getByRole('button',{name:'Cancel'}).click();
+   await hub.getByRole('button',{name:'Home',exact:true}).click();
+   await hub.locator('.dhMetric').filter({hasText:'A-level reconnect review'}).click();
+   assert.equal(await hub.getByLabel('Show').inputValue(),'A-level reconnect review');
+   assert.equal(await hub.getByText('Second Agent',{exact:true}).count(),1);
+   await hub.getByRole('button',{name:'Home',exact:true}).click();
+   await hub.getByRole('button',{name:/Missing assignments/}).click();
+   assert.equal(await hub.getByLabel('Show').inputValue(),'Missing assignment');
+   assert.equal(await hub.getByText('Other Agent',{exact:true}).count(),1);
+   assert.equal(await hub.getByText('First Agent',{exact:true}).count(),0);
+   assert.equal(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'No horizontal overflow');
+   await hub.getByRole('button',{name:'Lock Director Hub'}).click();
+   await hub.getByRole('heading',{name:'Director sign-in'}).waitFor();
+   assert.equal(await hub.getByText('Other Agent',{exact:true}).count(),0);
+   assert.deepEqual(errors,[]);
+   await page.close();console.log('PASS Director workspace '+width+'px');
+  }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

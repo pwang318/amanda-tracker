@@ -19,6 +19,7 @@ jobs:
       - run: node tests/rm-weekly-outcomes.test.cjs
       - run: npm install --no-save --ignore-scripts playwright@1.51.1
       - run: npx playwright install --with-deps chromium
+      - run: node tests/director-workspace-browser.cjs
       - run: node tests/rm-browser-qa.cjs
       - name: Verify live deployed JS
         if: ${{ always() && github.event_name != 'pull_request' }}

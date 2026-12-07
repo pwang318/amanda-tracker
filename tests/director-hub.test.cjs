@@ -8,11 +8,12 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261204-shared-accounts'));
+assert(html.includes('./ui/director-hub.js?v=20261207-director-workspace'));
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
-assert(src.includes("accountScope=label==='Missing contact details'?'Missing contact details':label==='Missing assignments'?'Missing assignment':'My accounts'"));
+assert(src.includes("go('account','Missing contact details')"));
+assert(src.includes("go('account','Missing assignment')"));
 assert(src.includes("request('profile',{session:sessionToken"));
 assert(src.includes("revision:a.profile_revision||''"));
 assert(src.includes('current.filter(missingOwner)'));
@@ -29,3 +30,37 @@ assert(!src.includes('localStorage.setItem(deviceKey,r.shared)'));
 assert(daily.includes('function dailyRotationPlan'));
 assert(daily.includes('urgent.concat(routine.slice'));
 console.log('PASS device PIN auth syntax, server-only verification, no PIN or session in persistent storage, daily pace');
+// Exercise actual ranking and eligibility helpers without requiring a browser binary.
+const context={document:{createElement:()=>({}),head:{append(){}},readyState:'loading',addEventListener(){}},window:{rmFormatPartnerName:n=>n,addEventListener(){}},Intl,Date};
+vm.createContext(context);
+vm.runInContext(src.replace(/\}\)\(\);\s*$/, 'globalThis.testHelpers={daysSinceLead,reconnectCandidates,currentGrowth,byDue,scoreSnapshot};})();'),context);
+const {daysSinceLead,reconnectCandidates,currentGrowth,byDue,scoreSnapshot}=context.testHelpers;
+const pool=[
+ {agent_name:'A old',rm:'Nyny',current_source:true,level:'A',latest_lead_date:'2026-08-01'},
+ {agent_name:'A recent',rm:'Nyny',current_source:true,level:'A',latest_lead_date:'2026-11-20'},
+ {agent_name:'A missing',rm:'Nyny',current_source:true,level:'A'},
+ {agent_name:'A other owner',rm:'Amanda',current_source:true,level:'A',latest_lead_date:'2025-01-01'},
+ {agent_name:'B high',rm:'Nyny',current_source:true,level:'B',total_leads_past_year:20,closes_past_year:3},
+ {agent_name:'B low',rm:'Nyny',current_source:true,level:'B',total_leads_past_year:5,closes_past_year:4},
+ {agent_name:'B stale source',rm:'Nyny',current_source:false,level:'B',total_leads_past_year:100},
+ {agent_name:'B other owner',rm:'Amanda',current_source:true,level:'B',total_leads_past_year:100}
+];
+assert.equal(daysSinceLead(pool[0],'2026-12-07'),128);
+assert.equal(daysSinceLead(pool[2],'2026-12-07'),null);
+assert.deepEqual(Array.from(reconnectCandidates(pool,'2026-12-07'),a=>a.agent_name),['A old']);
+assert.deepEqual(Array.from(currentGrowth(pool),a=>a.agent_name),['B high','B low']);
+assert.deepEqual([{title:'Unscheduled'},{title:'Today',due_date:'2026-12-07'},{title:'Late',due_date:'2026-12-06'}].sort(byDue).map(x=>x.title),['Late','Today','Unscheduled']);
+console.log('PASS Director priority ranking, known referral gaps, Director-only ownership, current source and due dates');
+
+assert.equal(scoreSnapshot(null),null);
+assert.equal(scoreSnapshot({weighted:0}),null);
+const model={weighted:72.5,tierPoints:35,ratioPoints:24.3,activePoints:13.2,monthlyLeadCount:85,projectedLeadCount:122,activePartnerCount:132,total:132,ratioTarget:1.15,counts:{Channel:2,A:17,B:24},target:{Channel:4,A:20,B:30},sourceStamp:'2026-12-07'};
+const score=scoreSnapshot(model);
+assert.equal(score.gap,7.5);
+assert.equal(score.leadGap,15);
+assert.equal(score.ratioGoal,152);
+assert.equal(score.ratioGap,30);
+assert.equal(score.activeGap,68);
+assert.equal(scoreSnapshot({...model,monthlyLeadCount:null}),null);
+assert.equal(scoreSnapshot({...model,weighted:81}).gap,0);
+console.log('PASS Director scorecard uses existing source points, 80% goal, 100 monthly minimum and separate full ratio target; pending source remains pending');
