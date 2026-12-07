@@ -209,13 +209,13 @@ assert(code.includes('function paintImportedCallCounters()'),'Transaction workli
 assert(code.includes('refreshImportedCallCounters(true)'),'Transaction counters must refresh from shared imports');
 assert(code.includes("for(const x of list.filter(v=>v.batch===batch))") && code.includes("if(files.has(x.id))continue;"),'Latest import deduplicates exact transaction IDs');
 assert(code.includes("data.outstanding+' calls outstanding ↗'"),'Incomplete transactions show true outstanding contacts');
-assert(code.includes("done?'Complete'"),'Completed transaction tiles show only Complete');
+assert(code.includes("done?'✓ Complete'"),'Completed transaction tiles show only Complete');
 assert(code.includes("data.count>0&&data.outstanding===0"),'Never mark an empty or unverified import complete');
 
 assert(!code.includes("?'Open imported files ↗'"),'Current CTC/contract tile may not fall back to a stale generic label');
 assert(code.includes("Checking call outcomes…"),'Current transaction tiles should show a truthful pending state');
 
-assert(code.includes("'Open Tuesday Updates ↗'"),'Tuesday tile must not display zero from unrelated work queue');
+assert(code.includes("'Check Tuesday Updates ↗'"),'Tuesday tile must not display zero from unrelated work queue');
 assert(code.includes("window.switchTab('tuesday')"),'Tuesday tile must open the dedicated source-driven Tuesday page');
 assert(!code.includes('Copy-ready CTC update</button>'),'No duplicate CTC recap action on Today');
 assert(!code.includes('Copy-ready New Contract update</button>'),'No duplicate Contract recap action on Today');

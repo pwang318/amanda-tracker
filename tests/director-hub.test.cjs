@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261207-relationship-workspace'));
+assert(html.includes('./ui/director-hub.js?v=20261207-relationship-workspace2'));
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
@@ -83,7 +83,7 @@ console.log('PASS inline account editor routing and in-Hub scorecard drilldown')
 const mockNode=(tag='div')=>({tagName:tag.toUpperCase(),children:[],value:'',textContent:'',append(...children){this.children.push(...children)},prepend(...children){this.children.unshift(...children)},setAttribute(){},querySelector(){return null}});
 const noteContext={document:{createElement:mockNode,head:{append(){}},readyState:'loading',addEventListener(){}},window:{rmFormatPartnerName:n=>n,addEventListener(){}},Intl,Date};
 vm.createContext(noteContext);
-vm.runInContext(src.replace(/\}\)\(\);\s*$/, 'globalThis.noteHelpers={parseNote,dateValid,interactionKey,relationshipPriority,proactiveAccounts,interactionForm,setData:(accounts,records)=>{shared={accounts};items=records}};})();'),noteContext);
+vm.runInContext(src.replace(/\}\)\(\);\s*$/, 'globalThis.noteHelpers={parseNote,splitNoteEntries,dateValid,interactionKey,relationshipPriority,proactiveAccounts,interactionForm,setData:(accounts,records)=>{shared={accounts};items=records}};})();'),noteContext);
 const n=noteContext.noteHelpers;
 const fixture=[{agent_name:'Fixture, Taylor',rm:'Nyny',lp:'Jordan',current_source:true,level:'A',latest_lead_date:'2026-11-22'},{agent_name:'Agent Two',rm:'Nyny',lp:'Said',level:'B',current_source:true},{agent_name:'Agent Three',rm:'Amanda',lp:'Gavin',level:'A',current_source:true}];
 n.setData(fixture,[]);
@@ -113,3 +113,17 @@ assert.match(migration,/LP handoff remains open/);
 assert.match(migration,/and i\.device_workspace=c\.workspace_id/);
 assert.match(migration,/session locked/i);
 console.log('PASS authorized handoff linkage, duplicate index, private source and closure safeguard');
+
+assert.equal(n.splitNoteEntries('Taylor Fixture 12/7: Happy.\nMore details.\nAgent Two 12/7: Needs help.',fixture).length,2);
+assert.match(n.splitNoteEntries('Taylor Fixture 12/7: Happy.\nMore details.',fixture)[0],/More details/);
+const actionable=n.interactionForm(mockNode(),need);
+function control(node,label){for(const c of node.children||[]){if(c.tagName==='LABEL'&&c.textContent===label)return c.children[0];const found=control(c,label);if(found)return found}return null}
+control(actionable.form,'Actual next action (leave blank if none)').value='Coordinate service follow-up';
+control(actionable.form,'Responsible person').value='Jordan';
+control(actionable.form,'Follow-up date').value='2026-12-08';
+control(actionable.form,'LP handoff (optional; shares only selected operational category)').value='Service concern — coordinate securely';
+const issue=actionable.get();assert.equal(issue.kind,'feedback');assert.equal(issue.status,'Action Required');assert.equal(issue.details.shareCategory,'Service concern — coordinate securely');
+control(actionable.form,'Responsible person').value='Said';assert.throws(()=>actionable.get(),/assigned LP/);
+control(actionable.form,'Responsible person').value='Jordan';
+control(actionable.form,'Follow-up status').value='Complete';assert.throws(()=>actionable.get(),/actual resolution/);
+console.log('PASS multiline note segmentation and explicit LP-owner / issue-closure validation');
