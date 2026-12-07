@@ -181,9 +181,15 @@ async function roster(){
  const a=uniqueIndex(assignments,'agent_name'),p=uniqueIndex(profiles,'agent_name'),r=new Map();
  for(const n of reviews){const k=key(n.agent_name);if(!r.has(k))r.set(k,n)}
  const rows=directory.map(d=>{const k=key(d.name),assignment=a.get(k),profile=p.get(k),review=r.get(k);
- return {...d,profile,review,searchName:profile?.agent_name||assignment?.agent_name||d.name,lp:assignment?.lp||d.lp,rm:assignment?.rm||d.rm,level:assignment?.level||d.level,conflict:!profile||!assignment,inactive:profile?.relationship_status==='inactive'||profile?.do_not_contact===true||['__HIDDEN__','__ROSTER_DELETE_V42__'].includes(profile?.display_name)}
- }).filter(d=>d.lp!=='__REMOVED__').sort((x,y)=>showName(x.name).localeCompare(showName(y.name)));
- return rows;
+ return {...d,profile,review,managed:true,searchName:profile?.agent_name||assignment?.agent_name||d.name,lp:assignment?.lp||d.lp,rm:assignment?.rm||d.rm,level:assignment?.level||d.level,conflict:!profile||!assignment,inactive:profile?.relationship_status==='inactive'||profile?.do_not_contact===true||['__HIDDEN__','__ROSTER_DELETE_V42__'].includes(profile?.display_name)}
+ }).filter(d=>d.lp!=='__REMOVED__');
+ const managedKeys=new Set(directory.map(d=>key(d.name)));
+ for(const profile of profiles){
+  const k=key(profile.agent_name),assignment=a.get(k);
+  if(managedKeys.has(k)||profile.relationship_status==='inactive'||['__HIDDEN__','__ROSTER_DELETE_V42__'].includes(profile.display_name)||assignment?.lp==='__REMOVED__')continue;
+  rows.push({name:profile.agent_name,profile,review:r.get(k),managed:false,searchName:profile.agent_name,lp:assignment?.lp||'',rm:assignment?.rm||'',level:profile.powerbi_level||assignment?.level||'',conflict:!p.get(k),inactive:profile.do_not_contact===true});
+ }
+ return rows.sort((x,y)=>showName(x.name).localeCompare(showName(y.name)));
 }
 let dialog,rows=[],selected=null,loading=null,refreshTimer=null,signature=null;
 function open(){
@@ -197,15 +203,16 @@ function open(){
   const close=make('button','Close');close.type='button';close.onclick=()=>dialog.close();head.append(title,close);
   const controls=make('div',null,'team-review-controls'),search=make('input');search.type='search';search.placeholder='Search any partner';search.setAttribute('aria-label','Search all team partners');
   const filter=make('select');filter.setAttribute('aria-label','Filter by relationship owner');for(const [v,l] of [['all','All owners'],['Amanda','Amanda’s accounts'],['Nyny','Director accounts']]){const op=make('option',l);op.value=v;filter.append(op)}
-  const refresh=make('button','Refresh');refresh.type='button';controls.append(search,filter,refresh);
+  const scope=make('select');scope.setAttribute('aria-label','Select partner roster');for(const [v,l] of [['all','All saved active contacts'],['directory','Core Team directory only']]){const op=make('option',l);op.value=v;scope.append(op)}
+  const refresh=make('button','Refresh');refresh.type='button';controls.append(search,filter,scope,refresh);
   const status=make('p','Loading shared partners…','team-review-status');status.setAttribute('role','status');
   const body=make('div',null,'team-review-body'),list=make('div',null,'team-review-list'),detail=make('div',null,'team-review-detail');body.append(list,detail);
   dialog.append(css,head,controls,status,body);document.body.append(dialog);
   function displayList(){
-   const q=search.value.trim().toLowerCase();const f=filter.value;const visible=rows.filter(x=>(f==='all'||x.rm===f)&&(!q||[x.name,showName(x.name),x.lp,x.rm].join(' ').toLowerCase().includes(q)));
+   const q=search.value.trim().toLowerCase();const f=filter.value;const visible=rows.filter(x=>(scope.value==='all'||x.managed)&&(f==='all'||x.rm===f)&&(!q||[x.name,showName(x.name),x.lp,x.rm].join(' ').toLowerCase().includes(q)));
    list.replaceChildren();status.textContent=visible.length+' of '+rows.length+' listed partners · read-only';
    if(!visible.length){list.append(make('p','No matching partners.'));return}
-   for(const d of visible){const b=make('button',null,'team-review-row');b.type='button';b.setAttribute('aria-current',String(selected===d.name));b.append(make('strong',showName(d.name)),make('small',[d.level,d.lp?'LP: '+d.lp:null,d.rm?'RM: '+d.rm:null,d.inactive?'Inactive profile':null].filter(Boolean).join(' · ')));
+   for(const d of visible){const b=make('button',null,'team-review-row');b.type='button';b.setAttribute('aria-current',String(selected===d.name));b.append(make('strong',showName(d.name)),make('small',[d.level,d.lp?'LP: '+d.lp:null,d.rm?'RM: '+d.rm:null,d.inactive?'Inactive / restricted profile':null,!d.managed?'Other saved contact':null].filter(Boolean).join(' · ')));
     const p=d.profile,valid=p?.powerbi_last_seen_at&&p.total_leads_past_year!=null&&p.closes_past_year!=null;
     b.append(make('small',valid?p.total_leads_past_year+' leads · '+p.closes_past_year+' closings · '+date(p.powerbi_last_seen_at):'Power BI figures not confirmed'));
     b.append(make('small',d.review?'Latest shared review: '+date(d.review.interaction_date):'No shared review recorded'));b.onclick=()=>select(d);list.append(b)}
@@ -213,7 +220,7 @@ function open(){
   function select(d){
    selected=d.name;dialog.dataset.selected='true';displayList();detail.replaceChildren();detail.scrollTop=0;
    const back=make('button','← All partners','team-review-back');back.type='button';back.onclick=()=>{selected=null;dialog.dataset.selected='false';detail.replaceChildren();displayList()};detail.append(back);
-   detail.append(make('h3',showName(d.name)),make('p',[d.level,d.lp?'LP: '+d.lp:null,d.rm?'RM: '+d.rm:null,d.inactive?'Inactive profile · view only':null].filter(Boolean).join(' · '),'team-review-caption'));
+   detail.append(make('h3',showName(d.name)),make('p',[d.level,d.lp?'LP: '+d.lp:null,d.rm?'RM: '+d.rm:null,d.inactive?'Inactive / restricted profile · view only':null,!d.managed?'Other saved contact':null].filter(Boolean).join(' · '),'team-review-caption'));
    const p=d.profile,valid=p?.powerbi_last_seen_at&&p.total_leads_past_year!=null&&p.closes_past_year!=null;
    const metrics=make('div',null,'team-review-metrics');for(const [label,value] of [['Referred leads · past 12 months',valid?p.total_leads_past_year:'—'],['Closings · past 12 months',valid?p.closes_past_year:'—']]){const c=make('div',null,'team-review-metric');c.append(make('small',label),make('strong',value));metrics.append(c)}detail.append(metrics);
    detail.append(make('p',valid?'Power BI last synced '+date(p.powerbi_last_seen_at)+' · Last lead: '+date(p.latest_lead_date)+' · Reported last closing: '+date(p.latest_close_date):'No verified Power BI totals for this profile.','team-review-caption'));
@@ -227,7 +234,7 @@ function open(){
    loading=roster().then(next=>{const sig=JSON.stringify(next);if(sig!==signature){const prior=selected;rows=next;signature=sig;displayList();if(prior){const found=rows.find(x=>x.name===prior);if(found)select(found);else{selected=null;dialog.dataset.selected='false';detail.replaceChildren()}}else detail.replaceChildren(make('p','Select a partner to see the latest note, business performance and shared history.'))}else displayList()}).catch(e=>{status.textContent=rows.length?'Could not refresh. Showing the last available roster.':'Unable to load shared partner data. Select Refresh to try again.'}).finally(()=>{loading=null;refresh.disabled=false});
    return loading;
   }
-  search.oninput=filter.onchange=displayList;refresh.onclick=()=>load(false);dialog.refreshTeam=load;
+  search.oninput=filter.onchange=scope.onchange=displayList;refresh.onclick=()=>load(false);dialog.refreshTeam=load;
   dialog.addEventListener('close',()=>{clearInterval(refreshTimer);refreshTimer=null;detail.replaceChildren();selected=null;signature=null;dialog.dataset.selected='false';});
  }
  dialog.showModal();dialog.refreshTeam(false);clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(dialog.open&&!document.hidden)dialog.refreshTeam(true)},30000);
