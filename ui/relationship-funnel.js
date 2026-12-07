@@ -82,7 +82,7 @@ async function refresh(){
   let receipt='';
   if(raw){
    const tiers=Object.fromEntries([...String(raw.source_app||'').matchAll(/(?:^|;)(Channel|A|B|C)=(\d+)/g)].map(m=>[m[1],Number(m[2])]));
-   receipt='<div class="rmDataIssue"><b>Latest reported Power BI source figures (not verified for compensation):</b> '+esc(raw.rows_processed)+' imported rows · '+['Channel','A','B','C'].filter(t=>tiers[t]!==undefined).map(t=>t+' '+tiers[t]).join(' · ')+'. Source figures are not the weighted score.</div>';
+   receipt='<div class="rmDataIssue"><b>Latest reported Power BI source figures (pending verification):</b> '+esc(raw.rows_processed)+' imported rows · '+['Channel','A','B','C'].filter(t=>tiers[t]!==undefined).map(t=>t+' '+tiers[t]).join(' · ')+'. Source figures are not the weighted score.</div>';
   }
   body.innerHTML='<p class="rmFunnelIntro"><b>'+fmt(s.transaction)+' transaction-related activity records</b> · shown separately from relationship development. '+fmt(s.excluded)+' other records excluded.</p><div class="rmFunnelGrid">'+
    card('Outreach attempts',fmt(s.attempts),'Prospecting + relationship development')+

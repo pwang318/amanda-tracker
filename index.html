@@ -16133,7 +16133,7 @@ async function renderOfficial(force){
       sourceRows=(snap&&Array.isArray(snap.rows))?snap.rows:[];
     }else sourceRows=(profiles||[]).filter(p=>p&&p.retained===true);
     if(!Array.isArray(profiles)||!Array.isArray(monthLeads)||!Array.isArray(importLogs)||!sourceRows.length)throw new Error('Current Power BI roster, import receipt, or referral data unavailable');
-    // Compensation safety: do not present a weighted score as verified when imported source
+    // Scorecard integrity: do not present a weighted score as verified when imported source
     // levels do not reconcile to the exact latest stamped agent profiles.
     const importReceipt=importLogs[0]&&typeof v328ParsePowerBiReceipt==='function'
       ?v328ParsePowerBiReceipt(importLogs[0].source_app,importLogs[0].imported_at):null;
@@ -16212,7 +16212,7 @@ async function renderOfficial(force){
     window.dispatchEvent(new Event('rm-scorecard-updated'));
   }catch(err){
     console.error('V426 official scorecard',err);
-    window.rmV429ScoreData=null;window.rmScoreReconciliation=null;rmV428OfficialHTML=null;rmV428OfficialAt=0;host.innerHTML='<div class="no-data">Scorecard data unavailable or refresh failed. No cached or zero score will be used for compensation. <button class="btn-sm" type="button" onclick="rmV428RenderOfficialScorecard(true)">Retry</button></div>';
+    window.rmV429ScoreData=null;window.rmScoreReconciliation=null;rmV428OfficialHTML=null;rmV428OfficialAt=0;host.innerHTML='<div class="no-data">Scorecard data unavailable or refresh failed. No cached or zero score will be reported. <button class="btn-sm" type="button" onclick="rmV428RenderOfficialScorecard(true)">Retry</button></div>';
   }finally{rmV428OfficialPromise=null}
   })();
   return rmV428OfficialPromise;
@@ -21895,14 +21895,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts"></script><script defer src="./ui/daily-execution-coaching.js?v=20261204-mobile-worklists"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261204-activity-clarity"></script><script defer src="./ui/scorecard-source-summary.js?v=20261204-reconciliation-clarity"></script>
+<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts"></script><script defer src="./ui/daily-execution-coaching.js?v=20261207-performance-only"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261207-performance-only"></script><script defer src="./ui/scorecard-source-summary.js?v=20261204-reconciliation-clarity"></script>
 
 
 <script defer src="./ui/relationship-activity-fields.js?v=20261118-ae3"></script>
 <script defer src="./ui/core-weekly-review.js?v=4"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.2/dist/umd/supabase.js"></script>
-<script defer src="./ui/director-hub.js?v=20261207-inline-drilldowns"></script>
-<script defer src="./ui/core-team-sync.js?v=2"></script>
+<script defer src="./ui/director-hub.js?v=20261207-relationship-workspace"></script>
+<script defer src="./ui/core-team-sync.js?v=20261207-performance-only"></script>
 <script defer src="./ui/partner-health-signals.js?v=20261203-compact"></script>
 <script defer src="./ui/partner-tier-watch.js?v=1"></script>
 </body>

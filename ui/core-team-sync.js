@@ -11,7 +11,6 @@
     'director-huddle': ['director-core-2027-huddle', 'Director huddles and actions'],
     'director-execution': ['director-core-execution-v1', 'Director production, Rockford, and audits'],
     'director-forecast': ['director-funding-forecast-v1', 'Director funding forecast'],
-    'director-comp-pacing': ['director-comp-pacing-v1', 'Director weekly compensation figures'],
     'rm-weekly': ['rm-core-weekly-review-v1', 'RM weekly review and follow-ups']
   };
   const allowed = isDirector ? Object.keys(collections) : ['rm-weekly'];
@@ -66,7 +65,7 @@
       '. Categories in the feed: ' + (data.crm?.categories?.filter(Boolean).join(', ') || 'none') +
       '. Full relationship intake and all-source file starts remain unverified.');
     addLine(source, 'Power BI receipt: ' + dateTime(data.powerBiReceipt) +
-      (old(data.powerBiReceipt, asOf, 7) ? ' · stale or missing' : '') + '. Verify the five compensation inputs separately.');
+      (old(data.powerBiReceipt, asOf, 7) ? ' · stale or missing' : '') + '. Verify the scorecard inputs separately.');
   }
   async function loadCollection(collection) {
     const {data, error} = await api.from('core_tracker_shared_state')
