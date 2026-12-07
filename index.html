@@ -11490,7 +11490,7 @@ function v124LatestPowerBiSnapshot(profiles){
   const all=Array.isArray(profiles)?profiles:[];let latestMs=0,stamp=null;
   all.forEach(p=>{if(!p||!p.powerbi_last_seen_at)return;const ms=Date.parse(p.powerbi_last_seen_at);if(Number.isFinite(ms)&&ms>latestMs){latestMs=ms;stamp=p.powerbi_last_seen_at;}});
   if(!latestMs)return{stamp:null,rows:[],counts:{A:0,B:0,C:0,total:0}};
-  const byKey=new Map();all.forEach(p=>{const ms=Date.parse(p&&p.powerbi_last_seen_at||"");const lvl=v124PowerBiLevel(p&&p.powerbi_level);if(!lvl||!Number.isFinite(ms)||Math.abs(ms-latestMs)>=120000)return;const k=typeof agentMatchKey==="function"?agentMatchKey(p.agent_name):String(p.agent_name||"").trim().toLowerCase();if(k&&!byKey.has(k))byKey.set(k,p);});
+  const byKey=new Map();all.forEach(p=>{const ms=Date.parse(p&&p.powerbi_last_seen_at||"");const lvl=v124PowerBiLevel(p&&p.powerbi_level);if(!lvl||!Number.isFinite(ms)||Math.abs(ms-latestMs)>=1000)return;const k=typeof agentMatchKey==="function"?agentMatchKey(p.agent_name):String(p.agent_name||"").trim().toLowerCase();if(k&&!byKey.has(k))byKey.set(k,p);});
   const rows=Array.from(byKey.values()),counts={A:0,B:0,C:0,total:0};rows.forEach(p=>{const l=v124PowerBiLevel(p.powerbi_level);if(l){counts[l]++;counts.total++;}});return{stamp,rows,counts};
 }
 function v328ParsePowerBiReceipt(sourceApp,importedAt){
@@ -16142,7 +16142,7 @@ async function renderOfficial(force){
     if(importReceipt)importReceipt.errors=Number(importLogs[0].errors||0);
     const snapLevels={A:0,B:0,C:0};
     sourceRows.forEach(p=>{const lv=String(p.powerbi_level||'').toUpperCase();if(Object.hasOwn(snapLevels,lv))snapLevels[lv]++});
-    const receiptValid=!!importReceipt&&!Number(importReceipt.errors||0)&&importReceipt.profile_reconciliation!=='pending'&&Math.abs(snapStamp-receiptStamp)<=120000;
+    const receiptValid=!!importReceipt&&!Number(importReceipt.errors||0)&&importReceipt.profile_reconciliation!=='pending'&&Math.abs(snapStamp-receiptStamp)<1000;
     const receiptMatches=receiptValid&&Number(importReceipt.active_rows)===sourceRows.length
       &&['A','B','C'].every(level=>Number(importReceipt.levels[level])===snapLevels[level]);
     // The four Nov 9 exclusions were explicitly approved in the connected LP tracker.
@@ -22015,7 +22015,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
      const tierCount={A:0,B:0,C:0};members.forEach(p=>{const lv=String(p.powerbi_level||'').toUpperCase();if(tierCount[lv]!==undefined)tierCount[lv]++});
      const acknowledged=raw===136&&unique.size===132&&tierCount.A===16&&tierCount.B===21&&tierCount.C===95&&new Date(latest).toISOString().slice(0,10)==='2026-11-09';
      const unclassified=Number((String(imports[0]?.source_app||'').match(/(?:^|;)blank=(\d+)/)||[])[1]||0)+Number((String(imports[0]?.source_app||'').match(/(?:^|;)other=(\d+)/)||[])[1]||0);
-     const gap=Math.max(0,raw-unclassified-unique.size-(acknowledged?4:0));
+     const sourceTier=t=>Number((String(receipt.source_app||'').match(new RegExp('(?:^|;)'+t+'=([0-9]+)'))||[])[1]||0);
+     const classified=sourceTier('A')+sourceTier('B')+sourceTier('C');
+     const gap=Math.max(0,classified-unique.size-(acknowledged?4:0));
      const signature=[members.map(p=>[p.agent_name,p.powerbi_level,p.retained,p.relationship_status,p.do_not_contact,p.closes_past_year].join('~')).sort().join('|'),imports[0]?.imported_at,leads.map(l=>[l.lead_key,l.date_added,l.lp_user,l.status].join('~')).sort().join('|')].join('#');
      const panelFailures=[];
      if(force||signature!==last){
