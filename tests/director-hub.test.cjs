@@ -177,3 +177,18 @@ const {humanDate,formatNoteDates}=require('../ui/shared-relationship-history.js'
 assert.equal(humanDate('2027-01-04'),'1/4/27');
 assert.equal(formatNoteDates('Power BI (Dec 7, rolling 12 months). Last lead: Nov 30, 2026. Call Dec 3.','2026-12-07'),'Power BI (12/7/26, rolling 12 months). Last lead: 11/30/26. Call 12/3.');
 assert.equal(formatNoteDates('2027-01-04; Jan 4, 2027; June 2027'),'1/4/27; 1/4/27; June 2027');
+
+// Conversation prep: only shared history, real review dates and advisory questions.
+{
+ const {callPrepModel}=require('../ui/shared-relationship-history.js');
+ const director={id:'1',role:'Director',date:'2026-12-07',summary:'Positive check-in',intelligence:'Power BI: 2 leads, 1 closing.\nGrowth opportunity: Check on active buyer.',recommendation:'- Ask about the buyer.\nConversation focus: Was the payment scenario helpful?\nSuggested relationship review: 2026-12-14.'};
+ const rm={id:'2',role:'RM',date:'2026-12-08',summary:'Buyer update',type:'Call'};
+ const model=callPrepModel([director,rm]);
+ assert.equal(model.review,director);
+ assert.equal(model.recent,rm);
+ assert.equal(model.sections.growth,'Check on active buyer.');
+ assert.equal(model.sections.suggested,'2026-12-14');
+ assert.equal(model.conversation,'Was the payment scenario helpful?');
+ assert.equal(callPrepModel([]).review,null);
+ assert.match(callPrepModel([]).conversation,/buyers we can help/);
+}

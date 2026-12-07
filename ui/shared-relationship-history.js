@@ -161,8 +161,80 @@ function mount(host,name,opts={}){
  };
  role.onchange=search.oninput=()=>{limit=20;paint()};refresh.onclick=()=>reload(false);void reload();watch(section,reload,opts.active);return section;
 }
+
+// Conversation coaching uses shared dated notes only. Suggestions never become logged
+// outcomes, scorecard credit, or commitments until Amanda saves her actual conversation.
+function callPrepModel(events){
+ const rows=visible(Array.isArray(events)?events:[],'All','');
+ const review=rows.find(x=>x.role==='Director'&&(x.recommendation||x.intelligence))||null;
+ const recent=rows.find(x=>x.role!=='Director'&&!/portfolio review/i.test(x.type||'')&&String(x.summary||'').trim())||null;
+ const sections=reviewSections(review?.intelligence,review?.recommendation);
+ return {review,recent,sections,conversation:clean(sections.conversation)||'How is business going right now? Any buyers we can help, or anything our team could do better?'};
+}
+function installCallPrep(){
+ if(typeof document==='undefined')return;
+ const css=node('style',`
+ .call-prep{box-sizing:border-box;background:var(--surface-2,#f8f6fc);border:1px solid var(--border,#ddd7e8);border-left:3px solid var(--brand,#6954a1);border-radius:9px;margin:10px 0;padding:12px;color:var(--text-1,inherit);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+ .call-prep[hidden]{display:none!important}.call-prep h3{font-size:13px;margin:0 0 4px;font-weight:750}.call-prep p{margin:5px 0}.call-prep .prep-meta{font-size:11px;color:var(--text-3,#665e79)}.call-prep .prep-question{background:var(--surface,#fff);padding:9px 11px;border-radius:7px;margin:7px 0}.call-prep .prep-question strong{display:block;font-size:11px;margin-bottom:3px;color:var(--brand,#6954a1)}.call-prep details{margin:8px 0 0}.call-prep summary{cursor:pointer;font-weight:650;color:var(--brand,#6954a1)}.call-prep details p{white-space:pre-wrap}.call-prep ul{padding-left:19px;margin:6px 0}.call-prep button{font:inherit;font-size:12px;background:var(--surface,#fff);border:1px solid var(--border,#ddd7e8);border-radius:6px;padding:5px 9px;cursor:pointer;color:inherit}
+ `);document.head.append(css);
+ for(const [inputId,anchorId] of [['quickLogAgent','quickLogStandardGrid'],['agentInput','agentInput']]){
+  const input=document.getElementById(inputId),anchor=document.getElementById(anchorId);
+  if(!input||!anchor||document.getElementById('call-prep-'+inputId))continue;
+  const target=inputId==='agentInput'?anchor.closest('.form-row'):anchor;if(!target)continue;
+  const panel=styled('section',null,'call-prep');panel.id='call-prep-'+inputId;panel.hidden=true;panel.setAttribute('aria-label','Agent conversation prep');target.insertAdjacentElement('afterend',panel);
+  let selected='',seq=0,delay,lastLoaded=0,signature='',inFlight=false;
+  const line=(host,label,value,date)=>{if(!value)return;const p=node('p');p.append(node('strong',label+' '),document.createTextNode(formatNoteDates(clean(value),date)));host.append(p)};
+  function paint(response){
+   const {review,recent,sections,conversation}=callPrepModel(response.events);
+   const open=!!panel.querySelector('details[open]');panel.replaceChildren();
+   panel.append(node('h3','Conversation prep · '+response.agent_name));
+   if(review)panel.append(styled('p','Shared portfolio note · '+humanDate(review.date),'prep-meta'));
+   if(sections.production)line(panel,'Business performance:',sections.production,review?.date);
+   if(sections.growth)line(panel,'Why reach out:',sections.growth,review?.date);
+   else if(!review)panel.append(styled('p','No individual portfolio review recorded. Use the latest shared activity and confirm current needs.','prep-meta'));
+   const box=styled('div',null,'prep-question');box.append(node('strong','Suggested conversation starter'),node('div',formatNoteDates(conversation,review?.date)));panel.append(box);
+   if(sections.suggested)line(panel,'Suggested check-in:',humanDate(sections.suggested));
+   const detail=node('details');detail.open=open;detail.append(node('summary','Read notes & recommended next steps'));
+   if(review?.summary)line(detail,'Relationship notes:',review.summary,review.date);
+   if(sections.next)line(detail,'Recommended next steps:',sections.next,review?.date);
+   if(recent)line(detail,'Latest team activity · '+recent.role+' · '+humanDate(recent.date)+':',recent.summary,recent.date);
+   if(!review&&!recent)detail.append(node('p','No previous shared activity is available.'));
+   panel.append(detail,styled('p','After the call: record their actual feedback, buyer opportunities and any agreed next step. If nothing is needed, log the outcome without creating a task. If no answer, record the attempt and the next real follow-up.','prep-meta'));
+  }
+  async function retrieve(name,token,quiet=false){
+   if(token!==seq||selected!==name||document.hidden||!input.getClientRects().length||inFlight)return;
+   inFlight=true;lastLoaded=Date.now();
+   try{
+    const response=await load(name);
+    if(token!==seq||selected!==name)return;
+    if(!response?.agent_name){panel.replaceChildren(node('h3','Conversation prep'),styled('p','Select the exact saved agent to see their shared notes.','prep-meta'));signature='';return}
+    const sig=JSON.stringify(callPrepModel(response.events));if(sig!==signature){signature=sig;paint(response)}
+   }catch(e){
+    if(token!==seq)return;
+    if(!signature){panel.replaceChildren(node('h3','Conversation prep'),styled('p','Shared notes unavailable. You can still log your conversation.','prep-meta'));const retry=node('button','Retry');retry.type='button';retry.onclick=()=>retrieve(name,token);panel.append(retry)}
+   }finally{inFlight=false;if(token!==seq&&selected.length>=3)retrieve(selected,seq)}
+  }
+  function check(){
+   const name=input.value.trim();
+   if(!input.getClientRects().length||document.hidden)return;
+   if(name!==selected){
+    selected=name;seq++;clearTimeout(delay);signature='';lastLoaded=0;panel.replaceChildren();panel.hidden=name.length<3;
+    if(name.length<3)return;
+    panel.append(node('h3','Conversation prep'),styled('p','Checking shared relationship notes…','prep-meta'));
+    const token=seq;delay=setTimeout(()=>retrieve(name,token),450);
+   }else if(name.length>=3&&lastLoaded&&Date.now()-lastLoaded>=10000&&!inFlight)retrieve(name,seq,true);
+  }
+  input.addEventListener('input',check);input.addEventListener('change',check);
+  // Existing worklists and autocomplete assign input.value directly; observe those
+  // assignments without changing the legacy save or selection handlers.
+  setInterval(check,500);root.addEventListener('focus',()=>{lastLoaded=1;check()});check();
+ }
+}
+if(typeof document!=='undefined'){
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installCallPrep,{once:true});else installCallPrep();
+}
  root.SharedRelationshipHistory={mount,load,visible,watch,humanDate,formatNoteDates};
- if(typeof module==='object'&&module.exports)module.exports={visible,latestDatedNote,latestNoteLabel,reviewSections,humanDate,formatNoteDates};
+ if(typeof module==='object'&&module.exports)module.exports={visible,latestDatedNote,latestNoteLabel,reviewSections,humanDate,formatNoteDates,callPrepModel};
 })(typeof window!=='undefined'?window:globalThis);
 
 
