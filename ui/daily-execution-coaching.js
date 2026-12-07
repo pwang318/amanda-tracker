@@ -319,8 +319,8 @@ async function refresh(force=false){
   const settled=await Promise.allSettled([
    sbFetch('rm_day_blocks?select=*&owner=eq.Amanda&work_date=gte.'+from+'&work_date=lte.'+to+'&limit=1200'),
    sbFetch('amanda_activities?select=*&act_date=gte.'+from+'&act_date=lte.'+to+'&limit=10000'),
-   sbFetch('rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,completed_at,completion_activity_id,carry_forward_reason,carry_forward_next_action,carry_forward_logged_at&owner=eq.Amanda&status=eq.open&limit=2500'),
-   sbFetch('rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,completed_at,completion_activity_id,carry_forward_reason,carry_forward_next_action,carry_forward_logged_at&owner=eq.Amanda&status=neq.open&limit=2500')
+   sbFetch('rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,source,completed_at,completion_activity_id,carry_forward_reason,carry_forward_next_action,carry_forward_logged_at&owner=eq.Amanda&status=eq.open&limit=2500'),
+   sbFetch('rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,source,completed_at,completion_activity_id,carry_forward_reason,carry_forward_next_action,carry_forward_logged_at&owner=eq.Amanda&status=neq.open&limit=2500')
   ]);
   const names=['Schedule','Logged activities','Outstanding assignments','Completed assignments'];
   const previous=[blocks,activities,queue,completedQueue];

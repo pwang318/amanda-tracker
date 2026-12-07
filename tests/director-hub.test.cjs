@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261207-sync'));
+assert(html.includes('./ui/director-hub.js?v=20261207-shared-history1'));
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
@@ -127,3 +127,16 @@ control(actionable.form,'Responsible person').value='Said';assert.throws(()=>act
 control(actionable.form,'Responsible person').value='Jordan';
 control(actionable.form,'Follow-up status').value='Complete';assert.throws(()=>actionable.get(),/actual resolution/);
 console.log('PASS multiline note segmentation and explicit LP-owner / issue-closure validation');
+
+assert.equal(value.details.visibility,'team');assert.match(value.details.teamSummary,/Happy with the team/);
+control(form.form,'Visibility').value='Director Private';assert.equal(form.get().details.visibility,'private');assert.equal(form.get().details.teamSummary,'');
+control(form.form,'Visibility').value='Team Shared';control(form.form,'Team-shared summary').value='';assert.throws(()=>form.get(),/team-shared summary/);
+const sharedMigration=fs.readFileSync('supabase/migrations/20261207223000_shared_relationship_history.sql','utf8');
+assert.match(sharedMigration,/grant select on public.relationship_shared_notes to anon, authenticated/);
+assert.match(sharedMigration,/d->>'visibility' is distinct from 'team'/);
+assert.match(sharedMigration,/d->>'teamSummary'/);
+assert(!sharedMigration.includes("values(new.id,canon,new.notes"));
+const {visible}=require('../ui/shared-relationship-history.js');
+const events=[{id:'a',date:'2026-12-04',role:'RM',summary:'Referral'},{id:'b',date:'2026-12-07',role:'Director',summary:'Positive feedback'},{id:'c',date:'2026-12-05',role:'LP',summary:'Referral'}];
+assert.deepEqual(visible(events,'All','').map(x=>x.id),['b','c','a']);assert.deepEqual(visible(events,'LP','referral').map(x=>x.id),['c']);
+console.log('PASS reviewed sharing, private exclusion, role/search/date filters');

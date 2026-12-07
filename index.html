@@ -8104,6 +8104,7 @@ async function doSearchHistory(name){
     }).join("");
     }
     document.getElementById("historyResult").innerHTML=html;
+    if(profiles.length===1)window.SharedRelationshipHistory?.mount(document.getElementById("historyResult"),profiles[0].agent_name);
   }catch(e){
     console.error("History error:",e);
     document.getElementById("historyResult").innerHTML='<div class="no-data">Error: '+e.message+'</div>';
@@ -9462,6 +9463,7 @@ async function openContactModal(name,phone,email,brokerage,birthday){
   toggleContactNurtureFields();
   if(typeof rmSmartPaintContactLifecycleBanner==="function")rmSmartPaintContactLifecycleBanner(name).catch(()=>{});
   document.getElementById("contactModal").classList.add("open");
+  window.SharedRelationshipHistory?.mount(document.getElementById("contactModalScrollBody"),editingContactOriginalName||name);
 }
 function closeContactModal(){document.getElementById("contactModal").classList.remove("open");const d=document.getElementById("partnerPlaybookDetails");if(d)d.open=false;const t=document.getElementById("contactModalTitle");if(t)t.textContent="Edit contact info";editingContactName=null;editingContactOriginalName=null;}
 async function saveContactModal(){
@@ -10893,7 +10895,7 @@ async function v98OpenDirectorHistory(name){
     if(p.personal_notes){html+='<div class="v92-detail-item"><div class="v92-detail-name">Shared realtor notes</div><div class="v92-detail-copy">'+escHtml(p.personal_notes)+'</div></div>';}
     if(p.partner_goals||p.partner_pain_points||p.referral_leakage_notes){html+='<div class="v92-detail-item"><div class="v92-detail-name">Relationship context</div>'+(p.partner_goals?'<div class="v92-detail-copy"><strong>Business focus:</strong> '+escHtml(p.partner_goals)+'</div>':'')+(p.partner_pain_points?'<div class="v92-detail-copy"><strong>Needs:</strong> '+escHtml(p.partner_pain_points)+'</div>':'')+(p.referral_leakage_notes?'<div class="v92-detail-copy"><strong>Lender picture:</strong> '+escHtml(p.referral_leakage_notes)+'</div>':'')+'</div>';}
     html+=items.length?items.slice(0,40).map(function(x){return '<div class="v92-detail-item"><div class="v92-detail-name">'+escHtml(x.t)+' <span style="font-weight:500;color:#68756D">· '+escHtml(String(x.d||'').slice(0,10))+'</span></div><div class="v92-detail-copy">'+escHtml(x.o||'')+(x.n?' · '+escHtml(x.n):'')+'</div></div>';}).join(''):'<div class="v91-empty">No history found yet. You can still log a touch or edit this relationship above.</div>';
-    if(body)body.innerHTML=html;
+    if(body){body.innerHTML=html;window.SharedRelationshipHistory?.mount(body,name);}
   }catch(e){console.error('Director history load failed',e);if(body)body.innerHTML='<div class="v92-detail-item"><div class="v92-detail-name">Relationship actions</div><div class="v106-actions" style="margin-top:8px"><button class="primary" onclick="v98DirectorLog(\''+safeName+'\',\'Nyny\',\'Partner Meeting\')">Log touch</button><button onclick="wpOpenContact(\''+safeName+'\')">Edit relationship</button></div></div><div class="v91-empty">History could not refresh, but you can still edit or log this relationship.</div>';}
 }
 function v98DirectorLog(name,owner,type){try{sessionStorage.setItem('rm_return_director','1');}catch(e){}var b=document.getElementById('v98DirectorReturn');if(b)b.style.display='block';wpOpenLog(name,owner,type);}
@@ -21895,13 +21897,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts"></script><script defer src="./ui/daily-execution-coaching.js?v=20261207-performance-only"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261207-performance-only"></script><script defer src="./ui/scorecard-source-summary.js?v=20261204-reconciliation-clarity"></script>
+<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts"></script><script defer src="./ui/daily-execution-coaching.js?v=20261207-shared-history1"></script><script defer src="./ui/fast-activity-workflow.js?v=20261110-fast5"></script><script defer src="./ui/relationship-funnel.js?v=20261207-performance-only"></script><script defer src="./ui/scorecard-source-summary.js?v=20261204-reconciliation-clarity"></script>
 
 
 <script defer src="./ui/relationship-activity-fields.js?v=20261118-ae3"></script>
 <script defer src="./ui/core-weekly-review.js?v=4"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.2/dist/umd/supabase.js"></script>
-<script defer src="./ui/director-hub.js?v=20261207-sync"></script>
+<script defer src="./ui/shared-relationship-history.js?v=1"></script>
+<script defer src="./ui/director-hub.js?v=20261207-shared-history1"></script>
 <script defer src="./ui/core-team-sync.js?v=20261207-performance-only"></script>
 <script defer src="./ui/partner-health-signals.js?v=20261203-compact"></script>
 <script defer src="./ui/partner-tier-watch.js?v=1"></script>
