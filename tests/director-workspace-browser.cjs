@@ -17,15 +17,18 @@ const accounts=[
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try {
   for(const width of [1280,390]){
+   const testAccounts=accounts.map(a=>({...a}));
    const page=await browser.newPage({viewport:{width,height:850}});const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
-   await page.route('https://fixture.test/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><div class="tabs"></div><script>const SB_URL="https://fixture-api.test",SB_KEY="fixture";window.rmFormatPartnerName=x=>x;window.rmV429ScoreData={weighted:72.5,tierPoints:35,ratioPoints:24.3,activePoints:13.2,monthlyLeadCount:85,projectedLeadCount:122,activePartnerCount:132,total:132,ratioTarget:1.15,counts:{Channel:2,A:17,B:24},target:{Channel:4,A:20,B:30},sourceStamp:"2026-12-07"};</script>'}));
+   await page.route('https://fixture.test/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><div class="tabs"></div><script>const SB_URL="https://fixture-api.test",SB_KEY="fixture";window.rmFormatPartnerName=x=>x;window.rmV429ScoreData={weighted:72.5,tierPoints:35,ratioPoints:24.3,activePoints:13.2,monthlyLeadCount:85,projectedLeadCount:122,activePartnerCount:132,total:132,ratioTarget:1.15,counts:{Channel:2,A:17,B:24},target:{Channel:4,A:20,B:30},sourceStamp:"2026-12-07",monthLeads:[{referral_partner_name:"Lead Fixture",date_added:"2026-12-07"}],activePartners:[{agent_name:"Active Fixture",powerbi_level:"A"}],active:[{agent_name:"Tier Fixture",powerbi_level:"B"}]};</script>'}));
    await page.route('https://fixture-api.test/**',async route=>{
     const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS','content-type':'application/json'};
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
     const req=route.request().postDataJSON();let data={ok:true};
     if(req.op==='pair')data={ok:true,device:'d'.repeat(64),session:'s'.repeat(64)};
-    if(req.op==='list')data={ok:true,items,shared:{accounts,amanda_overdue:[],handoffs:[],amanda_ownership_review:[],portfolio:{raw_graded:3,excluded_graded:0}}};
+    if(req.op==='list')data={ok:true,items,shared:{accounts:testAccounts,amanda_overdue:[],handoffs:[],amanda_ownership_review:[],portfolio:{raw_graded:3,excluded_graded:0}}};
+    if(req.op==='assign'){const a=testAccounts.find(a=>a.agent_name===req.agent_name);assert(a);a.rm=req.rm;a.lp=req.lp;data={ok:true}}
+    if(req.op==='profile'){const a=testAccounts.find(a=>a.agent_name===req.agent_name);assert(a);Object.assign(a,req.values);data={ok:true}}
     return route.fulfill({status:200,headers,body:JSON.stringify(data)});
    });
    await page.goto('https://fixture.test/');await page.addScriptTag({content:source});
@@ -46,6 +49,16 @@ const accounts=[
    assert.equal(await hub.locator('#dhScorecard').count(),1);
    assert.equal(await hub.locator('#dhPriorities').getByText('Closed task').count(),0);
    assert.equal(await hub.getByText('Other Agent',{exact:true}).count(),0);
+   await hub.locator('.dhScoreMetric').filter({hasText:'Referred leads MTD'}).click();
+   assert.equal(await hub.locator('#dhScoreDetail').getByText('Lead Fixture',{exact:true}).count(),1);
+   assert.equal(await hub.isVisible(),true);
+   await hub.getByRole('button',{name:'Close details'}).click();
+   await hub.locator('.dhScoreMetric').filter({hasText:'Active Power BI agents'}).click();
+   assert.equal(await hub.locator('#dhScoreDetail').getByText('Active Fixture',{exact:true}).count(),1);
+   await hub.getByRole('button',{name:'Close details'}).click();
+   await hub.getByRole('button',{name:'72.5 / 100',exact:true}).click();
+   assert.equal(await hub.locator('#dhScoreDetail').getByText('Tier Fixture',{exact:true}).count(),1);
+   await hub.getByRole('button',{name:'Close details'}).click();
    if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/director-'+width+'.png',fullPage:false});
    await hub.locator('.dhCompactRow').filter({hasText:'B-to-A growth'}).click();
    assert.equal(await hub.getByLabel('Show').inputValue(),'My B-level growth');
@@ -54,6 +67,8 @@ const accounts=[
    assert.equal(await hub.getByRole('link',{name:'Call'}).getAttribute('href'),'tel:6145550101');
    await hub.getByRole('button',{name:'Plan follow-up'}).click();
    assert.equal(await hub.getByLabel('Title',{exact:true}).inputValue(),'B-to-A growth plan · First Agent');
+   assert.equal(await hub.getByLabel('Show').inputValue(),'My B-level growth');
+   assert.equal(await hub.locator('.dhRow').filter({has:hub.locator('#dhWorkEditor')}).count(),1);
    assert.equal(await hub.getByLabel('Realtor / partner').inputValue(),'First Agent');
    await hub.getByRole('button',{name:'Cancel'}).click();
    await hub.getByRole('button',{name:'Home',exact:true}).click();
@@ -68,10 +83,25 @@ const accounts=[
    assert.equal(await hub.getByLabel('Show').inputValue(),'Missing assignment');
    assert.equal(await hub.getByText('Other Agent',{exact:true}).count(),1);
    assert.equal(await hub.getByText('First Agent',{exact:true}).count(),0);
-   await hub.getByRole('button',{name:'Edit assignment',exact:true}).click();
-   await hub.getByRole('button',{name:'Edit contact',exact:true}).click();
-   assert.equal(await hub.locator('#dhAccountEditor').count(),1);
-   await hub.getByRole('button',{name:'Cancel',exact:true}).click();
+   await hub.getByLabel('Find agent').fill('Other');
+   const accountRow=hub.locator('.dhRow').filter({hasText:'Other Agent'});
+   await accountRow.getByRole('button',{name:'Edit assignment',exact:true}).click();
+   assert.equal(await accountRow.locator('#dhAccountEditor').count(),1);
+   assert.equal(await accountRow.getByRole('button',{name:'Edit assignment',exact:true}).getAttribute('aria-expanded'),'true');
+   await accountRow.getByRole('button',{name:'Edit contact',exact:true}).click();
+   assert.equal(await accountRow.locator('#dhAccountEditor').count(),1);
+   assert.equal(await accountRow.getByRole('button',{name:'Edit assignment',exact:true}).getAttribute('aria-expanded'),'false');
+   await accountRow.getByLabel('Email',{exact:true}).fill('other@example.com');
+   await accountRow.getByRole('button',{name:'Save contact changes'}).click();
+   await hub.getByText('Shared contact details saved and refreshed.',{exact:true}).waitFor();
+   assert.equal(await hub.getByLabel('Find agent').inputValue(),'Other');
+   await accountRow.getByRole('button',{name:'Edit assignment',exact:true}).click();
+   await accountRow.getByLabel('Loan partner').selectOption('Jordan');
+   await accountRow.getByRole('button',{name:'Save assignment',exact:true}).click();
+   await hub.getByText('Shared assignment saved and refreshed.',{exact:true}).waitFor();
+   assert.equal(await hub.getByLabel('Show').inputValue(),'Missing assignment');
+   assert.equal(await hub.getByLabel('Find agent').inputValue(),'Other');
+   assert.equal(await hub.getByText('No accounts match this view.',{exact:true}).count(),1);
    assert.equal(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'No horizontal overflow');
    await hub.getByRole('button',{name:'Lock Director Hub'}).click();
    await hub.getByRole('heading',{name:'Director sign-in'}).waitFor();
