@@ -8105,7 +8105,7 @@ async function doSearchHistory(name,selected=false){
         const days=Math.round((new Date()-new Date(lastDate+"T12:00:00"))/86400000);
         const color=days>60?"#A32D2D":days>30?"#E24B4A":"#4E3D8A";
         const source=isRM?"RM":"LP";
-        touchInfo='<div style="color:'+color+';font-size:11px;margin-top:6px">Last touch: '+source+' '+days+'d ago</div>';
+        touchInfo='<div style="color:'+color+';font-size:11px;margin-top:6px">Last recorded '+source+' activity: '+escHtml(fmtDate(lastDate))+'</div>';
       }
       html+='<div style="background:#EEEBF8;border:0.5px solid #D9D3EE;border-radius:10px;padding:16px;margin-bottom:14px">'
         +'<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">'
@@ -8115,9 +8115,10 @@ async function doSearchHistory(name,selected=false){
         +'</div>'
         +(p.personal_notes||referralCreditForProfile>0?'<div style="background:#fff;border:1px solid #D9D3EE;border-radius:8px;padding:10px 12px;margin-bottom:10px">'
           +(referralCreditForProfile>0?'<div style="font-size:12.5px;color:var(--text-1);margin-bottom:'+(p.personal_notes?"6px":"0")+'">🌾 Has sent <strong>'+referralCreditForProfile+'</strong> buddy referral'+(referralCreditForProfile!==1?"s":"")+' — worth a thank you.</div>':'')
-          +(p.personal_notes?'<div style="font-size:10px;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">💭 Remember</div><div style="font-size:12.5px;color:var(--text-1);line-height:1.5">'+escHtml(p.personal_notes)+'</div>':'')
+          +(p.personal_notes?'<div style="font-size:10px;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Profile background (previously saved)</div><div style="font-size:12.5px;color:var(--text-1);line-height:1.5">'+escHtml(p.personal_notes)+'</div>':'')
           +'</div>':"")
         +'<div style="display:flex;flex-direction:column;gap:8px;font-size:12px">'
+        +'<div id="agentLatestNoteDate" style="font-weight:650;color:#4E3D8A">Latest relationship note: checking…</div>'
         +(p.email?'<div>Email <span style="font-weight:500;color:#4E3D8A">'+escHtml(p.email)+'</span></div>':"")+
         (p.phone?'<div>Phone <span style="font-weight:500;color:#4E3D8A">'+phoneCallLink(p.agent_name,p.phone)+'</span></div>':"")+
         bdayInfo+
@@ -8156,7 +8157,7 @@ async function doSearchHistory(name,selected=false){
     }
     if(!current())return;
     host.innerHTML=html;
-    if(profiles.length===1||choices.length===1||selected)window.SharedRelationshipHistory?.mount(host,profiles[0]?.agent_name||name);
+    if(profiles.length===1||choices.length===1||selected)window.SharedRelationshipHistory?.mount(host,profiles[0]?.agent_name||name,{latestNoteTarget:host.querySelector('#agentLatestNoteDate'),before:profiles.length?host.firstElementChild?.nextElementSibling:null});
   }catch(e){
     if(!current())return;
     console.error("History error:",e);
@@ -21986,7 +21987,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script defer src="./ui/relationship-activity-fields.js?v=20261118-ae3"></script>
 <script defer src="./ui/core-weekly-review.js?v=4"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.2/dist/umd/supabase.js"></script>
-<script defer src="./ui/shared-relationship-history.js?v=1"></script>
+<script defer src="./ui/shared-relationship-history.js?v=20261207-note-date2"></script>
 <script defer src="./ui/director-hub.js?v=20261207-review-cadence2"></script>
 <script defer src="./ui/core-team-sync.js?v=20261207-performance-only"></script>
 <script defer src="./ui/partner-health-signals.js?v=20261203-compact"></script>

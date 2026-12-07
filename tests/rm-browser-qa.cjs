@@ -31,7 +31,7 @@ async function setup(page){
   if(table==='rpc/relationship_history'&&method==='POST'){
    const name=route.request().postDataJSON().search_name;
    const match=profiles.find(p=>p.agent_name===name);
-   return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','content-type':'application/json'},body:JSON.stringify({agent_name:match?.agent_name,events:match?[{id:'shared-fixture',role:'Director',author:'Director',date:today,summary:'Verified shared note for Brandon',recommendation:'Schedule a check-in'}]:[]})});
+   return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','content-type':'application/json'},body:JSON.stringify({agent_name:match?.agent_name,events:match?[{id:'shared-fixture',role:'Director',author:'Director',date:today,type:'Portfolio review (no new contact)',summary:'Verified shared note for Brandon',recommendation:'Schedule a check-in'}]:[]})});
   }
   if(method==='POST'||method==='PATCH'){
    if(table==='rm_weekly_growth'){const b=route.request().postDataJSON();selection={...selection,...b,revision:(selection?.revision||0)+1,updated_at:stamp};rows=[selection];writes++}
@@ -89,6 +89,8 @@ async function setup(page){
   await page.locator('#rm352SearchResults button').filter({hasText:'Brandon Thompson'}).click();
   await page.locator('#historyResult .shared-rel-history').getByText('Verified shared note for Brandon').waitFor({state:'visible'});
   assert.equal(await page.locator('#historySearch').inputValue(),'Brandon Thompson');
+  assert.match(await page.locator('#agentLatestNoteDate').innerText(),/Latest relationship note: .*Director \(portfolio review, no new contact\)/);
+  assert(await page.locator('#historyResult').evaluate(host=>host.children[1].classList.contains('shared-rel-history')),'Shared notes appear ahead of legacy activity timeline');
   assert.equal(await page.locator('#view-history').isVisible(),true);
   await page.locator('#rm352SearchInput').fill('no such person');
   await page.locator('#rm352SearchInput').press('Enter');

@@ -22,6 +22,15 @@ function humanDate(value){
  const m=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})/);
  return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):value||"Date not recorded";
 }
+// Use a stored, dated note; never manufacture today's date or infer a new contact.
+function latestDatedNote(events){
+ return visible(events,'All','').find(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''))&&String(x.summary||'').trim())||null;
+}
+function latestNoteLabel(events){
+ const x=latestDatedNote(events);
+ if(!x)return "Latest relationship note: no dated note recorded";
+ return "Latest relationship note: "+humanDate(x.date)+" · "+(x.role||"Team")+(/portfolio review/i.test(x.type||"")?" (portfolio review, no new contact)":"");
+}
 function styled(tag,text,cls){const x=node(tag,text);x.className=cls;return x}
 function card(x,latest){
  const detail=styled("details",null,"rel-card"+(latest?" rel-latest":""));detail.open=!!latest;
@@ -86,7 +95,7 @@ function mount(host,name,opts={}){
  const refresh=node('button','Refresh');refresh.type='button';
  controls.append(search,role,refresh);
  const status=node('p');status.setAttribute('role','status');status.style.cssText='font-size:12px;margin:6px 0;color:inherit';
- const results=node('div');section.append(header,controls,status,results);host.append(section);
+ const results=node('div');section.append(header,controls,status,results);if(opts.before?.parentNode===host)host.insertBefore(section,opts.before);else host.append(section);
  let generation=0,events=[],limit=20;
  const paint=()=>{
   const rows=visible(events,role.value,search.value,opts.excludeIds||[]);results.replaceChildren();status.textContent=rows.length+' matching interactions'+(events.length===500?' · latest 500 returned':'');
@@ -97,9 +106,10 @@ function mount(host,name,opts={}){
   if(remaining.length){results.append(styled("h4","Activity timeline","rel-section-label"));for(const x of remaining.slice(0,limit))results.append(card(x,false))}
   if(remaining.length>limit){const more=node('button','Show more');more.type='button';more.onclick=()=>{limit+=30;paint()};results.append(more)}
  };
- const reload=async()=>{const seq=++generation;status.textContent='Loading shared history…';refresh.disabled=true;try{const response=await (opts.load||load)(name);if(seq!==generation||!section.isConnected)return;if(!response?.agent_name){events=[];results.replaceChildren();status.textContent='No unique relationship found. Choose the exact saved profile.';return}events=Array.isArray(response.events)?response.events:[];paint()}catch(e){if(seq===generation){results.replaceChildren();status.textContent='Shared history unavailable. Refresh to retry; no records were deleted.'}}finally{if(seq===generation)refresh.disabled=false}};
+ const updateLatest=message=>{if(opts.latestNoteTarget)opts.latestNoteTarget.textContent=message||latestNoteLabel(events)};
+ const reload=async()=>{const seq=++generation;status.textContent='Loading shared history…';refresh.disabled=true;try{const response=await (opts.load||load)(name);if(seq!==generation||!section.isConnected)return;if(!response?.agent_name){events=[];results.replaceChildren();status.textContent='No unique relationship found. Choose the exact saved profile.';updateLatest('Latest relationship note: unavailable');return}events=Array.isArray(response.events)?response.events:[];updateLatest();paint()}catch(e){if(seq===generation){results.replaceChildren();status.textContent='Shared history unavailable. Refresh to retry; no records were deleted.';updateLatest('Latest relationship note: unavailable — refresh to retry')}}finally{if(seq===generation)refresh.disabled=false}};
  role.onchange=search.oninput=()=>{limit=20;paint()};refresh.onclick=reload;void reload();return section;
 }
  root.SharedRelationshipHistory={mount,load,visible};
- if(typeof module==='object'&&module.exports)module.exports={visible};
+ if(typeof module==='object'&&module.exports)module.exports={visible,latestDatedNote,latestNoteLabel};
 })(typeof window!=='undefined'?window:globalThis);

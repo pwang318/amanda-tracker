@@ -165,3 +165,10 @@ assert(n.suggestedReviewDate({...fixture[0],closes_past_year:13,current_source:t
 assert.equal(n.nextRelationshipReview(fixture[0]).action,parsed.recommendation);
 assert(src.includes('Why reach out / intended outcome'));
 console.log('PASS Channel overlay cadence and individual review reason on profile/worklist');
+
+const {latestDatedNote,latestNoteLabel}=require('../ui/shared-relationship-history.js');
+const datedNotes=[{date:'2026-12-03',role:'RM',type:'Agent Talk-to',summary:'Talked'},{date:'2026-12-07',role:'Director',type:'Portfolio review (no new contact)',summary:'Reviewed'}];
+assert.equal(latestDatedNote(datedNotes).date,'2026-12-07');
+assert.equal(latestNoteLabel(datedNotes),'Latest relationship note: Dec 7, 2026 · Director (portfolio review, no new contact)');
+assert.equal(latestDatedNote([]),null);
+assert.equal(latestDatedNote([{date:'2026-12-08',summary:''},...datedNotes]).date,'2026-12-07');
