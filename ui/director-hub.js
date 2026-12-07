@@ -383,5 +383,18 @@ function renderHome(){
 function render(){if(!sessionToken)return;bar.replaceChildren();body.replaceChildren();for(const [key,label] of tabs){const b=btn(label,()=>go(key,key==='account'?'My accounts':undefined));if(view===key)b.setAttribute('aria-current','page');bar.append(b)}if(view!=='home'){list(view);return}renderHome()}
 
 function mount(){if(root)return;root=E('section');root.id='directorHub';root.hidden=true;root.setAttribute('aria-label','Private Director Hub');const wrap=E('div');wrap.className='dhWrap';const head=E('div');head.className='dhHeader';const branding=E('div'),tag=E('div','Client experience · Leadership');tag.className='dhEyebrow';branding.append(tag,E('h1','Director Hub'));const actions=E('div');actions.className='dhBar';actions.append(btn('Back to RM Tracker',backToRM),btn('Lock Director Hub',lock));head.append(branding,actions);bar=E('nav');bar.className='dhBar dhNav';bar.setAttribute('aria-label','Director workspace navigation');body=E('div');status=E('p');status.className='dhStatus';status.setAttribute('role','status');wrap.append(head,status,bar,body);root.append(wrap);document.body.append(root);const nav=document.querySelector('.tabs');if(!nav){root.remove();root=null;return}const n=btn('Director Hub',()=>{root.hidden=false;if(sessionToken){body.replaceChildren(E('p','Verifying session…'));reload().then(()=>{if(sessionToken)refreshScore()})}else login()});n.id='directorHubNav';n.className='tab';n.style.cssText='width:calc(100% - 12px);box-sizing:border-box;text-align:left;gap:13px;padding:12px 14px;align-items:center;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer';const lockIcon=E('span','🔒');lockIcon.setAttribute('aria-hidden','true');n.prepend(lockIcon);n.dataset.rmMain='director-hub';n.setAttribute('aria-label','Open protected Director Hub');nav.append(n)}
+window.rmRefreshOpenDirectorHub=async function(){
+ if(!root||root.hidden||!sessionToken||view!=='home'||root.querySelector('form')||document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))return;
+ const v=++epoch,token=sessionToken;
+ try{
+  const res=await fetch(SB_URL+'/functions/v1/director-device-access',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY},cache:'no-store',body:JSON.stringify({op:'list',session:token})});
+  const r=await res.json();
+  if(v!==epoch||token!==sessionToken)return;
+  if(!res.ok||!r.ok){if(r.locked){clearPrivate();login();}throw Error(r.error||'Director refresh unavailable.');}
+  items=r.items||[];shared=r.shared||null;
+  setStatus(shared?'Shared records checked '+new Date().toLocaleTimeString():'Shared source unavailable.');
+  render();
+ }catch(e){if(v===epoch)setStatus('Director refresh failed. Records may be stale.');throw e;}
+};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })();

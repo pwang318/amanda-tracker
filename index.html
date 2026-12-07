@@ -3196,7 +3196,7 @@ async function sbFetch(path,options={}){
   delete options.headers;delete options.prefer;
   if(!options.signal)options.signal=controller.signal;
   try{
-    const res=await fetch(SB_URL+"/rest/v1/"+path,{headers,...options});
+    const res=await fetch(SB_URL+"/rest/v1/"+path,{cache:"no-store",headers,...options});
     rmMarkServerReachable();
     const text=await res.text();
     let body;
@@ -20570,7 +20570,7 @@ async function signature(){const [p,l]=await Promise.all([sbFetch('agent_profile
 let lastSignature='';
 async function refreshIfChanged(force){try{const next=await signature();if(!force&&next===lastSignature)return;cache=null;cacheAt=0;try{if(typeof _wp18Cache!=='undefined'){_wp18Cache=null;_wp18CacheAt=0}}catch(e){}await rmV453PowerBiMeta(true);await Promise.allSettled([document.getElementById('view-week')?.classList.contains('active')&&typeof v23LoadAmandaSnapshot==='function'?v23LoadAmandaSnapshot(true):Promise.resolve(),typeof window.rmxRefreshCache==='function'&&document.body.classList.contains('rm-director-route')?window.rmxRefreshCache():Promise.resolve(),typeof v122RenderAudit==='function'?v122RenderAudit():Promise.resolve(),document.getElementById('view-portfolio')&&document.getElementById('view-portfolio').classList.contains('active')&&typeof loadPortfolioReview==='function'?loadPortfolioReview():Promise.resolve(),document.getElementById('view-scorecard')&&document.getElementById('view-scorecard').classList.contains('active')&&typeof window.rmV428RenderOfficialScorecard==='function'?window.rmV428RenderOfficialScorecard(true):Promise.resolve()]);lastSignature=next}catch(e){console.warn('RM live Power BI profile refresh failed',e)}}
 window.rmV453RefreshPowerBi=refreshIfChanged;
-if(typeof document!=='undefined'){const boot=()=>setTimeout(()=>refreshIfChanged(true),1800);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshIfChanged(false)});window.addEventListener('focus',()=>refreshIfChanged(false));setInterval(()=>{if(document.visibilityState==='visible')refreshIfChanged(false)},30000)}
+if(typeof document!=='undefined'){const boot=()=>setTimeout(()=>refreshIfChanged(true),1800);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshIfChanged(false)});window.addEventListener('focus',()=>refreshIfChanged(false));/* periodic refresh is owned by rm-v503-shared-data-health */}
 })();
 </script>
 <style id="rm-v454-reconnect-prevention-css">
@@ -21863,7 +21863,7 @@ function init(){
  setTimeout(refresh,1800);
  window.addEventListener('focus',refresh);
  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')refresh()});
- setInterval(function(){if(document.visibilityState==='visible')refresh()},120000);
+ /* periodic refresh is owned by rm-v503-shared-data-health */
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
@@ -21901,7 +21901,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script defer src="./ui/relationship-activity-fields.js?v=20261118-ae3"></script>
 <script defer src="./ui/core-weekly-review.js?v=4"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.2/dist/umd/supabase.js"></script>
-<script defer src="./ui/director-hub.js?v=20261207-relationship-workspace2"></script>
+<script defer src="./ui/director-hub.js?v=20261207-sync"></script>
 <script defer src="./ui/core-team-sync.js?v=20261207-performance-only"></script>
 <script defer src="./ui/partner-health-signals.js?v=20261203-compact"></script>
 <script defer src="./ui/partner-tier-watch.js?v=1"></script>
@@ -21993,25 +21993,29 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    x.style.borderColor=warn?'#e7ba7f':'#d8cde9';x.style.background=warn?'#fff8ed':'#fff';x.textContent=message;
  }
  async function refresh(force){
-   if(busy){queued=true;return;}if(document.visibilityState==='hidden')return;busy=true;
+   if(busy){queued=true;return;}if(document.visibilityState==='hidden'||document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))return;busy=true;
    try{
      if(typeof sbFetch!=='function')throw Error('Shared database connection unavailable');
      const d=new Date(),month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';
      const [profiles,imports,leads,velStamp]=await Promise.all([
        sbFetch('agent_profiles?select=agent_name,powerbi_last_seen_at,powerbi_level,retained,relationship_status,do_not_contact,closes_past_year&limit=5000'),
-       sbFetch('powerbi_import_log?select=imported_at,source_app,rows_processed&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1'),
+       sbFetch('powerbi_import_log?select=imported_at,source_app,rows_processed,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1'),
        sbFetch('velocify_leads?date_added=gte.'+month+'&select=lead_key,date_added,status,lp_user&limit=10000'),
        sbFetch('velocify_leads?select=created_at&order=created_at.desc&limit=1')
      ]);
      if(!Array.isArray(profiles)||!Array.isArray(imports)||!Array.isArray(leads))throw Error('Incomplete shared server response');
      const latest=Math.max(0,...profiles.map(p=>Date.parse(p.powerbi_last_seen_at||'')||0));
      if(!latest)throw Error('Current Power BI import unavailable');
-     const members=profiles.filter(p=>Math.abs((Date.parse(p.powerbi_last_seen_at)||0)-latest)<120000&&['A','B','C'].includes(String(p.powerbi_level||'').toUpperCase()));
+     const receipt=imports[0];if(!receipt||String(receipt.errors||'0')!=='0')throw Error('No successful shared Power BI receipt');
+     const receiptStamp=Date.parse(decodeURIComponent((String(receipt.source_app||'').match(/(?:^|;)profileStamp=([^;]+)/)||[])[1]||receipt.imported_at));
+     if(!Number.isFinite(receiptStamp)||Math.abs(receiptStamp-latest)>=1000)throw Error('Latest profile batch has no matching committed receipt');
+     const members=profiles.filter(p=>Math.abs((Date.parse(p.powerbi_last_seen_at)||0)-latest)<1000&&['A','B','C'].includes(String(p.powerbi_level||'').toUpperCase()));
      const unique=new Set(members.map(p=>String(p.agent_name||'').trim().toLowerCase()));
      const raw=Number((String(imports[0]?.source_app||'').match(/(?:^|;)raw=(\d+)/)||[])[1]||imports[0]?.rows_processed||0);
      const tierCount={A:0,B:0,C:0};members.forEach(p=>{const lv=String(p.powerbi_level||'').toUpperCase();if(tierCount[lv]!==undefined)tierCount[lv]++});
      const acknowledged=raw===136&&unique.size===132&&tierCount.A===16&&tierCount.B===21&&tierCount.C===95&&new Date(latest).toISOString().slice(0,10)==='2026-11-09';
-     const gap=Math.max(0,raw-unique.size-(acknowledged?4:0));
+     const unclassified=Number((String(imports[0]?.source_app||'').match(/(?:^|;)blank=(\d+)/)||[])[1]||0)+Number((String(imports[0]?.source_app||'').match(/(?:^|;)other=(\d+)/)||[])[1]||0);
+     const gap=Math.max(0,raw-unclassified-unique.size-(acknowledged?4:0));
      const signature=[members.map(p=>[p.agent_name,p.powerbi_level,p.retained,p.relationship_status,p.do_not_contact,p.closes_past_year].join('~')).sort().join('|'),imports[0]?.imported_at,leads.map(l=>[l.lead_key,l.date_added,l.lp_user,l.status].join('~')).sort().join('|')].join('#');
      const panelFailures=[];
      if(force||signature!==last){
@@ -22020,18 +22024,29 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
          ['Scorecard',()=>typeof window.rmV428RenderOfficialScorecard==='function'?window.rmV428RenderOfficialScorecard(true):null],
          ['Velocify leads',()=>typeof window.rmV494RefreshLeads==='function'?window.rmV494RefreshLeads(true):null],
          ['RM snapshot',()=>typeof window.v23LoadAmandaSnapshot==='function'?window.v23LoadAmandaSnapshot(true):null],
-         ['Today',()=>typeof window.rmV440RefreshToday==='function'?window.rmV440RefreshToday():null],
+         ['Today and outstanding',async()=>{if(typeof window.rmV495RefreshOutstanding==='function')await window.rmV495RefreshOutstanding();if(typeof window.rmRefreshExecutionCoaching==='function')await window.rmRefreshExecutionCoaching();}],
+         ['Director Hub',()=>typeof window.rmRefreshOpenDirectorHub==='function'?window.rmRefreshOpenDirectorHub():null],
          ['Portfolio',()=>document.getElementById('view-portfolio')?.classList.contains('active')&&typeof window.loadPortfolioReview==='function'?window.loadPortfolioReview():null]
        ];
        for(const panel of panels){try{await panel[1]()}catch(panelError){panelFailures.push(panel[0]+': '+String(panelError&&panelError.message||panelError));console.warn('RM '+panel[0]+' refresh error',panelError)}}
        if(!panelFailures.length)last=signature;else last='';
      }
-     status('Shared data: '+(gap?'reconciliation required':'synced')+' · Power BI '+date(latest)+' · '+raw+' source rows / '+unique.size+' matched agent profiles'+(acknowledged?' (4 user-confirmed exclusions)':gap?' ('+gap+' unmatched)':'')+' · Velocify '+date(velStamp?.[0]?.created_at)+' · checked '+date(Date.now())+(panelFailures.length?' · Panel refresh errors: '+panelFailures.join('; '):''),gap>0||panelFailures.length>0);
+     status('Shared data: '+(gap?'reconciliation required':'synced')+' · Power BI '+date(latest)+' · '+raw+' source rows ('+unclassified+' unclassified) / '+unique.size+' classified matched profiles'+(acknowledged?' (4 user-confirmed exclusions)':gap?' ('+gap+' unmatched)':'')+' · Velocify '+date(velStamp?.[0]?.created_at)+' · checked '+date(Date.now())+(panelFailures.length?' · Panel refresh errors: '+panelFailures.join('; '):''),gap>0||panelFailures.length>0);
    }catch(e){last='';status('Shared data refresh FAILED — displayed totals may be stale. '+String(e&&e.message||e),true);console.warn('RM shared data refresh failed',e)}
-   finally{busy=false;if(queued){queued=false;setTimeout(()=>refresh(false),1000)}}
+   finally{busy=false;if(queued){queued=false;setTimeout(()=>refresh(true),1000)}}
  }
  window.rmV503RefreshAll=()=>refresh(true);
- function boot(){setTimeout(()=>refresh(true),2200);/* Removed periodic refresh; focus, visibility and explicit refresh remain. */window.addEventListener('focus',()=>refresh(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)})}
+ function boot(){
+   setTimeout(()=>refresh(true),2200);
+   setInterval(()=>refresh(true),30000);
+   window.addEventListener('focus',()=>refresh(true));
+   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)});
+   if(window.supabase?.createClient){
+     let timer;const client=window.supabase.createClient(SB_URL,SB_KEY),channel=client.channel('rm-shared-operational-refresh');
+     ['agent_profiles','agent_assignments','amanda_activities','call_logs','rm_followups','lp_flags','break_breads','tier_migrations','health_snapshots','powerbi_import_log'].forEach(table=>channel.on('postgres_changes',{event:'*',schema:'public',table},()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(true),600)}));
+     channel.subscribe();
+   }
+ }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
 </script>
