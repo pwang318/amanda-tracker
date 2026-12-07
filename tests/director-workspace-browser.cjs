@@ -68,7 +68,7 @@ const accounts=[
    await hub.getByRole('button',{name:'Plan follow-up'}).click();
    assert.equal(await hub.getByLabel('Title',{exact:true}).inputValue(),'B-to-A growth plan · First Agent');
    assert.equal(await hub.getByLabel('Show').inputValue(),'My B-level growth');
-   assert.equal(await hub.locator('.dhRow').filter({has:hub.locator('#dhWorkEditor')}).count(),1);
+   assert.equal(await hub.locator('.dhRow > #dhWorkEditor').count(),1);
    assert.equal(await hub.getByLabel('Realtor / partner').inputValue(),'First Agent');
    await hub.getByRole('button',{name:'Cancel'}).click();
    await hub.getByRole('button',{name:'Home',exact:true}).click();
