@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261207-director-workspace'));
+assert(html.includes('./ui/director-hub.js?v=20261207-director-clean'));
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
@@ -64,3 +64,9 @@ assert.equal(score.activeGap,68);
 assert.equal(scoreSnapshot({...model,monthlyLeadCount:null}),null);
 assert.equal(scoreSnapshot({...model,weighted:81}).gap,0);
 console.log('PASS Director scorecard uses existing source points, 80% goal, 100 monthly minimum and separate full ratio target; pending source remains pending');
+
+assert(!src.includes("sectionHead(pipeline,'Your workspaces'"));
+assert(!src.includes("Your team & feedback items"));
+assert.equal((src.match(/scorePanel.id='dhScorecard'/g)||[]).length,1);
+assert(src.includes("if(kind==='buyer')buyerHistory(s)"));
+console.log('PASS no duplicate workspace cards, team actions or outreach history on home');

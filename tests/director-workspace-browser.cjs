@@ -5,7 +5,8 @@ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'n
 const items=[
  {id:'1',kind:'account',title:'Call back today',agent_name:'First Agent',status:'Action Required',due_date:today,notes:'Discuss buyer introduction'},
  {id:'2',kind:'team',title:'Past due check',status:'Action Required',due_date:'2020-01-01',notes:'Confirm follow-up'},
- {id:'3',kind:'account',title:'Closed task',status:'Complete',due_date:today,notes:'Finished'}
+ {id:'3',kind:'account',title:'Closed task',status:'Complete',due_date:today,notes:'Finished'},
+ {id:'4',kind:'campaign',title:'Confirmed fixture outreach',status:'Complete',details:{sentDate:today,buyerRefs:['fixture']}}
 ];
 const accounts=[
  {agent_name:'First Agent',rm:'Nyny',lp:'Jordan',level:'B',current_source:true,total_leads_past_year:9,closes_past_year:4,phone:'6145550101',email:'fixture@example.com'},
@@ -30,17 +31,23 @@ const accounts=[
    await page.goto('https://fixture.test/');await page.addScriptTag({content:source});
    await page.locator('#directorHubNav').click();await page.locator('#dhPairCode').fill('a'.repeat(64));await page.locator('#dhPin').fill('1234');
    await page.getByRole('button',{name:'Authorize device and unlock'}).click();
-   await page.getByRole('heading',{name:'Your Director workspace'}).waitFor();
+   await page.getByRole('heading',{name:'Today',exact:true}).waitFor();
    const hub=page.locator('#directorHub');
    assert.equal(await hub.locator('#dhScorecard').getByText('72.5 / 100',{exact:true}).count(),1);
    assert.equal(await hub.locator('#dhScorecard').getByText('85 / 100',{exact:true}).count(),1);
    assert.equal(await hub.locator('#dhScorecard').getByText('122 / 152',{exact:true}).count(),1);
-   assert.equal(await hub.locator('.dhMetric').filter({hasText:'Saved commitments past due'}).locator('.dhCount').textContent(),'1');
-   assert.equal(await hub.locator('.dhMetric').filter({hasText:'Saved commitments due today'}).locator('.dhCount').textContent(),'1');
+   assert.equal(await hub.locator('[data-priority="Overdue"]').textContent(),'1 overdue');
+   assert.equal(await hub.locator('[data-priority="Due today"]').textContent(),'1 due today');
+   assert.equal(await hub.getByText('Past due check',{exact:true}).count(),1);
+   assert.equal(await hub.getByText('Call back today',{exact:true}).count(),1);
+   assert.equal(await hub.getByText('Your workspaces',{exact:true}).count(),0);
+   assert.equal(await hub.getByText('Confirmed fixture outreach',{exact:true}).count(),0);
+   assert.equal(await hub.locator('.dhMenu').count(),1);
+   assert.equal(await hub.locator('#dhScorecard').count(),1);
    assert.equal(await hub.locator('#dhPriorities').getByText('Closed task').count(),0);
    assert.equal(await hub.getByText('Other Agent',{exact:true}).count(),0);
    if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/director-'+width+'.png',fullPage:false});
-   await hub.locator('.dhMetric').filter({hasText:'B-to-A growth'}).click();
+   await hub.locator('.dhCompactRow').filter({hasText:'B-to-A growth'}).click();
    assert.equal(await hub.getByLabel('Show').inputValue(),'My B-level growth');
    assert.equal(await hub.getByText('First Agent',{exact:true}).count(),1);
    assert.equal(await hub.getByText('Other Agent',{exact:true}).count(),0);
@@ -50,14 +57,21 @@ const accounts=[
    assert.equal(await hub.getByLabel('Realtor / partner').inputValue(),'First Agent');
    await hub.getByRole('button',{name:'Cancel'}).click();
    await hub.getByRole('button',{name:'Home',exact:true}).click();
-   await hub.locator('.dhMetric').filter({hasText:'A-level reconnect review'}).click();
+   await hub.locator('.dhCompactRow').filter({hasText:'A-level reconnect review'}).click();
    assert.equal(await hub.getByLabel('Show').inputValue(),'A-level reconnect review');
    assert.equal(await hub.getByText('Second Agent',{exact:true}).count(),1);
+   await hub.getByRole('button',{name:'Buyer Opportunities',exact:true}).click();
+   await hub.getByText('Confirmed outreach history · 1',{exact:true}).click();
+   assert.equal(await hub.getByText('Confirmed fixture outreach',{exact:true}).count(),1);
    await hub.getByRole('button',{name:'Home',exact:true}).click();
    await hub.getByRole('button',{name:/Missing assignments/}).click();
    assert.equal(await hub.getByLabel('Show').inputValue(),'Missing assignment');
    assert.equal(await hub.getByText('Other Agent',{exact:true}).count(),1);
    assert.equal(await hub.getByText('First Agent',{exact:true}).count(),0);
+   await hub.getByRole('button',{name:'Edit assignment',exact:true}).click();
+   await hub.getByRole('button',{name:'Edit contact',exact:true}).click();
+   assert.equal(await hub.locator('#dhAccountEditor').count(),1);
+   await hub.getByRole('button',{name:'Cancel',exact:true}).click();
    assert.equal(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'No horizontal overflow');
    await hub.getByRole('button',{name:'Lock Director Hub'}).click();
    await hub.getByRole('heading',{name:'Director sign-in'}).waitFor();
