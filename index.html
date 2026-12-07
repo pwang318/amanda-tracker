@@ -7971,6 +7971,28 @@ async function confirmDelete(){
     }
   }catch(e){toast("Delete failed: "+e.message,"error");closeConfirm();}
 }
+// Search saved relationship identities in either display-name order, without changing stored keys.
+function rmRelationshipSearchKey(value){
+  return String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+function rmRelationshipMatches(query,rows){
+  const q=rmRelationshipSearchKey(query),tokens=q.split(' ').filter(Boolean);
+  if(!tokens.length)return [];
+  const scored=new Map();
+  for(const row of rows||[]){
+    const name=String(row.agent_name||'').trim();if(!name||row.display_name===HIDDEN_PROFILE_MARKER)continue;
+    const label=window.rmFormatPartnerName?.(row.display_name||name)||row.display_name||name;
+    const keys=[rmRelationshipSearchKey(name),rmRelationshipSearchKey(label)];
+    if(!keys.some(k=>tokens.every(t=>k.includes(t))))continue;
+    const exact=keys.some(k=>k===q)?0:keys.some(k=>k.split(' ').sort().join(' ')===tokens.slice().sort().join(' '))?1:2;
+    const key=agentMatchKey(name);if(!scored.has(key)||scored.get(key).rank>exact)scored.set(key,{name,label,rank:exact});
+  }
+  return [...scored.values()].sort((a,b)=>a.rank-b.rank||a.label.localeCompare(b.label));
+}
+function rmRelationshipRoster(){
+  return [...(allContacts||[]),...(activityOnlyContacts||[]),...(allAgentNames||[]).map(agent_name=>({agent_name}))];
+}
+let historyRequest=0;
 let historyLandingLoaded=false;
 async function loadHistoryLanding(force=false){
   const input=document.getElementById("historySearch"),host=document.getElementById("historyResult");
@@ -7978,11 +8000,13 @@ async function loadHistoryLanding(force=false){
   if(input&&input.value.trim().length>=2){searchHistory(input.value);return;}
   if(historyLandingLoaded&&!force)return;
   historyLandingLoaded=true;
+  const request=++historyRequest;
   host.innerHTML='<div class="no-data">Loading recent agents...</div>';
   const results=await Promise.allSettled([
     sbFetch("amanda_activities?select=agent_name,act_date,act_type,outcome,notes&order=act_date.desc&limit=100"),
     sbFetch("call_logs?select=agent_name,call_date,outcome,lp&order=call_date.desc&limit=100")
   ]);
+  if(request!==historyRequest||input?.value.trim().length>=2)return;
   if(results.every(r=>r.status==="rejected")){
     historyLandingLoaded=false;
     host.innerHTML='<div class="no-data">Recent history could not load. <button class="btn-sm" onclick="loadHistoryLanding(true)" style="margin-left:6px">Try again</button></div>';
@@ -8000,34 +8024,61 @@ async function loadHistoryLanding(force=false){
     +unique.slice(0,12).map(r=>'<button type="button" onclick="openHistoryAgent(decodeURIComponent(\''+encodeURIComponent(r.name||'')+'\'))" style="text-align:left;padding:10px 11px;border:1px solid var(--border-light);background:var(--surface-2);border-radius:8px;cursor:pointer;font-family:inherit"><div style="font-size:12.5px;font-weight:700;color:var(--text-1)">'+escHtml(properCase(r.name||''))+'</div><div style="font-size:10.5px;color:var(--text-3);margin-top:2px">'+escHtml(r.detail||'')+' · '+fmtDate(r.date)+'</div></button>').join('')
     +'</div>';
 }
-function openHistoryAgent(name){const input=document.getElementById("historySearch");if(input)input.value=name||"";if(name)doSearchHistory(name);}
+function openHistoryAgent(name,selected=false){const input=document.getElementById("historySearch");if(input)input.value=window.rmFormatPartnerName?.(name)||name||"";if(name)doSearchHistory(name,selected);}
 let historyTimer;
 function searchHistory(val){
   clearTimeout(historyTimer);
+  historyRequest++;
   if(val.trim().length<2){document.getElementById("historyResult").innerHTML='<div class="no-data">Type at least 2 characters.</div>';return;}
   historyTimer=setTimeout(()=>doSearchHistory(val.trim()),400);
 }
-async function doSearchHistory(name){
-  document.getElementById("historyResult").innerHTML='<div class="no-data">Searching...</div>';
+async function doSearchHistory(name,selected=false){
+  clearTimeout(historyTimer);
+  const request=++historyRequest,host=document.getElementById("historyResult");
+  const current=()=>request===historyRequest;
+  host.innerHTML='<div class="no-data">Searching...</div>';
   try{
+    let roster=rmRelationshipRoster();
+    if(window.rmContactLoadState!=='ready'){
+      const saved=await rm470LoadAllProfiles().catch(()=>[]);
+      roster=[...saved,...roster];
+    }
+    if(!current())return;
+    const matches=rmRelationshipMatches(name,roster);
+    const exact=matches.filter(x=>x.rank<2);
+    const choices=selected?matches.filter(x=>agentMatchKey(x.name)===agentMatchKey(name)):exact.length?exact:matches;
+    if(choices.length>1){
+      host.replaceChildren();const hint=document.createElement('p');hint.textContent='Choose the correct agent:';host.append(hint);
+      for(const match of choices.slice(0,30)){const button=document.createElement('button');button.type='button';button.className='btn-sm';button.style.cssText='display:block;margin:6px 0';button.textContent=match.label;button.onclick=()=>openHistoryAgent(match.name,true);host.append(button);}
+      return;
+    }
+    if(choices.length===1)name=choices[0].name;
+    const pattern=(choices.length||selected?"":"*")+encodeURIComponent(name)+(choices.length||selected?"":"*");
     const historyResults=await Promise.allSettled([
-      sbFetch("agent_profiles?agent_name=ilike.*"+encodeURIComponent(name)+"*&limit=3"),
-      sbFetch("amanda_activities?agent_name=ilike.*"+encodeURIComponent(name)+"*&order=act_date.desc&limit=5000"),
-      sbFetch("call_logs?agent_name=ilike.*"+encodeURIComponent(name)+"*&order=call_date.desc&limit=5000"),
-      sbFetch("agent_assignments?agent_name=ilike.*"+encodeURIComponent(name)+"*&select=agent_name,rm,lp&limit=20").catch(()=>[])
+      sbFetch("agent_profiles?agent_name=ilike."+pattern+"&limit=30"),
+      sbFetch("amanda_activities?agent_name=ilike."+pattern+"&order=act_date.desc&limit=5000"),
+      sbFetch("call_logs?agent_name=ilike."+pattern+"&order=call_date.desc&limit=5000"),
+      sbFetch("agent_assignments?agent_name=ilike."+pattern+"&select=agent_name,rm,lp&limit=20").catch(()=>[])
     ]);
-    const profiles=historyResults[0].status==="fulfilled"?(historyResults[0].value||[]):[];
+    if(!current())return;
+    const profiles=(historyResults[0].status==="fulfilled"?(historyResults[0].value||[]):[]).filter(p=>!choices.length||agentMatchKey(p.agent_name)===agentMatchKey(name));
     const activities=(historyResults[1].status==="fulfilled"?(historyResults[1].value||[]):[]).filter(rmV468HistoryActivityVisible);
     const callLogs=historyResults[2].status==="fulfilled"?(historyResults[2].value||[]):[];
+    if(!choices.length){
+      const candidates=rmRelationshipMatches(name,[...profiles,...activities,...callLogs]);
+      if(candidates.length>1){host.replaceChildren();const hint=document.createElement('p');hint.textContent='Choose the correct agent:';host.append(hint);for(const match of candidates.slice(0,30)){const b=document.createElement('button');b.type='button';b.className='btn-sm';b.textContent=match.label;b.onclick=()=>openHistoryAgent(match.name,true);host.append(b)}return;}
+    }
     const historyOwnership=historyResults[3]&&historyResults[3].status==="fulfilled"?(historyResults[3].value||[]):[];(historyOwnership||[]).forEach(cacheOwnershipRow);
     if(historyResults.slice(0,3).every(r=>r.status==="rejected")){
       document.getElementById("historyResult").innerHTML='<div class="no-data">Agent history could not load. <button class="btn-sm" onclick="doSearchHistory(decodeURIComponent(\''+encodeURIComponent(name)+'\'))" style="margin-left:6px">Try again</button></div>';
+      if(choices.length===1)window.SharedRelationshipHistory?.mount(host,name);
       return;
     }
     let html="";
     let referralCreditForProfile=0;
     if(profiles.length){
-      referralCreditForProfile=await getReferralCredit(profiles[0].agent_name);
+      referralCreditForProfile=await getReferralCredit(profiles[0].agent_name).catch(()=>0);
+      if(!current())return;
     }
     if(profiles.length){
       const p=profiles[0];
@@ -8089,7 +8140,7 @@ async function doSearchHistory(name){
       ...activities.map(a=>({id:a.id,date:a.act_date,source:"RM",agent:a.agent_name,type:a.act_type,outcome:a.outcome,notes:a.notes,fu:a.follow_up_date,meta:extractRmMeta(a.notes)})),
       ...callLogs.map(c=>({id:c.id,date:c.call_date,source:"LP",agent:c.agent_name,type:"LP Call",outcome:c.outcome,notes:window.rmV455HistoryNoteText(c),lp:c.lp}))
     ].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
-    if(!items.length&&!profiles.length){html+='<div class="no-data">No contact history found for "'+name+'".</div>';}
+    if(!items.length&&!profiles.length){html+='<div class="no-data">No contact history found for "'+escHtml(name)+'".</div>';}
     else{
       html+='<div style="font-size:11px;color:#bbb;margin-bottom:10px">'+items.length+' contact records</div>';
       html+=items.map(item=>{
@@ -8103,11 +8154,13 @@ async function doSearchHistory(name){
       '</div>';
     }).join("");
     }
-    document.getElementById("historyResult").innerHTML=html;
-    if(profiles.length===1)window.SharedRelationshipHistory?.mount(document.getElementById("historyResult"),profiles[0].agent_name);
+    if(!current())return;
+    host.innerHTML=html;
+    if(profiles.length===1||choices.length===1||selected)window.SharedRelationshipHistory?.mount(host,profiles[0]?.agent_name||name);
   }catch(e){
+    if(!current())return;
     console.error("History error:",e);
-    document.getElementById("historyResult").innerHTML='<div class="no-data">Error: '+e.message+'</div>';
+    host.textContent="Unable to load agent history. Please retry.";
   }
 }
 let mgmtPeriodData={week:[],mtd:[],ytd:[]},currentMgmtPeriod="week";
@@ -9599,15 +9652,21 @@ async function rm470LoadAllProfiles(){
     rows.push(...page); if(page.length<1000)return rows; offset+=page.length;
   }
 }
-async function loadContacts(){
-  window.rmContactLoadState='loading';
+let rmContactsInFlight=null;
+function loadContacts(){
+  if(rmContactsInFlight)return rmContactsInFlight;
+  rmContactsInFlight=loadContactsOnce().finally(()=>{rmContactsInFlight=null});
+  return rmContactsInFlight;
+}
+async function loadContactsOnce(){
+  const wasReady=window.rmContactLoadState==='ready';
+  if(!wasReady)window.rmContactLoadState='loading';
   const el=document.getElementById("contacts-list");
   if(!el)return;
-  el.innerHTML='<div class="no-data">Loading...</div>';
+  if(!wasReady)el.innerHTML='<div class="no-data">Loading...</div>';
   try{
-    const[profiles,agentList,ownershipRows,activityRows,prospectRows,lpCallRows]=await Promise.all([
+    const[profiles,ownershipRows,activityRows,prospectRows,lpCallRows]=await Promise.all([
       rm470LoadAllProfiles(),
-      rm470LoadAllProfiles().then(rows=>rows.map(p=>({agent_name:p.agent_name}))),
       sbFetch("agent_assignments?select=*&limit=5000").catch(()=>[]),
       sbFetch("amanda_activities?select=agent_name&order=created_at.desc&limit=5000").catch(()=>[]),
       sbFetch("outreach_prospects?select=id,agent_name,phone,email,brokerage,status&limit=5000").catch(()=>[]),
@@ -9637,7 +9696,7 @@ async function loadContacts(){
     window.rmContactLoadState='ready';
     renderContactsDupeBanner(allContacts);
     filterContacts();
-  }catch(e){window.rmContactLoadState='error';el.innerHTML='<div class="no-data">Unable to load contacts. Refresh to retry.</div>';}
+  }catch(e){if(!wasReady){window.rmContactLoadState='error';el.innerHTML='<div class="no-data">Unable to load contacts. Refresh to retry.</div>';}else console.warn("Contact refresh failed; keeping saved view",e);}
 }
 function nameEditDistance(a,b){
   a=agentMatchKey(a);b=agentMatchKey(b);
@@ -10701,7 +10760,7 @@ async function v84MarkIntroSent(name){try{const current=v84FindRow(name)||{};awa
 async function v84MarkJointMeeting(name){const current=v84FindRow(name)||{};const date=window.prompt("Joint meeting date (YYYY-MM-DD):",current.rm_handoff_joint_meeting_date||"");if(date===null)return;if(!/^\d{4}-\d{2}-\d{2}$/.test(date.trim())){toast("Enter the date as YYYY-MM-DD.","error",3500);return;}try{await v84PatchProfile(name,{rm_handoff_status:"joint_meeting_scheduled",rm_handoff_from:"Amanda",rm_handoff_to:"Nyny",rm_handoff_started_at:current.rm_handoff_started_at||new Date().toISOString(),rm_handoff_joint_meeting_date:date.trim()});toast("Joint transition meeting saved ✓","success",2600);await v84LoadPartnerGraduations();}catch(e){console.warn(e);toast("Could not save the meeting date. Run the v84 Supabase migration, then try again.","error",5200);}}
 function v84LogJointMeeting(name){const agent=document.getElementById("agentInput"),type=document.getElementById("activityType");if(agent)agent.value=name||"";if(type){type.value="Partner Meeting";type.dispatchEvent(new Event("change",{bubbles:true}));}const a=document.getElementById("activityRmAmanda"),n=document.getElementById("activityRmNyny");if(a)a.checked=true;if(n)n.checked=true;try{syncActivityParticipants();updateActivityRelationshipOwnerHint(name);}catch(e){}switchTab("log");}
 async function v84CompleteHandoff(name){if(!window.confirm("Complete the warm handoff for "+properCase(name)+" and make Nyny the Relationship Owner? Amanda can still support and receive activity credit when she participates."))return;try{const own=getAgentOwnership(name);const payload={agent_name:own.agent_name||name,lp:(own.lp&&own.lp!=="__REMOVED__")?own.lp:"Unassigned",rm:"Nyny",priority:!!own.priority,added:!!own.added,level:own.level||"B"};await sbFetch("agent_assignments?on_conflict=agent_name",{method:"POST",prefer:"resolution=merge-duplicates,return=minimal",body:JSON.stringify(payload)});cacheOwnershipRow(payload);await v84PatchProfile(name,{rm_handoff_status:"complete",rm_handoff_from:"Amanda",rm_handoff_to:"Nyny",rm_handoff_completed_at:new Date().toISOString()});toast("Warm handoff complete · Nyny is now Relationship Owner ✓","success",3600);await v84LoadPartnerGraduations();try{refreshAllLiveSurfaces();}catch(e){try{loadStartHere();loadManagement();}catch(_){} }}catch(e){console.warn(e);toast("Could not complete the handoff. Run the v84 Supabase migration, then try again.","error",5600);}}
-function v84OpenContact(name){switchTab("contacts");setTimeout(()=>{try{const input=document.getElementById("contactSearch");if(input){input.value=name;input.dispatchEvent(new Event("input",{bubbles:true}));}}catch(e){}},120);}
+function v84OpenContact(name){switchTab("contacts");setTimeout(()=>{try{const input=document.getElementById("contactsSearch");if(input){input.value=name;input.dispatchEvent(new Event("input",{bubbles:true}));}}catch(e){}},120);}
 function v84RenderAmanda(rows){const card=document.getElementById("v84AmandaGraduationCard"),host=document.getElementById("v84AmandaGraduationList");if(!card||!host)return;const active=rows.filter(r=>r.relationship_owner==="Amanda"&&r.rm_handoff_status!=="complete");card.style.display=active.length?"block":"none";if(!active.length){host.innerHTML="";return;}host.innerHTML=active.map(r=>{const st=r.rm_handoff_status||"pending",meeting=r.rm_handoff_joint_meeting_date?" · joint meeting "+fmtDate(r.rm_handoff_joint_meeting_date):"";return '<div style="border-top:1px solid var(--border-light);padding:8px 0;display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap"><div><div style="font-size:12px;font-weight:800;color:var(--text-1)">'+properCase(r.agent_name)+' <span style="font-size:9px;font-weight:800;border-radius:20px;padding:3px 6px;'+v84StatusStyle(st)+'">'+v84StatusLabel(st)+'</span></div><div style="font-size:10.5px;color:var(--text-3);margin-top:2px">B partner · You stay involved through the transition'+meeting+'.</div></div><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn-sm" data-agent="'+escHtml(r.agent_name)+'" onclick="v84CopyIntro(this.dataset.agent)" style="font-size:10px">Copy 3-way intro</button>'+(st==="pending"?'<button class="btn-sm" data-agent="'+escHtml(r.agent_name)+'" onclick="v84MarkIntroSent(this.dataset.agent)" style="font-size:10px;background:var(--brand);color:#fff">Mark intro sent</button>':'')+'<button class="btn-sm" data-agent="'+escHtml(r.agent_name)+'" onclick="v84MarkJointMeeting(this.dataset.agent)" style="font-size:10px">Joint meeting date</button></div></div>';}).join("");}
 const V106_TIER_TARGETS=DANIEL_TIER_TARGETS.dec;
 function v106ExpectedTier(p){const closes=Number(p&&p.closes_past_year||0),leads=Number(p&&p.total_leads_past_year||0);if(closes>=10)return"Channel";if(closes>=4)return"A";if(closes>=2)return"B";if(closes>=1||leads>=1)return"C";return"";}
@@ -17520,6 +17579,7 @@ body:not(.rm-director-route) .tab[data-tab="daniel"],body:not(.rm-director-route
 #rm352BrandTag{font-size:11.5px;color:rgba(255,255,255,.58);padding-left:21px;margin-left:13px;border-left:1px solid rgba(255,255,255,.28);white-space:nowrap;font-weight:400}
 .header-right{margin-left:auto!important;display:flex!important;align-items:center!important;gap:13px!important;color:#fff!important}.header-right>.week-chip,.header-right>.sync{display:none!important}
 #rm352HeaderSearch{width:min(335px,27vw);height:38px;display:flex;align-items:center;gap:9px;padding:0 14px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);border-radius:999px;box-sizing:border-box;margin-right:12px}
+#rm352HeaderSearch{position:relative}#rm352SearchResults{position:absolute;top:calc(100% + 6px);left:0;right:0;background:#fff;color:#243247;border:1px solid #dcd5e8;border-radius:10px;box-shadow:0 8px 24px #0003;padding:5px;z-index:99999;max-height:320px;overflow:auto}#rm352SearchResults[hidden]{display:none!important}#rm352SearchResults button,#rm352SearchResults span{display:block;width:100%;box-sizing:border-box;padding:10px;text-align:left;font:inherit;font-size:13px;color:#243247;background:white;border:0;border-radius:6px}#rm352SearchResults button{cursor:pointer}#rm352SearchResults button:hover,#rm352SearchResults button:focus-visible{background:#f0ebf8}
 #rm352HeaderSearch svg{width:16px;height:16px;stroke:rgba(255,255,255,.78);flex:0 0 16px}#rm352HeaderSearch input{width:100%;border:0!important;outline:0!important;background:transparent!important;color:#fff!important;font-size:11.5px!important;padding:0!important;box-shadow:none!important}#rm352HeaderSearch input::placeholder{color:rgba(255,255,255,.58)}
 #rm352HeaderProfile{display:flex;align-items:center;gap:9px;color:#fff;font-size:12px;font-weight:700;padding-left:9px}#rm352HeaderProfile img,#rm352HeaderAvatarFallback{width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,.88);background:#F8EEF7;display:grid;place-items:center;color:#67479C;font-size:12px}
 #rm352HeaderMotto{font-family:Georgia,"Times New Roman",serif!important;font-style:italic;color:rgba(255,255,255,.72);font-size:13px;line-height:1.08;margin-left:6px;white-space:nowrap;transform:rotate(-2deg)}
@@ -17803,14 +17863,32 @@ function applyChrome(){
  try{
   const bw=document.querySelector('.brand-wrap');if(bw&&!$('rm352BrandTag')){const t=document.createElement('span');t.id='rm352BrandTag';t.textContent='Relationships Move Business';bw.appendChild(t)}
   const hr=document.querySelector('.header-right');
-  if(hr&&!$('rm352HeaderSearch')){const s=document.createElement('label');s.id='rm352HeaderSearch';s.innerHTML='<svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input id="rm352SearchInput" placeholder="Search agents, contacts, or notes…">';hr.prepend(s);s.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();rm352Search(e.target.value)}})}
+  if(hr&&!$('rm352HeaderSearch')){const s=document.createElement('label');s.id='rm352HeaderSearch';s.innerHTML='<svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input id="rm352SearchInput" placeholder="Search agents, contacts, or notes…">';hr.prepend(s);rm352BindSearch(s.querySelector('input'),s)}
   if(hr&&!$('rm352HeaderProfile')){const p=document.createElement('div');p.id='rm352HeaderProfile';const av=$('v95AmandaAvatar');const src=av&&av.getAttribute('src');p.innerHTML=(src?'<img alt="Amanda" src="'+src+'">':'<span id="rm352HeaderAvatarFallback">A</span>')+'<span>Amanda</span>';hr.appendChild(p);const m=document.createElement('div');m.id='rm352HeaderMotto';m.innerHTML='Make It Happen ♡';hr.appendChild(m)}
   const iconMap={week:'⌂',log:'✎',tuesday:'▣',scorecard:'▥',portfolio:'♙',pipeline:'♙',reconnect:'↻',growth:'▥',standard:'▭',learn:'◇',feed:'⌁',history:'◷',contacts:'▣'};document.querySelectorAll('.tabs .tab[data-tab]').forEach(tab=>{const n=tab.querySelector('.nav-num'),k=tab.dataset.tab;if(n&&iconMap[k])n.textContent=iconMap[k]});
   const tue=document.querySelector('.tab[data-tab="tuesday"]');if(tue&&!document.querySelector('.rm-txnimport-nav')){const n=document.createElement('div');n.className='tab rm-txnimport-nav';n.title='Upload daily New Contract or CTC exports without changing Tuesday Updates';n.innerHTML='<span class="nav-num">⇧</span><span>Transaction Imports</span>';n.onclick=()=>rmTxnImportShow();tue.insertAdjacentElement('afterend',n)}
   if(!$('rm352SidebarFooter')){const f=document.createElement('div');f.id='rm352SidebarFooter';f.innerHTML='<b>Stronger Relationships.</b><br>Brighter Tomorrows. ♡';document.body.appendChild(f)}
  }catch(e){console.warn('v352 chrome',e)}
 }
-window.rm352Search=function(q){q=String(q||'').trim();if(!q)return;try{window.switchTab('history');setTimeout(()=>{const i=document.getElementById('historySearch');if(i){i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()}},120)}catch(e){}};
+function rm352BindSearch(input,host){
+ const results=document.createElement('div');results.id='rm352SearchResults';results.hidden=true;results.setAttribute('aria-label','Matching agents');host.append(results);
+ input.setAttribute('aria-label','Find an agent');input.placeholder='Search agents…';input.autocomplete='off';
+ let request=0;
+ const close=()=>{request++;results.hidden=true;};
+ const paint=async()=>{const q=input.value.trim(),seq=++request;if(q.length<2){results.hidden=true;return;}
+   let roster=rmRelationshipRoster();
+   if(window.rmContactLoadState!=='ready'){results.hidden=false;results.textContent='Finding agents…';await loadContacts();roster=rmRelationshipRoster();}
+   if(seq!==request||document.activeElement!==input)return;
+   const matches=rmRelationshipMatches(q,roster);
+   results.replaceChildren();results.hidden=false;
+   for(const x of matches.slice(0,8)){const b=document.createElement('button');b.type='button';b.textContent=x.label;b.onmousedown=e=>e.preventDefault();b.onclick=e=>{e.preventDefault();close();input.value=x.label;window.rm352Search(x.name,true)};results.append(b);}
+   if(!matches.length){const p=document.createElement('span');p.textContent='No matching saved agents. Press Enter to search history.';results.append(p);}
+ };
+ input.addEventListener('input',paint);input.addEventListener('focus',paint);
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();close();window.rm352Search(input.value)}else if(e.key==='Escape'){e.preventDefault();close()}});
+ document.addEventListener('pointerdown',e=>{if(!host.contains(e.target))close()});
+}
+window.rm352Search=function(q,selected=false){q=String(q||'').trim();if(!q)return;const i=document.getElementById('historySearch');if(!i)return;i.value=window.rmFormatPartnerName?.(q)||q;window.switchTab('history');openHistoryAgent(q,selected);i.focus({preventScroll:true});};
 function ensure(){if(isDirector())return false;const view=$('view-week');if(!view)return false;view.classList.add('rm350-board');let board=$('rm350Workboard');if(!board){board=document.createElement('section');board.id='rm350Workboard';board.innerHTML=boardHTML();view.appendChild(board)}let lane=$('rm350Lane');if(!lane){lane=document.createElement('section');lane.id='rm350Lane';lane.innerHTML='<div class="rm350-lane-head"><div class="rm350-lane-title" id="rm350LaneTitle"></div><button type="button" class="rm350-back" onclick="v350ShowBoard()">← Back to Today</button></div><div class="rm350-lane-body" id="rm350LaneBody"></div>';view.appendChild(lane)}return true}
 function restore(){if(moved&&movedWasOpen!==null)moved.open=movedWasOpen;movedWasOpen=null;if(moved&&placeholder&&placeholder.parentNode){placeholder.parentNode.insertBefore(moved,placeholder);placeholder.remove()}moved=null;placeholder=null;const body=$('rm350LaneBody');if(body)body.innerHTML='';document.body.classList.remove('rm350-lane-open')}
 function refresh(){if(isDirector())return;Object.keys(defs).forEach(k=>{const s=status(k);const a=$('rm350Status-'+k),b=$('rm350Kpi-'+k),c=$('rm350Glance-'+k);if(a)a.innerHTML=s;if(b)b.innerHTML=s;if(c)c.innerHTML=s});rm358RenderNext()}
@@ -21333,6 +21411,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   function isInactive(contact){return String(contact&&contact.relationship_status||'').trim().toLowerCase()==='inactive';}
   function searchMatch(contact,query){
     if(!query)return true;
+    if(rmRelationshipMatches(query,[contact]).length)return true;
     return [contact.agent_name,contact.display_name,window.rmFormatPartnerName?.(contact.display_name||contact.agent_name),contact.phone,contact.email,contact.birthday,contact.brokerage,contact.team]
       .some(function(value){return String(value||'').toLowerCase().includes(query);});
   }
@@ -21476,7 +21555,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  'use strict';
  const $=id=>document.getElementById(id);
  const fields=[['email','Email'],['phone','Phone'],['birthday','Birthday'],['address','Home address']];
- let current=[],base=[];
+ let current=[],base=[],lastRenderSignature=null;
  function missing(c){return fields.filter(([key])=>!String(c[key]||'').trim()).map(([key])=>key);}
  function csvCell(value){let s=String(value==null?'':value);if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
  function profileRows(){return (allContacts||[]).filter(c=>!c._activityOnly&&c.display_name!==HIDDEN_PROFILE_MARKER);}
@@ -21494,10 +21573,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const label=c=>window.rmFormatPartnerName?.(c.display_name||c.agent_name)||String(c.display_name||c.agent_name||'');
    const last=c=>{const raw=String(c.display_name||c.agent_name||'');return raw.includes(',')?raw.split(',')[0].trim():label(c).replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/i,'').split(/\s+/).at(-1)||'';};
    const owner=c=>typeof getAgentOwnership==='function'?String(getAgentOwnership(c.agent_name)?.lp||'Unassigned'):'Unassigned';
-   const lpSelect=$('rmContactLpFilter');if(lpSelect){const values=[...new Set((allContacts||[]).map(owner))].sort();lpSelect.replaceChildren(new Option('All LPs',''),...values.map(v=>new Option(v,v)));lpSelect.value=lp;}
+   const lpSelect=$('rmContactLpFilter');if(lpSelect){const values=[...new Set((allContacts||[]).map(owner))].sort();if(JSON.stringify([...lpSelect.options].map(o=>o.value))!==JSON.stringify(['',...values])){lpSelect.replaceChildren(new Option('All LPs',''),...values.map(v=>new Option(v,v)));lpSelect.value=lp;}}
    current=base.filter(c=>matches(c,need)&&(!lp||owner(c)===lp));
    const byLast=$('rmContactSort')?.value==='last';current.sort((a,b)=>(byLast?last(a).localeCompare(last(b),undefined,{sensitivity:'base'}):0)||label(a).localeCompare(label(b),undefined,{sensitivity:'base'}));
+   const signature=JSON.stringify([current,base.map(c=>[c.agent_name,missing(c)]),current.map(c=>[owner(c),getAgentOwnership(c.agent_name)?.rm]),lp,need,byLast]);
+   if(lastRenderSignature===signature&&$('contacts-list')?.querySelector('.contact-row,.no-data'))return;
    previousRender(current);
+   lastRenderSignature=signature;
    const counts=fields.map(([key,label])=>label+': '+base.filter(c=>missing(c).includes(key)).length).join(' · ');
    if($('rm470Summary'))$('rm470Summary').textContent=current.length+' shown of '+base.length+' in this search / roster · Missing '+counts;
    document.querySelectorAll('#contacts-list .contact-row').forEach((row,i)=>{
@@ -21505,6 +21587,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
      const address=document.createElement('div');address.className='rm470-address';address.textContent=c.address?'Home: '+c.address:'Home address missing';info.appendChild(address);
      fields.filter(([key])=>missing(c).includes(key)).forEach(([,label])=>{const tag=document.createElement('span');tag.className='rm470-missing';tag.textContent='Missing '+label.toLowerCase();info.appendChild(tag);});
      const edit=Array.from(row.querySelectorAll('button')).find(b=>b.textContent.trim()==='Contact');if(edit)edit.textContent='Edit contact';
+     const history=document.createElement('button');history.className='btn-sm';history.textContent='View history';history.onclick=()=>window.rm352Search(c.agent_name,true);row.appendChild(history);
      if(!c._activityOnly){const meeting=document.createElement('button');meeting.className='btn-sm';meeting.textContent='Log meeting';meeting.onclick=()=>window.rm470StartMeeting(c.agent_name);row.appendChild(meeting);}
    });
  };
@@ -21996,7 +22079,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    x.style.borderColor=warn?'#e7ba7f':'#d8cde9';x.style.background=warn?'#fff8ed':'#fff';x.textContent=message;
  }
  async function refresh(force){
-   if(busy){queued=true;return;}if(document.visibilityState==='hidden'||document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))return;busy=true;
+   if(busy){queued=true;return;}if(document.visibilityState==='hidden'||document.activeElement?.matches('input,textarea,select,[contenteditable=true]')||['contacts','history'].includes(document.body?.dataset?.rmTab))return;busy=true;
    try{
      if(typeof sbFetch!=='function')throw Error('Shared database connection unavailable');
      const d=new Date(),month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';

@@ -5,10 +5,11 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+new UR
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),stamp=today+'T12:00:00Z';
 const profiles=Array.from({length:12},(_,i)=>({agent_name:'Fixture Agent '+(i+1),powerbi_level:'C',tier:'C',closes_past_year:1,total_leads_past_year:12-i,powerbi_last_seen_at:stamp,latest_lead_date:today,relationship_status:'active',next_growth_opportunity:'Secure next referral',growth_opportunity_deadline:today,last_meaningful_contact_date:today}));
 const assignments=profiles.map((p,i)=>({agent_name:p.agent_name,rm:i===11?'Nyny':'Amanda',lp:'Gavin',level:'C'}));
+profiles.push({agent_name:'Thompson, Brandon',relationship_status:'active'});assignments.push({agent_name:'Thompson, Brandon',rm:'Nyny',lp:'Gavin'});
 profiles.push({agent_name:'Fixture Strategic Partner',relationship_type:'strategic_partner',strategic_partner_category:'Stager',relationship_status:'active'});assignments.push({agent_name:'Fixture Strategic Partner',rm:'Amanda'});
 const activity=[{id:'fixture-activity',agent_name:profiles[0].agent_name,act_type:'Cold Calls',act_date:today,outcome:'Talked',notes:'☎ Phone call',created_at:stamp}];
 let selection=null,recoveries=[],handoffs=[],writes=0,unexpectedWrites=0;
-function filter(rows,url){for(const [k,v] of url.searchParams){if(v.startsWith('eq.')&&k!=='select')rows=rows.filter(r=>String(r[k])===v.slice(3));if(v.startsWith('gte.'))rows=rows.filter(r=>String(r[k]||'')>=v.slice(4));if(v.startsWith('lte.'))rows=rows.filter(r=>String(r[k]||'')<=v.slice(4));}return rows.slice(Number(url.searchParams.get('offset')||0),Number(url.searchParams.get('offset')||0)+Number(url.searchParams.get('limit')||1000))}
+function filter(rows,url){for(const [k,v] of url.searchParams){if(v.startsWith('ilike.')){const q=v.slice(6).toLowerCase();rows=rows.filter(r=>{const val=String(r[k]||'').toLowerCase();return q.startsWith('*')||q.endsWith('*')?val.includes(q.replace(/^\*|\*$/g,'')):val===q;});}if(v.startsWith('eq.')&&k!=='select')rows=rows.filter(r=>String(r[k])===v.slice(3));if(v.startsWith('gte.'))rows=rows.filter(r=>String(r[k]||'')>=v.slice(4));if(v.startsWith('lte.'))rows=rows.filter(r=>String(r[k]||'')<=v.slice(4));}return rows.slice(Number(url.searchParams.get('offset')||0),Number(url.searchParams.get('offset')||0)+Number(url.searchParams.get('limit')||1000))}
 async function setup(page){
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url()),method=route.request().method();
@@ -27,6 +28,11 @@ async function setup(page){
   const table=url.pathname.split('/rest/v1/')[1];
   let rows=table==='agent_profiles'?profiles:table==='agent_assignments'?assignments:table==='amanda_activities'?activity:table==='rm_weekly_growth'?(selection?[selection]:[]):table==='rm_recovery_cases'?recoveries:table==='rm_lp_flags'?handoffs:table==='powerbi_import_log'?[{imported_at:stamp,source_app:'core-team-tracker;raw=12;Channel=0;A=0;B=0;C=12;blank=0;other=0;reportVerified=1',rows_processed:12,errors:'0'}]:[];
   if(method==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'*'}});
+  if(table==='rpc/relationship_history'&&method==='POST'){
+   const name=route.request().postDataJSON().search_name;
+   const match=profiles.find(p=>p.agent_name===name);
+   return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','content-type':'application/json'},body:JSON.stringify({agent_name:match?.agent_name,events:match?[{id:'shared-fixture',role:'Director',author:'Director',date:today,summary:'Verified shared note for Brandon',recommendation:'Schedule a check-in'}]:[]})});
+  }
   if(method==='POST'||method==='PATCH'){
    if(table==='rm_weekly_growth'){const b=route.request().postDataJSON();selection={...selection,...b,revision:(selection?.revision||0)+1,updated_at:stamp};rows=[selection];writes++}
    else if(table==='rm_recovery_cases'){const b=route.request().postDataJSON();recoveries=[{id:'fixture-case',opened_at:stamp,revision:1,...b}];rows=recoveries;writes++}
@@ -76,6 +82,26 @@ async function setup(page){
   await page.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:30000});
   assert.equal(selection.agent_names.length,10);assert(!selection.agent_names.includes(profiles[11].agent_name));assert.equal(writes,1);
   console.log('PASS automatic current-week Top 10 initialization without manual selection');
+  // Header search must show results while typing and open the exact saved profile.
+  await page.evaluate(()=>switchTab('contacts'));
+  await page.waitForFunction(()=>window.rmContactLoadState==='ready');
+  await page.locator('#rm352SearchInput').fill('brandon thompson');
+  await page.locator('#rm352SearchResults button').filter({hasText:'Brandon Thompson'}).click();
+  await page.locator('#historyResult .shared-rel-history').getByText('Verified shared note for Brandon').waitFor({state:'visible'});
+  assert.equal(await page.locator('#historySearch').inputValue(),'Brandon Thompson');
+  assert.equal(await page.locator('#view-history').isVisible(),true);
+  await page.locator('#rm352SearchInput').fill('no such person');
+  await page.locator('#rm352SearchInput').press('Enter');
+  await page.locator('#historyResult').getByText(/No contact history found/).waitFor();
+  await page.evaluate(()=>switchTab('contacts'));
+  await page.waitForFunction(()=>window.rmContactLoadState==='ready');
+  await page.locator('#contactsSearch').fill('Brandon Thompson');
+  assert.equal(await page.locator('#contacts-list .contact-row').count(),1);
+  const stable=await page.evaluate(async()=>{const first=document.querySelector('#contacts-list .contact-row');await Promise.all([loadContacts(),loadContacts(),loadContacts()]);return first===document.querySelector('#contacts-list .contact-row')});
+  assert(stable,'Unchanged contact rows should not be removed/rebuilt by refresh');
+  await page.locator('#contacts-list').getByRole('button',{name:'View history',exact:true}).click();
+  await page.locator('#historyResult .shared-rel-history').getByText('Verified shared note for Brandon').waitFor({state:'visible'});
+  console.log('PASS live header search, reverse name matching, contact history navigation, stable refresh, no-match handling and shared notes');
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'America/New_York'});await setup(mobile);const mobileErrors=[];mobile.on('pageerror',e=>mobileErrors.push(e.message));
   await mobile.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
   await mobile.locator('#directorHubNav').evaluate(el=>el.click());
