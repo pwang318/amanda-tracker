@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261207-review-cadence1'));
+assert(html.includes('./ui/director-hub.js?v=20261207-review-cadence2'));
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
@@ -160,3 +160,8 @@ assert.equal(n.lastInteraction(fixture[0]),'');
 assert.equal(n.nextRelationshipReview(fixture[0]).date,'2026-12-18');
 assert(n.nextRelationshipReview({...fixture[0],last_meaningful_contact_date:'2026-12-20'}).date>'2026-12-20');
 console.log('PASS suggested auto cadence, editable date, no false commitment or interaction, recalculation after new contact');
+
+assert(n.suggestedReviewDate({...fixture[0],closes_past_year:13,current_source:true},'2026-12-07')<cadence);
+assert.equal(n.nextRelationshipReview(fixture[0]).action,parsed.recommendation);
+assert(src.includes('Why reach out / intended outcome'));
+console.log('PASS Channel overlay cadence and individual review reason on profile/worklist');
