@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261207-review-cadence2'));
+assert(html.includes('./ui/director-hub.js?v=20261207-shortdates'));
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
@@ -169,6 +169,11 @@ console.log('PASS Channel overlay cadence and individual review reason on profil
 const {latestDatedNote,latestNoteLabel}=require('../ui/shared-relationship-history.js');
 const datedNotes=[{date:'2026-12-03',role:'RM',type:'Agent Talk-to',summary:'Talked'},{date:'2026-12-07',role:'Director',type:'Portfolio review (no new contact)',summary:'Reviewed'}];
 assert.equal(latestDatedNote(datedNotes).date,'2026-12-07');
-assert.equal(latestNoteLabel(datedNotes),'Latest relationship note: Dec 7, 2026 · Director (portfolio review, no new contact)');
+assert.equal(latestNoteLabel(datedNotes),'Latest relationship note: 12/7/26 · Director (portfolio review, no new contact)');
 assert.equal(latestDatedNote([]),null);
 assert.equal(latestDatedNote([{date:'2026-12-08',summary:''},...datedNotes]).date,'2026-12-07');
+
+const {humanDate,formatNoteDates}=require('../ui/shared-relationship-history.js');
+assert.equal(humanDate('2027-01-04'),'1/4/27');
+assert.equal(formatNoteDates('Power BI (Dec 7, rolling 12 months). Last lead: Nov 30, 2026. Call Dec 3.','2026-12-07'),'Power BI (12/7/26, rolling 12 months). Last lead: 11/30/26. Call 12/3.');
+assert.equal(formatNoteDates('2027-01-04; Jan 4, 2027; June 2027'),'1/4/27; 1/4/27; June 2027');
