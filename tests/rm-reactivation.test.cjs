@@ -22,4 +22,5 @@ assert.ok(ui.includes("&lp=eq.Unassigned'"),'reintroduction is conditional on th
 const rep=R.reportFromProfiles([{agent_name:'A',powerbi_last_seen_at:'2026-12-08T17:40:14Z',latest_close_date:'2026-12-18',latest_lead_date:'2026-12-03'}]);
 assert.equal(rep.asOf,'2026-12-03');
 assert.equal(R.reportFromRows([{Agent:'A',Level:'C','Latest Close':'2026-12-30','Latest Lead (In Velocify)':'2026-12-04'}],'2026-12-08').asOf,'2026-12-04');
+assert.ok(!/dhPin|isDirector\(\)\?/.test(ui.slice(ui.indexOf('function runPanel'),ui.indexOf('function table'))),'reconciliation control needs no PIN');
 console.log('rm reactivation tests passed');

@@ -177,11 +177,9 @@
 
  /* Director: review and run the reconciliation. */
  function runPanel(){
-  // Director Hub (PIN-unlocked) or the legacy #director view; never Amanda's own workspace.
-  const hub=$('directorHub'),hubOpen=hub&&!hub.hidden&&!$('dhPin')&&hub.offsetParent!==null;
-  const host=hubOpen?hub:(isDirector()?$('view-daniel'):null);
-  const existing=$('rmReactRun');if(existing&&!hubOpen&&!isDirector()){existing.remove();return;}
-  if(!host||existing)return;css();
+  // No PIN or sign-in: the control lives directly under the Reactivation section on Today.
+  const section=$('rmReactivationToday');if(!section||$('rmReactRun'))return;css();
+  const host={prepend:el=>section.after(el)};
   const box=document.createElement('section');box.id='rmReactRun';
   box.innerHTML='<div class="rx-title" style="font:850 15px Arial;color:#24144f">Power BI → Reactivation reconciliation</div><div style="font-size:12px;color:#6d6280;margin:3px 0 8px">Compares every LP-assigned agent with the latest complete Power BI upload. Missing agents move to Amanda for Reactivation; protected relationships stay put. Later uploads run automatically.</div><button type="button" class="rx-btn" id="rmReactPreview" style="border:1px solid #cfc3e6;background:#fff;border-radius:9px;padding:7px 11px;font:800 11.5px Arial;cursor:pointer">Preview</button> <button type="button" id="rmReactExecute" disabled style="border:1px solid #2f7d6d;background:#2f7d6d;color:#fff;border-radius:9px;padding:7px 11px;font:800 11.5px Arial;cursor:pointer">Run reconciliation</button><div id="rmReactRunOut" style="margin-top:8px"></div>';
   host.prepend(box);
@@ -217,10 +215,10 @@
   try{const o=await R.autoRunIfNew(api,{strategicCheck});if(o&&o.result){console.info('Power BI reactivation reconciliation ran automatically',o.result);await load(true);paint();}}
   catch(e){console.warn('Automatic Power BI reconciliation skipped:',e.message);}
  }
- async function refresh(force){await load(force);paint();}
+ async function refresh(force){await load(force);paint();runPanel();}
  function tick(){
   if(document.hidden)return;
-  runPanel();
+  runPanel();{const sec=$('rmReactivationToday'),pan=$('rmReactRun');if(sec&&pan&&sec.nextElementSibling!==pan)sec.after(pan);}
   if(document.body.dataset.rmTab==='week'||$('view-week')?.classList.contains('active')){if(!$('rmReactivationToday')||!$('rmReactivationToday').isConnected||!$('rmReactivationToday').innerHTML)paint();if(Date.now()-state.at>120000)refresh(false);}
  }
  document.addEventListener('click',ev=>{const t=ev.target.closest&&ev.target.closest('#rmReactivationToday [data-rx],#rmReactivationToday [data-rx-retry]');if(!t)return;if(t.dataset.rxRetry!==undefined){refresh(true);return;}drawer(t.dataset.rx);});
