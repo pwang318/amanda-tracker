@@ -240,7 +240,7 @@ async function setup(page){
   await page.locator('#logBtn').click();
   const heldPayload=(await heldResponse).request().postDataJSON();
   assert.equal(heldPayload.outcome,'Meeting Held','A follow-up must never turn a held meeting into a follow-up-only activity');
-  assert.equal(heldPayload.follow_up_date,today);assert(String(heldPayload.notes||'').includes('Gavin'),'LP attendee metadata stays on held meeting');
+  assert.equal(heldPayload.follow_up_date,today);assert.deepEqual(await page.evaluate(notes=>extractRmMeta(notes).lpAttendees,heldPayload.notes),['Gavin'],'LP attendee metadata stays on held meeting');
   await mobile.evaluate(()=>window.switchTab('log'));
   await mobile.locator('#rmSimpleLog').waitFor({state:'visible'});
   assert(await mobile.locator('#rmSimpleLog').evaluate(e=>e.scrollWidth<=e.clientWidth+2),'Compact form fits mobile');
