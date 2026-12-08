@@ -641,7 +641,7 @@ document.querySelectorAll('.rmGrowNav button').forEach(b=>b.addEventListener('cl
 document.getElementById('rmGrowSearch').addEventListener('input',e=>{state.search=e.target.value;render()});document.getElementById('rmGrowSort').addEventListener('change',e=>{state.sort=e.target.value;render()});
 
 document.getElementById('rmGrowExport').addEventListener('click',()=>{const rows=[['Agent','Tier','Owner','Leads past year','Closings past year','Closings to B','Days since last lead','Suggested action','Source'],...filtered().map(p=>[p.name,p.tier,p.rm,p.leads??'',p.closings??'',p.closings===1?1:p.closings===0?2:'verify',p.daysNoLead??'',p.action,'Shared agent profile'])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='rm-growth-work-order.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
-refresh();
+setTimeout(()=>{if(!state.loaded&&!state.loading)refresh()},3500);
 }
 function open(){if(typeof switchTab==='function'){switchTab('growth-command');if(!state.loaded)refresh();}else location.href='./c-to-b-opportunities.html'}
 function openFaceTime(){
@@ -697,15 +697,16 @@ function dashboardSummary(){if(!state.loaded)return {ready:false};const ranked=s
 window.rmGrowthCommand={refresh,open,openFaceTime,mountActivityCard:rmActivityMountInWorkday,view,state,dashboardSummary,rotationResult,weeklyResult,refreshWeekly,selectWeek,openWeekly:()=>{open();const panel=document.getElementById('rmSuggestedTop10');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}},openRecovery:()=>{open();const panel=document.getElementById('rmRecoveryLifecycle');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}}};// The LP Power BI import is the sole source. Poll its small receipt, not the entire portfolio.
 let importCheckBusy=false,lastImportCheck=0;
 async function checkSharedPowerBi(){
- if(document.hidden||!state.loaded||state.loading||importCheckBusy||Date.now()-lastImportCheck<60000)return;
+ if(document.hidden||state.loading||importCheckBusy||Date.now()-lastImportCheck<60000)return;
  importCheckBusy=true;lastImportCheck=Date.now();
  try{
+  if(!state.loaded){await refresh();return}
   const logs=await sbFetch('powerbi_import_log?select=imported_at,source_app,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');
   const newest=logs?.[0];if(newest&&String(newest.errors||'0')==='0'&&Date.parse(newest.imported_at)>Date.parse(state.lastSeen||0))await refresh();
  }catch(e){/* Keep the last verified portfolio visible while the database reconnects. */}
  finally{importCheckBusy=false}
 }
 setInterval(checkSharedPowerBi,90000);
-window.addEventListener('focus',()=>{if(state.loaded){void checkSharedPowerBi();refreshWeekly()}});
+window.addEventListener('focus',()=>{if(state.loaded){void checkSharedPowerBi();if(document.getElementById('view-growth-command')?.classList.contains('active'))refreshWeekly()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkSharedPowerBi()});window.addEventListener('rm-work-queue-changed',()=>{if(state.loaded)refreshWeekly()});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',create);else create();
 })();

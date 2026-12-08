@@ -383,7 +383,7 @@ function mount(){
   if(typeof window.switchTab==='function'){window.switchTab('log');return}
   const log=$('view-log');if(log){log.scrollIntoView({behavior:'smooth',block:'start'});log.querySelector('input:not([type="hidden"])')?.focus({preventScroll:true})}
  };
- $('execReload').onclick=()=>{refresh(true);window.rmGrowthCommand?.refresh?.();};
+ $('execReload').onclick=()=>{if(typeof rmInvalidateReads==='function')rmInvalidateReads();refresh(true);if(!window.rmGrowthCommand?.state?.loaded)window.rmGrowthCommand?.refresh?.();};
  $('execDetailRefresh').onclick=()=>refresh(true);
  $('execBack').onclick=()=>showDetail(null);
  $('execSaveCloseout').onclick=saveCloseout;
@@ -406,7 +406,7 @@ function readWithin(start,ms,label,abort){
 }
 function scheduleTodayRetry(){
  clearTimeout(retryTimer);
- const delay=retryDelay;retryDelay=Math.min(retryDelay*2,120000);
+ const delay=retryDelay;retryDelay=Math.min(retryDelay*2,300000);
  retryTimer=setTimeout(()=>{if(!document.hidden&&$('view-week')?.classList.contains('active'))void refresh(false)},delay);
 }
 // Useful navigation stays present even if every source is unavailable. No invented counts.
@@ -457,7 +457,7 @@ function refresh(force=false){
    if(typeof sbFetch!=='function')throw Error('Shared database connection unavailable');
    // Allow the shared request timeout to finish; concurrent identical reads share one request.
    settled=await Promise.allSettled(paths.map((path,i)=>{
-    return readWithin(()=>sbFetch(path),22000,coreNames[i]);
+    return readWithin(()=>sbFetch(path,{priority:"today"}),65000,coreNames[i]);
    }));
    sourceWarnings=[];
    const result=settled.map((entry,i)=>{
@@ -1951,17 +1951,17 @@ function init(){
  window.addEventListener('rm-growth-updated',()=>{mount();updateGrowthTileCounts();renderBusinessResults();if(activeDetail?.startsWith('rotation:')&&(!$('execAssignmentAction')||$('execAssignmentAction').hidden))showRotation(activeDetail.slice(9),false)});
  window.addEventListener('rm-weekly-results-updated',()=>{renderBusinessResults();updateGrowthTileCounts();if((!$('execAssignmentAction')||$('execAssignmentAction').hidden)){if(activeDetail?.startsWith('rotation:'))showRotation(activeDetail.slice(9),false);else if(activeDetail==='meeting-plan')openMeetingPlan(false)}});
  window.addEventListener('rm-handoff-changed',()=>{void fetchHandoffRows(true);if(activeDetail==='handoffs')void showReferralHandoffStatus()});
- window.addEventListener('focus',()=>void fetchHandoffRows(true));
- setInterval(()=>{if(!document.hidden)void fetchHandoffRows(true)},60000);
+ window.addEventListener('focus',()=>{if(loaded&&$('view-week')?.classList.contains('active'))void fetchHandoffRows(false)});
+ setInterval(()=>{if(!document.hidden&&loaded&&$('view-week')?.classList.contains('active'))void fetchHandoffRows(false)},120000);
  window.addEventListener('focus',()=>{if($('view-week')?.classList.contains('active'))refresh(false)});
  // While the page is open, refresh source data and advance the checkpoint banner.
  setInterval(()=>{if(!document.hidden&&!working)refresh(false)},15*60*1000);
  window.addEventListener('rm-work-queue-changed',()=>refresh(true));
- window.addEventListener('focus',()=>refreshImportedCallCounters(true));
+ window.addEventListener('focus',()=>{if(loaded&&$('view-week')?.classList.contains('active'))refreshImportedCallCounters(false)});
  window.addEventListener('rm-tuesday-updated',paintTuesdayCompletion);
  window.addEventListener('rm-work-queue-changed',paintTuesdayCompletion);
  setInterval(()=>{if(!document.hidden)paintTuesdayCompletion()},15000);
- setInterval(()=>{if(!document.hidden)refreshImportedCallCounters(true)},60000);
+ setInterval(()=>{if(!document.hidden&&loaded&&$('view-week')?.classList.contains('active'))refreshImportedCallCounters(false)},120000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('view-week')?.classList.contains('active'))refresh(false)});
  window.addEventListener('rm-workspace-changed',()=>{if($('view-week')?.classList.contains('active')&&(!loaded||sourceWarnings.length||!fullVerified))refresh(false)});
 }

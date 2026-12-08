@@ -3192,20 +3192,62 @@ function rmConnectionErrorKind(err){
 }
 // Coalesce simultaneous identical public reads. Never cache mutations or authenticated/custom requests.
 const rmInFlightReads=new Map();
+const rmRecentReads=new Map();
+let rmReadGeneration=0,rmReadActive=0,rmReadQueue=[];
+const RM_READ_LIMIT=3,RM_READ_QUEUE_LIMIT=120;
+function rmInvalidateReads(){
+  rmReadGeneration++;rmInFlightReads.clear();rmRecentReads.clear();
+}
+function rmPumpReads(){
+  while(rmReadQueue.length&&rmReadActive<RM_READ_LIMIT){
+    const task=rmReadQueue.shift();
+    if(Date.now()-task.queuedAt>45000){task.reject(Error('Shared database read queue timed out'));continue}
+    rmReadActive++;
+    let result;
+    try{result=sbFetchRequest(task.path,task.options)}catch(e){result=Promise.reject(e)}
+    Promise.resolve(result).then(task.resolve,task.reject).finally(()=>{rmReadActive--;rmPumpReads()});
+  }
+}
+function rmQueueRead(path,options,priority){
+  return new Promise((resolve,reject)=>{
+    if(rmReadQueue.length>=RM_READ_QUEUE_LIMIT){reject(Error('Shared database is busy; retry shortly'));return}
+    const task={path,options,resolve,reject,priority,queuedAt:Date.now()};
+    const firstBackground=priority?rmReadQueue.findIndex(item=>!item.priority):-1;
+    if(firstBackground>=0)rmReadQueue.splice(firstBackground,0,task);else rmReadQueue.push(task);
+    rmPumpReads();
+  });
+}
 function sbFetch(path,options={}){
   const method=String(options.method||'GET').toUpperCase();
-  if(method!=='GET'){rmInFlightReads.clear();return sbFetchRequest(path,options);}
-  if(Object.keys(options).some(k=>k!=='method'))return sbFetchRequest(path,options);
+  const priority=options.priority==='today';
+  const requestOptions={...options};delete requestOptions.priority;
+  if(method!=='GET'){
+    rmInvalidateReads();
+    // Never queue or retry writes behind reporting reads. Invalidate again
+    // after completion so in-flight pre-save reads cannot become current.
+    return sbFetchRequest(path,requestOptions).finally(rmInvalidateReads);
+  }
+  if(Object.keys(requestOptions).some(k=>k!=='method'))return sbFetchRequest(path,requestOptions);
   const key=String(path);
+  const cacheable=/^(agent_profiles|agent_assignments|powerbi_import_log)\?/.test(key);
+  const recent=rmRecentReads.get(key);
+  const clone=value=>typeof structuredClone==='function'?structuredClone(value):JSON.parse(JSON.stringify(value));
+  if(!priority&&cacheable&&recent&&Date.now()-recent.at<15000)return Promise.resolve(clone(recent.value));
   let pending=rmInFlightReads.get(key);
   if(!pending){
-    pending=sbFetchRequest(path,{...options});
+    const generation=rmReadGeneration;
+    pending=rmQueueRead(path,requestOptions,priority);
     rmInFlightReads.set(key,pending);
+    pending.then(value=>{
+      if(cacheable&&generation===rmReadGeneration){
+        if(rmRecentReads.size>=80)rmRecentReads.delete(rmRecentReads.keys().next().value);
+        rmRecentReads.set(key,{at:Date.now(),value});
+      }
+    },()=>{});
     const release=()=>{if(rmInFlightReads.get(key)===pending)rmInFlightReads.delete(key);};
     pending.then(release,release);
   }
-  // Callers sometimes sort/mutate their own result; share the request, not the objects.
-  return pending.then(value=>typeof structuredClone==='function'?structuredClone(value):JSON.parse(JSON.stringify(value)));
+  return pending.then(clone);
 }
 async function sbFetchRequest(path,options={}){
   const originalPath=path;
@@ -3235,7 +3277,7 @@ async function sbFetchRequest(path,options={}){
             qs.set("select",cols.join(","));
             console.warn("agent_profiles schema does not include selected field '"+missing+"'; read retried without it.");
             clearTimeout(timer);
-            return sbFetch(parts[0]+"?"+qs.toString(),originalOptions);
+            return sbFetchRequest(parts[0]+"?"+qs.toString(),originalOptions);
           }
         }
       }
@@ -19372,8 +19414,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   }
   window.v410RefreshSharedPowerBi=refreshFromShared;
   window.addEventListener('storage',function(e){if(e.key==='ct_powerbi_sync_ping_v1')refreshFromShared(true)});
-  setInterval(function(){if(document.visibilityState==='visible')refreshFromShared(false)},120000);
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(function(){refreshFromShared(false)},2500)},{once:true});else setTimeout(function(){refreshFromShared(false)},2500);
+  /* Receipt polling is owned by the shared refresh orchestrator. */
+  /* Skip duplicate boot read; explicit storage updates and shared refresh remain. */
 })();
 </script>
 
@@ -20727,9 +20769,9 @@ async function rmV453PowerBiMeta(force){
 window.v129PowerBiMeta=rmV453PowerBiMeta;window.rmV453PowerBiMeta=rmV453PowerBiMeta;
 async function signature(){const [p,l]=await Promise.all([sbFetch('agent_profiles?select=powerbi_last_seen_at&powerbi_last_seen_at=not.is.null&order=powerbi_last_seen_at.desc&limit=1').catch(()=>[]),sbFetch('powerbi_import_log?select=imported_at&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1').catch(()=>[])]);return String(p&&p[0]&&p[0].powerbi_last_seen_at||'')+'|'+String(l&&l[0]&&l[0].imported_at||'')}
 let lastSignature='';
-async function refreshIfChanged(force){try{const next=await signature();if(!force&&next===lastSignature)return;cache=null;cacheAt=0;try{if(typeof _wp18Cache!=='undefined'){_wp18Cache=null;_wp18CacheAt=0}}catch(e){}await rmV453PowerBiMeta(true);await Promise.allSettled([document.getElementById('view-week')?.classList.contains('active')&&typeof v23LoadAmandaSnapshot==='function'?v23LoadAmandaSnapshot(true):Promise.resolve(),typeof window.rmxRefreshCache==='function'&&document.body.classList.contains('rm-director-route')?window.rmxRefreshCache():Promise.resolve(),typeof v122RenderAudit==='function'?v122RenderAudit():Promise.resolve(),document.getElementById('view-portfolio')&&document.getElementById('view-portfolio').classList.contains('active')&&typeof loadPortfolioReview==='function'?loadPortfolioReview():Promise.resolve(),document.getElementById('view-scorecard')&&document.getElementById('view-scorecard').classList.contains('active')&&typeof window.rmV428RenderOfficialScorecard==='function'?window.rmV428RenderOfficialScorecard(true):Promise.resolve()]);lastSignature=next}catch(e){console.warn('RM live Power BI profile refresh failed',e)}}
+async function refreshIfChanged(force){try{const next=await signature();if(!force&&next===lastSignature)return;cache=null;cacheAt=0;try{if(typeof _wp18Cache!=='undefined'){_wp18Cache=null;_wp18CacheAt=0}}catch(e){}await rmV453PowerBiMeta(true);await Promise.allSettled([document.getElementById('view-week')?.classList.contains('active')&&!document.getElementById('rm350Workboard')?.classList.contains('rmExecReady')&&typeof v23LoadAmandaSnapshot==='function'?v23LoadAmandaSnapshot(true):Promise.resolve(),typeof window.rmxRefreshCache==='function'&&document.body.classList.contains('rm-director-route')?window.rmxRefreshCache():Promise.resolve(),document.getElementById('view-data-hub')?.classList.contains('active')&&typeof v122RenderAudit==='function'?v122RenderAudit():Promise.resolve(),document.getElementById('view-portfolio')&&document.getElementById('view-portfolio').classList.contains('active')&&typeof loadPortfolioReview==='function'?loadPortfolioReview():Promise.resolve(),document.getElementById('view-scorecard')&&document.getElementById('view-scorecard').classList.contains('active')&&typeof window.rmV428RenderOfficialScorecard==='function'?window.rmV428RenderOfficialScorecard(true):Promise.resolve()]);lastSignature=next}catch(e){console.warn('RM live Power BI profile refresh failed',e)}}
 window.rmV453RefreshPowerBi=refreshIfChanged;
-if(typeof document!=='undefined'){const boot=()=>setTimeout(()=>refreshIfChanged(true),1800);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshIfChanged(false)});window.addEventListener('focus',()=>refreshIfChanged(false));/* periodic refresh is owned by rm-v503-shared-data-health */}
+/* Startup, resume and receipt changes are owned by rm-v503-shared-data-health. */
 })();
 </script>
 <style id="rm-v454-reconnect-prevention-css">
@@ -22043,7 +22085,7 @@ function init(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
-<script src="./rm-growth-command.js?v=20261208-relationship-cards&copy=partners-20261208"></script>
+<script src="./rm-growth-command.js?v=20261208-stable-sync&copy=partners-20261208"></script>
 <script src="./rm-growth-deep-dive.js?v=20261109b"></script>
 <script src="./rm-daily-relationship-audit.js?v=20261109c"></script>
 <style id="rm507-end-of-day-wrapup">
@@ -22070,7 +22112,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts&copy=partners-20261208"></script><script defer src="./ui/daily-execution-coaching.js?v=20261208-relationship-cards"></script><script defer src="./ui/fast-activity-workflow.js?v=20261208-simple-log"></script><script defer src="./ui/relationship-funnel.js?v=20261208-compact-score"></script><script defer src="./ui/scorecard-source-summary.js?v=20261208-compact-score3"></script>
+<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts&copy=partners-20261208"></script><script defer src="./ui/daily-execution-coaching.js?v=20261208-stable-sync"></script><script defer src="./ui/fast-activity-workflow.js?v=20261208-simple-log"></script><script defer src="./ui/relationship-funnel.js?v=20261208-compact-score"></script><script defer src="./ui/scorecard-source-summary.js?v=20261208-compact-score3"></script>
 
 
 
@@ -22162,7 +22204,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script id="rm-v503-shared-data-health">
 (function(){
  'use strict';
- let last='',busy=false,queued=false,lastFull=0,lastAttempt=0;
+ let last='',busy=false,queued=false,lastFull=0,lastAttempt=0,failures=0;
  const date=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'unavailable'};
  function status(message,warn){
    let x=document.getElementById('rm-v503-sync-indicator');
@@ -22170,7 +22212,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    x.hidden=!warn;x.style.borderColor=warn?'#e7ba7f':'#d8cde9';x.style.background=warn?'#fff8ed':'#fff';x.textContent=message;
  }
  async function refresh(force){
-   if(busy){queued=queued||!!force;return;}if(document.visibilityState==='hidden'||document.activeElement?.matches('input,textarea,select,[contenteditable=true]')||['contacts','history'].includes(document.body?.dataset?.rmTab))return;if(!force&&Date.now()-lastAttempt<15000)return;busy=true;lastAttempt=Date.now();
+   if(busy){queued=queued||!!force;return;}if(document.visibilityState==='hidden'||document.activeElement?.matches('input,textarea,select,[contenteditable=true]')||['contacts','history'].includes(document.body?.dataset?.rmTab))return;if(!force&&Date.now()-lastAttempt<Math.min(300000,failures?60000*2**Math.min(failures-1,3):30000))return;busy=true;lastAttempt=Date.now();
    try{
      if(typeof sbFetch!=='function')throw Error('Shared database connection unavailable');
      const d=new Date(),month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';
@@ -22197,33 +22239,33 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
      const gap=Math.max(0,classified-unique.size-(acknowledged?4:0));
      const signature=[members.map(p=>[p.agent_name,p.powerbi_level,p.retained,p.relationship_status,p.do_not_contact,p.closes_past_year].join('~')).sort().join('|'),imports[0]?.imported_at,leads.map(l=>[l.lead_key,l.date_added,l.lp_user,l.status].join('~')).sort().join('|')].join('#');
      const panelFailures=[];
-     if(force||signature!==last||Date.now()-lastFull>=120000){
+     if(force||signature!==last||Date.now()-lastFull>=300000){
        const panels=[
-         ['Power BI',()=>typeof window.rmV453RefreshPowerBi==='function'?window.rmV453RefreshPowerBi(true):null],
+         ['Today and outstanding',async()=>{if(!document.getElementById('view-week')?.classList.contains('active'))return;if(typeof window.rmRefreshExecutionCoaching==='function')await window.rmRefreshExecutionCoaching();if(typeof window.rmV495RefreshOutstanding==='function')await window.rmV495RefreshOutstanding();}],
+         ['Power BI',()=>typeof window.rmV453RefreshPowerBi==='function'?window.rmV453RefreshPowerBi(false):null],
          ['Scorecard',()=>document.getElementById('view-scorecard')?.classList.contains('active')&&typeof window.rmV428RenderOfficialScorecard==='function'?window.rmV428RenderOfficialScorecard(true):null],
          ['Velocify leads',()=>typeof window.rmV494RefreshLeads==='function'?window.rmV494RefreshLeads(false,true):null],
-         ['RM snapshot',()=>typeof window.v23LoadAmandaSnapshot==='function'?window.v23LoadAmandaSnapshot(true):null],
-         ['Today and outstanding',async()=>{if(!document.getElementById('view-week')?.classList.contains('active'))return;if(typeof window.rmV495RefreshOutstanding==='function')await window.rmV495RefreshOutstanding();if(typeof window.rmRefreshExecutionCoaching==='function')await window.rmRefreshExecutionCoaching();}],
+         ['RM snapshot',()=>document.getElementById('view-week')?.classList.contains('active')&&!document.getElementById('rm350Workboard')?.classList.contains('rmExecReady')&&typeof window.v23LoadAmandaSnapshot==='function'?window.v23LoadAmandaSnapshot(true):null],
          ['Director Hub',()=>typeof window.rmRefreshOpenDirectorHub==='function'?window.rmRefreshOpenDirectorHub():null],
          ['Portfolio',()=>document.getElementById('view-portfolio')?.classList.contains('active')&&typeof window.loadPortfolioReview==='function'?window.loadPortfolioReview():null]
        ];
        for(const panel of panels){try{await panel[1]()}catch(panelError){panelFailures.push(panel[0]+': '+String(panelError&&panelError.message||panelError));console.warn('RM '+panel[0]+' refresh error',panelError)}}
        if(!panelFailures.length){last=signature;lastFull=Date.now();}else last='';
      }
-     status('Shared data: '+(gap?'reconciliation required':'synced')+' · Power BI '+date(latest)+' · '+raw+' source rows ('+unclassified+' unclassified) / '+unique.size+' classified matched profiles'+(acknowledged?' (4 user-confirmed exclusions)':gap?' ('+gap+' unmatched)':'')+' · Velocify '+date(velStamp?.[0]?.created_at)+' · checked '+date(Date.now())+(panelFailures.length?' · Panel refresh errors: '+panelFailures.join('; '):''),gap>0||panelFailures.length>0);
-   }catch(e){last='';status('Live sync delayed · retrying automatically.',true);console.warn('RM shared data refresh failed',e)}
+     failures=0;status('Shared data: '+(gap?'reconciliation required':'synced')+' · Power BI '+date(latest)+' · '+raw+' source rows ('+unclassified+' unclassified) / '+unique.size+' classified matched profiles'+(acknowledged?' (4 user-confirmed exclusions)':gap?' ('+gap+' unmatched)':'')+' · Velocify '+date(velStamp?.[0]?.created_at)+' · checked '+date(Date.now())+(panelFailures.length?' · Panel refresh errors: '+panelFailures.join('; '):''),gap>0||panelFailures.length>0);
+   }catch(e){failures++;status('Live sync delayed · retrying automatically.',true);console.warn('RM shared data refresh failed',e)}
    finally{busy=false;if(queued){queued=false;setTimeout(()=>refresh(true),1000)}}
  }
- window.rmV503RefreshAll=()=>refresh(true);
+ window.rmV503RefreshAll=()=>{rmInvalidateReads();return refresh(true)};
  function boot(){
-   setTimeout(()=>refresh(true),2200);
+   setTimeout(()=>refresh(false),30000);
    setInterval(()=>refresh(false),60000);
    let focusTimer;const onResume=()=>{clearTimeout(focusTimer);focusTimer=setTimeout(()=>refresh(false),250)};
    window.addEventListener('focus',onResume);
    document.addEventListener('visibilitychange',()=>{if(!document.hidden)onResume()});
    if(window.supabase?.createClient){
      let timer;const client=window.supabase.createClient(SB_URL,SB_KEY),channel=client.channel('rm-shared-operational-refresh');
-     ['agent_profiles','agent_assignments','amanda_activities','call_logs','rm_followups','lp_flags','break_breads','tier_migrations','health_snapshots','powerbi_import_log'].forEach(table=>channel.on('postgres_changes',{event:'*',schema:'public',table},()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(false),600)}));
+     ['agent_profiles','agent_assignments','amanda_activities','call_logs','rm_followups','lp_flags','break_breads','tier_migrations','health_snapshots','powerbi_import_log'].forEach(table=>channel.on('postgres_changes',{event:'*',schema:'public',table},()=>{clearTimeout(timer);timer=setTimeout(()=>{rmInvalidateReads();last='';refresh(false)},1500)}));
      channel.subscribe();
    }
  }

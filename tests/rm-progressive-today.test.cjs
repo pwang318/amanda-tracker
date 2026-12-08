@@ -3,7 +3,7 @@ const src=fs.readFileSync(require.resolve('../ui/daily-execution-coaching.js'),'
 const start=src.indexOf("const coreNames="),end=src.indexOf('\nlet rmImportSummary',start);
 function setup({read,portfolio,morning=async()=>({rows:[{Category:'Follow-up','Agent / Item':'Verified partner'}]})}){
  const paints=[],status={textContent:''},els={execSourceStatus:status,rm350Workboard:{classList:{add(){},remove(){}}},execCategoryGrid:{children:[1]}};
- const ctx={console:{warn(){}},AbortController,setTimeout:(fn,ms)=>{const id=setTimeout(fn,ms>=30000?5000:ms/1000);id.unref();return id},clearTimeout,document:{hidden:true},
+ const ctx={console:{warn(){}},AbortController,setTimeout:(fn,ms)=>{const id=setTimeout(fn,ms/1000);id.unref();return id},clearTimeout,document:{hidden:true},
   $:id=>els[id],window:{rmV440GetPortfolioData:portfolio,rmV462LoadMorningRows:morning},
   sbFetch:read,COACHING_START:'2026-11-09',iso:()=> '2026-12-08',addDays:()=> '2026-12-29',mount(){},activeFor(){return []},render(){paints.push({activities:[...ctx.activities],queue:[...ctx.queue],fullVerified:ctx.fullVerified,work:[...ctx.fullWork]})},
   paintWaiting(){},refreshBusinessResults:async()=>{},blocks:[],activities:[],queue:[],completedQueue:[],sourceWarnings:[],supplementVerified:{},supplementDay:null,fullWork:[],fullVerified:false,loaded:false,working:false,lastVerifiedRefresh:null};
@@ -41,7 +41,7 @@ test('shared GETs coalesce, isolate result objects, and never reuse pre-write re
  vm.createContext(ctx);vm.runInContext(source+';this.read=sbFetch;',ctx);
  const a=ctx.read('activity'),b=ctx.read('activity');assert.equal(calls,1);
  pending[0].resolve([{id:1}]);const [aa,bb]=await Promise.all([a,b]);aa[0].id=9;assert.equal(bb[0].id,1);
- const old=ctx.read('activity');const write=ctx.read('activity',{method:'PATCH'});const fresh=ctx.read('activity');assert.equal(calls,4);
+ await new Promise(r=>setImmediate(r));const old=ctx.read('activity');const write=ctx.read('activity',{method:'PATCH'});const fresh=ctx.read('activity');assert.equal(calls,4);
  pending[1].resolve([]);pending[2].resolve({});pending[3].resolve([{id:2}]);await Promise.all([old,write]);assert.equal((await fresh)[0].id,2);
  const custom=ctx.read('activity',{headers:{Authorization:'custom'}});assert.equal(calls,5);pending[4].resolve([]);await custom;
 });
