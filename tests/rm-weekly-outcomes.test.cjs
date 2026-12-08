@@ -41,3 +41,18 @@ const read=new Function('iso','sbFetch',txnCode+'return rmReadLatestTransactions
  state=await read(true);assert.equal(state.ctc.outstanding,0);assert.equal(state.ctc.completed,2);assert.equal(state.contract.outstanding,0);
  console.log('PASS transaction latest-batch, duplicate, role, correct agent, placeholder and both-side completion fixtures');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// Background refreshes preserve existing Tuesday cards and unsaved selections.
+const refreshHtml=fs.readFileSync('index.html','utf8');
+const tuesday=refreshHtml.slice(refreshHtml.indexOf('let rmV319RenderSeq=0,'),refreshHtml.indexOf('if(!window.__rmTuesdayAutoRefresh)'));
+(async()=>{
+ let paints=0,reads=0,dirty=false,next={rows:[{id:1}]};const host={querySelector:s=>s==='[data-class-dirty]'?(dirty?{}:null):{},contains:()=>false,classList:{contains:()=>true,add:()=>{}},innerHTML:''};
+ const ctx={document:{getElementById:()=>host,activeElement:{}},state:async()=>{reads++;return next},renderCurrent:()=>paints++,S:{},console};
+ const run=vm.runInNewContext(tuesday+';render',ctx);
+ await Promise.all([run(),run()]);assert.equal(reads,1);assert.equal(paints,1);
+ await run();assert.equal(paints,1);
+ next={rows:[{id:2}]};dirty=true;await run();assert.equal(paints,1);
+ dirty=false;await run();assert.equal(paints,2);
+ assert(refreshHtml.includes('setInterval(()=>refresh(false),60000)'));
+ console.log('PASS RM quiet refresh and Tuesday draft preservation');
+})().catch(err=>{console.error(err);process.exitCode=1});

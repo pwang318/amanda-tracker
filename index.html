@@ -10158,7 +10158,7 @@ async function wp18EnsureStrategicOwnership(name,p){
     /* v454: never overwrite an explicit Amanda/Nyny assignment with automatic strategic routing. */
     if(exact.rm==="Amanda"||exact.rm==="Nyny"){cacheOwnershipRow(exact);return false;}
     const affiliate=v76IsStrategicPartner(name,p);
-    const payload={agent_name:exact.agent_name||name,lp:affiliate?"Unassigned":((exact.lp&&exact.lp!=="__REMOVED__")?exact.lp:"Unassigned"),rm:"Nyny",priority:!!exact.priority,added:!!exact.added,level:affiliate?"C":(exact.level||((p&&p.tier)||"C"))};
+    const payload={agent_name:exact.agent_name||name,lp:exact.lp||"Unassigned",rm:"Nyny",priority:!!exact.priority,added:!!exact.added,level:affiliate?"C":(exact.level||((p&&p.tier)||"C"))};
     if(exact.closed_past_year!==undefined)payload.closed_past_year=exact.closed_past_year;
     await sbFetch("agent_assignments?on_conflict=agent_name",{method:"POST",prefer:"resolution=merge-duplicates,return=minimal",body:JSON.stringify(payload)});
     cacheOwnershipRow(payload);
@@ -17109,10 +17109,25 @@ function renderCurrent(){
   host.innerHTML='<section class="rm-v312-card"><div class="rm-v312-head"><div><h3>Tuesday listing-agent updates</h3><p class="rm-v312-subtitle">Outstanding calls and next actions</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><label style="font-size:10px;font-weight:800;color:#5B4B78">WORKING AS <select id="rmV318Operator" onchange="rmV318SetOperator(this.value)" style="margin-left:5px;border:1px solid #CFC3E7;border-radius:8px;padding:7px 9px;background:#fff;color:#4B3675"><option>Amanda</option><option>Nyny</option></select></label><button type="button" class="rm-v313-save-class" onclick="rmV318ExportCalls()">Export RM calls</button><div class="rm-v312-summary">'+due+' due · '+complete+' done · '+cleared+' cleared · '+issues+' review</div></div></div>'+ (rows||'<div class="rm-v312-empty">No outstanding listing-agent updates this week. Completed and cleared items remain in the export history.</div>')+'</section>';rmApplyCoverage(rmCoveragePerson(),false);
   const badge=document.getElementById('rmV1TuesdayBadge');if(badge){badge.textContent=String(due);badge.title=due+' outstanding listing-agent update'+(due===1?'':'s')+' this week';window.dispatchEvent(new Event('rm-outstanding-changed'))}
 }
-let rmV319RenderSeq=0;async function render(){const host=document.getElementById('rm-v1-tuesday-host');if(!host)return;const seq=++rmV319RenderSeq;try{const next=await state();if(seq!==rmV319RenderSeq)return;S=next;renderCurrent();host.classList.add('rm-v319-ready')}catch(e){console.error('RM Tuesday render failed',e);if(seq!==rmV319RenderSeq)return;host.innerHTML='<section class="rm-v312-card"><div class="rm-v312-empty">Tuesday Updates could not load. Refresh once; if this remains, verify the RM weekly list in Core Team Weekly Data Hub.</div></section>';host.classList.add('rm-v319-ready')}}
-if(!window.__rmTuesdayAutoRefresh){window.__rmTuesdayAutoRefresh=true;document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});window.addEventListener('focus',()=>{if(!document.hidden)render()});setInterval(()=>{if(!document.hidden)render()},60000)}
+let rmV319RenderSeq=0,rmTuesdaySignature='',rmTuesdayPending=null;
+async function render(){
+ const host=document.getElementById('rm-v1-tuesday-host');if(!host)return;
+ if(rmTuesdayPending)return rmTuesdayPending;
+ const seq=++rmV319RenderSeq;
+ rmTuesdayPending=(async()=>{
+  try{
+   const next=await state();if(seq!==rmV319RenderSeq)return;
+   const signature=JSON.stringify(next);
+   if(host.querySelector('[data-class-dirty]')||host.contains(document.activeElement)&&document.activeElement.matches('select,input,textarea'))return;
+   if(signature===rmTuesdaySignature&&host.classList.contains('rm-v319-ready')&&host.querySelector('.rm-v312-card'))return;
+   S=next;renderCurrent();rmTuesdaySignature=signature;host.classList.add('rm-v319-ready');
+  }catch(e){console.error('RM Tuesday render failed',e);if(seq!==rmV319RenderSeq)return;rmTuesdaySignature='';if(host.classList.contains('rm-v319-ready'))return;host.innerHTML='<section class="rm-v312-card"><div class="rm-v312-empty">Tuesday Updates could not load. Refresh to retry.</div></section>';host.classList.add('rm-v319-ready')}
+ })().finally(()=>{rmTuesdayPending=null});
+ return rmTuesdayPending;
+}
+if(!window.__rmTuesdayAutoRefresh){window.__rmTuesdayAutoRefresh=true;let timer;const refreshTuesday=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(!document.hidden)render()},250)};document.addEventListener('visibilitychange',refreshTuesday);window.addEventListener('focus',refreshTuesday);setInterval(refreshTuesday,60000)}
   window.rmV312RenderTuesday=render;window.rmEnsureTuesdayUpdates=render;window.v265RefreshListingUpdates=render;
-window.rmV313ListingClassDirty=function(sel){const wrap=sel&&sel.closest('.rm-v312-actions'),btn=wrap&&wrap.querySelector('.rm-v313-save-class');if(btn){btn.classList.remove('saved');btn.disabled=false;btn.textContent='Save status'}};
+window.rmV313ListingClassDirty=function(sel){const wrap=sel&&sel.closest('.rm-v312-actions'),btn=wrap&&wrap.querySelector('.rm-v313-save-class');if(btn){wrap.dataset.classDirty='true';btn.classList.remove('saved');btn.disabled=false;btn.textContent='Save status'}};
 window.rmV313SaveListingClass=async function(enc,btn){
   const key=decodeURIComponent(enc||''),wrap=btn&&btn.closest('.rm-v312-actions'),sel=wrap&&wrap.querySelector('.rm-v312-class'),value=sel&&sel.value;
   if(!value){if(btn){btn.disabled=false;btn.textContent='Choose status'}return}
@@ -17123,7 +17138,7 @@ window.rmV313SaveListingClass=async function(enc,btn){
     const agent=row?(meta(row.notes,'TUE_CONTACT_NAME')||meta(row.notes,'TXN_CLIENT')):'Tuesday listing classification';
     const rawTx=row&&meta(row.notes,'TXN_KEY'),pk=row&&meta(row.notes,'TUE_PLAN_KEY'),mk=rowMatchKey(row);
     await sbFetch('amanda_activities',{method:'POST',prefer:'return=minimal',body:JSON.stringify({agent_name:agent||'Tuesday listing classification',act_type:CLASS,act_date:(typeof localDateStr==='function'?localDateStr(new Date()):new Date().toISOString().slice(0,10)),outcome:'Updated',notes:(rawTx?tag('TXN_KEY',rawTx):'')+tag('CLASS_KEY',saveKey)+(mk&&value!=='NOT_MOVING_FORWARD'?tag('MATCH_KEY',mk):'')+(pk?tag('TUE_PLAN_KEY',pk):'')+tag('TUE_SIDE','LISTING')+tag('TUE_CLASS',value)+' Persistent listing-side classification for this active loan.',follow_up_date:null})});
-    S.classes=S.classes||{};S.classes[saveKey]=value;if(mk)S.classes[mk]=value;renderCurrent();try{if(typeof window.v350RefreshBoard==='function')window.v350RefreshBoard()}catch(e){}
+    S.classes=S.classes||{};S.classes[saveKey]=value;if(mk)S.classes[mk]=value;if(wrap)delete wrap.dataset.classDirty;renderCurrent();try{if(typeof window.v350RefreshBoard==='function')window.v350RefreshBoard()}catch(e){}
   }catch(e){console.error('Listing-side Tuesday classification save failed',e);if(btn){btn.disabled=false;btn.textContent='Retry save';btn.title=e&&e.message?e.message:''}alert('Could not save this status: '+((e&&e.message)||'Unknown error')+'. Please retry.')}finally{if(sel)sel.disabled=false}
 };
 window.rmV312Classify=function(enc,value,el){if(el){el.value=value;window.rmV313ListingClassDirty(el)}};
@@ -17451,7 +17466,7 @@ window.rmSmartEnsureStrategicProfile=async function(name,opts){
   else{payload.agent_name=name;await sbProfileWrite('agent_profiles','POST',payload);p=payload;}
   const assigns=await sbFetch('agent_assignments?agent_name=ilike.'+encodeURIComponent(name)+'&select=*&limit=20').catch(()=>[]);
   const existing=(assigns||[]).find(r=>key(r.agent_name)===key(name)&&String(r.lp||'')!=='__REMOVED__')||null;
-  const own={agent_name:(existing&&existing.agent_name)||name,rm:'Nyny',lp:'Unassigned',priority:!!(existing&&existing.priority),added:existing&&existing.added!==undefined?!!existing.added:true,level:(existing&&existing.level)||''};
+  const own={agent_name:(existing&&existing.agent_name)||name,rm:'Nyny',lp:(existing&&existing.lp)||'Unassigned',priority:!!(existing&&existing.priority),added:existing&&existing.added!==undefined?!!existing.added:true,level:(existing&&existing.level)||''};
   await sbFetch('agent_assignments?on_conflict=agent_name',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:JSON.stringify(own)}).catch(()=>{});
   try{if(typeof cacheOwnershipRow==='function')cacheOwnershipRow(own)}catch(e){}
   const prospects=await sbFetch('outreach_prospects?agent_name=ilike.'+encodeURIComponent(name)+'&select=id,agent_name,status&limit=20').catch(()=>[]);
@@ -21882,7 +21897,7 @@ window.rm494CallBrief=function(r,kind){
   'use strict';
   var lastSignature='',inFlight=false,lastMonth='';
   function monthKey(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
-  async function refreshLeadCounter(force){
+  async function refreshLeadCounter(force,scoreAlreadyLoaded){
     if(inFlight||document.visibilityState==='hidden')return;
     if(typeof sbFetch!=='function'||typeof window.rmV428RenderOfficialScorecard!=='function')return;
     inFlight=true;
@@ -21897,7 +21912,7 @@ window.rm494CallBrief=function(r,kind){
       var changed=signature!==lastSignature||lastMonth!==month;
       if(!changed&&!force)return;
       lastSignature=signature;lastMonth=month;
-      await window.rmV428RenderOfficialScorecard(true);
+      if(!scoreAlreadyLoaded)await window.rmV428RenderOfficialScorecard(true);
       // The home referral tiles read this shared scorecard object.
       // Update them immediately rather than waiting for a MutationObserver.
       var data=window.rmV429ScoreData;
@@ -21919,8 +21934,9 @@ window.rm494CallBrief=function(r,kind){
   function boot(){
     refreshLeadCounter(true);
     /* Removed periodic refresh; focus, visibility and explicit refresh remain. */
-    window.addEventListener('focus',function(){refreshLeadCounter(true);});
-    document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')refreshLeadCounter(true);});
+    let focusTimer;const onResume=()=>{clearTimeout(focusTimer);focusTimer=setTimeout(()=>refreshLeadCounter(false),250)};
+    window.addEventListener('focus',onResume);
+    document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')onResume();});
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});
   else boot();
@@ -21947,10 +21963,7 @@ async function refresh(){
 }
 window.rmV495RefreshOutstanding=refresh;
 function init(){
- setTimeout(refresh,1800);
- window.addEventListener('focus',refresh);
- document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')refresh()});
- /* periodic refresh is owned by rm-v503-shared-data-health */
+ /* Initial, resume and periodic refresh are owned by rm-v503-shared-data-health. */
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
@@ -22074,7 +22087,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script id="rm-v503-shared-data-health">
 (function(){
  'use strict';
- let last='',busy=false,queued=false;
+ let last='',busy=false,queued=false,lastFull=0;
  const date=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'unavailable'};
  function status(message,warn){
    let x=document.getElementById('rm-v503-sync-indicator');
@@ -22082,7 +22095,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    x.style.borderColor=warn?'#e7ba7f':'#d8cde9';x.style.background=warn?'#fff8ed':'#fff';x.textContent=message;
  }
  async function refresh(force){
-   if(busy){queued=true;return;}if(document.visibilityState==='hidden'||document.activeElement?.matches('input,textarea,select,[contenteditable=true]')||['contacts','history'].includes(document.body?.dataset?.rmTab))return;busy=true;
+   if(busy){queued=queued||!!force;return;}if(document.visibilityState==='hidden'||document.activeElement?.matches('input,textarea,select,[contenteditable=true]')||['contacts','history'].includes(document.body?.dataset?.rmTab))return;busy=true;
    try{
      if(typeof sbFetch!=='function')throw Error('Shared database connection unavailable');
      const d=new Date(),month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';
@@ -22109,18 +22122,18 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
      const gap=Math.max(0,classified-unique.size-(acknowledged?4:0));
      const signature=[members.map(p=>[p.agent_name,p.powerbi_level,p.retained,p.relationship_status,p.do_not_contact,p.closes_past_year].join('~')).sort().join('|'),imports[0]?.imported_at,leads.map(l=>[l.lead_key,l.date_added,l.lp_user,l.status].join('~')).sort().join('|')].join('#');
      const panelFailures=[];
-     if(force||signature!==last){
+     if(force||signature!==last||Date.now()-lastFull>=120000){
        const panels=[
          ['Power BI',()=>typeof window.rmV453RefreshPowerBi==='function'?window.rmV453RefreshPowerBi(true):null],
          ['Scorecard',()=>typeof window.rmV428RenderOfficialScorecard==='function'?window.rmV428RenderOfficialScorecard(true):null],
-         ['Velocify leads',()=>typeof window.rmV494RefreshLeads==='function'?window.rmV494RefreshLeads(true):null],
+         ['Velocify leads',()=>typeof window.rmV494RefreshLeads==='function'?window.rmV494RefreshLeads(false,true):null],
          ['RM snapshot',()=>typeof window.v23LoadAmandaSnapshot==='function'?window.v23LoadAmandaSnapshot(true):null],
          ['Today and outstanding',async()=>{if(typeof window.rmV495RefreshOutstanding==='function')await window.rmV495RefreshOutstanding();if(typeof window.rmRefreshExecutionCoaching==='function')await window.rmRefreshExecutionCoaching();}],
          ['Director Hub',()=>typeof window.rmRefreshOpenDirectorHub==='function'?window.rmRefreshOpenDirectorHub():null],
          ['Portfolio',()=>document.getElementById('view-portfolio')?.classList.contains('active')&&typeof window.loadPortfolioReview==='function'?window.loadPortfolioReview():null]
        ];
        for(const panel of panels){try{await panel[1]()}catch(panelError){panelFailures.push(panel[0]+': '+String(panelError&&panelError.message||panelError));console.warn('RM '+panel[0]+' refresh error',panelError)}}
-       if(!panelFailures.length)last=signature;else last='';
+       if(!panelFailures.length){last=signature;lastFull=Date.now();}else last='';
      }
      status('Shared data: '+(gap?'reconciliation required':'synced')+' · Power BI '+date(latest)+' · '+raw+' source rows ('+unclassified+' unclassified) / '+unique.size+' classified matched profiles'+(acknowledged?' (4 user-confirmed exclusions)':gap?' ('+gap+' unmatched)':'')+' · Velocify '+date(velStamp?.[0]?.created_at)+' · checked '+date(Date.now())+(panelFailures.length?' · Panel refresh errors: '+panelFailures.join('; '):''),gap>0||panelFailures.length>0);
    }catch(e){last='';status('Shared data refresh FAILED — displayed totals may be stale. '+String(e&&e.message||e),true);console.warn('RM shared data refresh failed',e)}
@@ -22129,9 +22142,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  window.rmV503RefreshAll=()=>refresh(true);
  function boot(){
    setTimeout(()=>refresh(true),2200);
-   setInterval(()=>refresh(true),30000);
-   window.addEventListener('focus',()=>refresh(true));
-   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)});
+   setInterval(()=>refresh(false),60000);
+   let focusTimer;const onResume=()=>{clearTimeout(focusTimer);focusTimer=setTimeout(()=>refresh(false),250)};
+   window.addEventListener('focus',onResume);
+   document.addEventListener('visibilitychange',()=>{if(!document.hidden)onResume()});
    if(window.supabase?.createClient){
      let timer;const client=window.supabase.createClient(SB_URL,SB_KEY),channel=client.channel('rm-shared-operational-refresh');
      ['agent_profiles','agent_assignments','amanda_activities','call_logs','rm_followups','lp_flags','break_breads','tier_migrations','health_snapshots','powerbi_import_log'].forEach(table=>channel.on('postgres_changes',{event:'*',schema:'public',table},()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(true),600)}));
