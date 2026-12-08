@@ -112,16 +112,18 @@ async function quickSave(outcome){
  if(!name){$('rmFastStatus').textContent='Enter an agent first.';input?.focus();return}
  if(!save||!$('activityType')){$('rmFastStatus').textContent='Standard Log Activity form unavailable; refresh and retry.';return}
  if(outcome==='Meeting Scheduled'&&(!$('rmFastDate')?.value)){$('rmFastBooking').hidden=false;$('rmFastStatus').textContent='Choose the appointment date, then click Meeting booked again.';return}
+ // Do not replace a different partner's unfinished draft.
+ if($('agentInput').value.trim()&&$('agentInput').value.trim()!==name&&$('activityNotes')?.value.trim()&&!confirm('Discard the unfinished activity and start this prospecting call?'))return;
  // Use the established RM save pathway, retaining duplicate prevention, follow-up requirements and contact matching.
  $('agentInput').value=name;$('agentInput').dispatchEvent(new Event('input',{bubbles:true}));
  $('activityType').value='Cold Calls';$('activityType').dispatchEvent(new Event('change',{bubbles:true}));
  $('activityDate').value=iso();
  $('activityOutcome').value=outcome;$('activityOutcome').dispatchEvent(new Event('change',{bubbles:true}));
- $('activityNotes').value={'No answer':'No answer; attempted new-agent outreach.','Left voicemail':'Left voicemail for prospective Realtor.','Positive':'Connected live with prospective Realtor; discussed business.','Meeting Scheduled':'Spoke with agent and scheduled introductory meeting.'}[outcome];
+ $('activityNotes').value={'No answer':'No answer; attempted new-agent outreach.','Left voicemail':'Left voicemail for prospective Realtor.','Positive':'','Meeting Scheduled':'Meeting booked.'}[outcome];
  if($('activityRmAmanda'))$('activityRmAmanda').checked=true;if($('activityRmNyny'))$('activityRmNyny').checked=false;
  if($('activityOwner'))$('activityOwner').value='Amanda';
  if(outcome==='Meeting Scheduled'){$('followupDate').value=$('rmFastDate').value;if($('activityNextStepOwner'))$('activityNextStepOwner').value='Amanda'}
- const status=$('rmFastStatus');status.textContent='Submitting via validated Log Activity…';
+ const status=$('rmFastStatus');if(outcome==='Positive'){status.textContent='Add the conversation note, then save.';if($('rmFastLog')?.tagName==='DETAILS')$('rmFastLog').open=false;$('activityNotes').focus();$('activityNotes').scrollIntoView({block:'center',behavior:'smooth'});return}status.textContent='Saving…';
  const buttons=[...$('rmFastLog').querySelectorAll('[data-fast]')];buttons.forEach(b=>b.disabled=true);
  save.click();
  // No success claim until the native form clears its agent input after a successful save.
@@ -134,7 +136,7 @@ async function quickSave(outcome){
    await refresh(true);
    input.focus();return;
   }
-  if(retries>=40){clearInterval(p);buttons.forEach(b=>b.disabled=false);status.textContent='Check the standard activity form for validation errors before retrying.'}
+  if(retries>=40){clearInterval(p);buttons.forEach(b=>b.disabled=false);status.textContent='Check the activity form before retrying.'}
  },500);
 }
 async function reconcile(){

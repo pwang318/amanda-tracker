@@ -36,7 +36,7 @@ async function setup(page){
   if(method==='POST'||method==='PATCH'){
    if(table==='rm_weekly_growth'){const b=route.request().postDataJSON();selection={...selection,...b,revision:(selection?.revision||0)+1,updated_at:stamp};rows=[selection];writes++}
    else if(table==='rm_recovery_cases'){const b=route.request().postDataJSON();recoveries=[{id:'fixture-case',opened_at:stamp,revision:1,...b}];rows=recoveries;writes++}
-   else if(table==='amanda_activities'&&method==='POST'&&/^(Relationship Follow-up|Break Bread|Business Planning|Strategic Partner Meeting)$/.test(route.request().postDataJSON()?.act_type||'')){const b=route.request().postDataJSON();const saved={id:'fixture-rotation-'+activity.length,created_at:stamp,...b};activity.push(saved);rows=[saved];}
+   else if(table==='amanda_activities'&&method==='POST'&&/^(Relationship Follow-up|Break Bread|Business Planning|Strategic Partner Meeting|New Realtor Meeting)$/.test(route.request().postDataJSON()?.act_type||'')){const b=route.request().postDataJSON();const saved={id:'fixture-rotation-'+activity.length,created_at:stamp,...b};activity.push(saved);rows=[saved];}
    else if(table==='rm_lp_flags'){const b=route.request().postDataJSON();handoffs=[{id:'fixture-handoff',created_at:stamp,resolved:false,due_date:today,...b}];rows=handoffs;writes++}
    else{unexpectedWrites++;rows=[];}
   }else if(method==='GET')rows=filter(rows,url);
@@ -188,6 +188,41 @@ async function setup(page){
   await page.getByText('Outgoing RM → LP handoffs',{exact:true}).waitFor({state:'visible',timeout:15000});
   await page.getByRole('button',{name:'New handoff / introduction'}).waitFor({state:'visible'});
   console.log('PASS all ten primary worklist tiles navigate to their respective destinations');
+  await page.evaluate(()=>window.switchTab('log'));
+  await page.locator('#rmSimpleLog').waitFor({state:'visible'});
+  assert.equal(await page.locator('#rmAeLearning,#rmRelFields,#rmAeStaticLog').count(),0,'No duplicate logging form or coaching panel');
+  assert.equal(await page.locator('#rmFastLog').evaluate(e=>e.open),false,'Quick prospecting stays collapsed by default');
+  assert.equal(await page.locator('#rmLogOptional').evaluate(e=>e.open),false);
+  await page.locator('#rmLogShortcuts [data-type="New Realtor Meeting"]').click();
+  await page.locator('#agentInput').fill('Fixture New Booking');
+  await page.locator('#activityOutcome').selectOption('Meeting Scheduled');
+  assert(await page.locator('#followupDate').isVisible(),'Booking date shown');
+  assert.equal(await page.locator('#rmLogChecklist').isVisible(),false,'Booking must not require first meeting checklist');
+  assert.equal(await page.locator('#activityNextStepOwner').inputValue(),'Amanda');
+  await page.locator('#followupDate').fill(today);
+  const bookedResponse=page.waitForResponse(res=>res.url().includes('/rest/v1/amanda_activities')&&res.request().method()==='POST',{timeout:15000});
+  await page.locator('#logBtn').click();
+  const bookedPayload=(await bookedResponse).request().postDataJSON();
+  assert.equal(bookedPayload.outcome,'Meeting Scheduled');assert.equal(bookedPayload.follow_up_date,today);
+  assert(!String(bookedPayload.notes||'').includes('INTAKE PENDING'),'Booked is not an intake');
+  await page.waitForFunction(()=>document.getElementById('agentInput')?.value==='',null,{timeout:30000});
+  await page.locator('#rmLogShortcuts [data-type="New Realtor Meeting"]').click();
+  await page.locator('#agentInput').fill('Fixture New Held');
+  await page.locator('#activityOutcome').selectOption('Meeting Held');
+  assert(await page.locator('#rmLogChecklist').isVisible());assert.equal(await page.locator('#rmLogChecklist').evaluate(e=>e.open),false);
+  assert.equal(await page.locator('#followupDate').isVisible(),false);
+  await page.locator('#activityNotes').fill('Discussed buyer introductions and service expectations.');
+  await page.locator('#rmLogFollowToggle').check();await page.locator('#followupDate').fill(today);
+  const heldResponse=page.waitForResponse(res=>res.url().includes('/rest/v1/amanda_activities')&&res.request().method()==='POST',{timeout:15000});
+  await page.locator('#logBtn').click();
+  const heldPayload=(await heldResponse).request().postDataJSON();
+  assert.equal(heldPayload.outcome,'Meeting Held','A follow-up must never turn a held meeting into a follow-up-only activity');
+  assert.equal(heldPayload.follow_up_date,today);
+  await mobile.evaluate(()=>window.switchTab('log'));
+  await mobile.locator('#rmSimpleLog').waitFor({state:'visible'});
+  assert(await mobile.locator('#rmSimpleLog').evaluate(e=>e.scrollWidth<=e.clientWidth+2),'Compact form fits mobile');
+  console.log('PASS compact native logging, straightforward booking, held meeting with optional follow-up, and mobile layout');
+
   console.log('Browser uncaught errors (desktop/mobile): '+errors.length+'/'+mobileErrors.length+'; blocked unrelated fixture writes: '+unexpectedWrites);
   if(errors.length||mobileErrors.length)throw Error('Browser exceptions: '+[...new Set([...errors,...mobileErrors])].slice(0,8).join(' | '));
  }finally{await browser.close();server.close();}

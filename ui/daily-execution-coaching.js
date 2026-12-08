@@ -101,7 +101,7 @@ styles.textContent=[
 '#rmExecutionPlan .execListGuide{border:1px solid #e9dff4;border-radius:10px;background:#faf7fd;padding:12px 14px;margin:0 0 13px}',
 '#rmExecutionPlan .execListGuide p{font-size:13px;line-height:1.5;margin:4px 0}',
 '#rmExecutionPlan .execAssignmentAction{background:#fbf8ff;border:1px solid #ceb9e9;border-radius:11px;padding:15px;margin:12px 0}',
-'#rmExecutionPlan .execAssignmentAction[hidden]{display:none!important}',
+'#rmExecutionPlan .execAssignmentAction[hidden],#rmExecutionPlan .execAssignmentAction .execField[hidden]{display:none!important}',
 '#rmExecutionPlan .execAssignmentAction textarea{display:block;width:100%;box-sizing:border-box;min-height:68px;margin:5px 0 9px;border:1px solid #d9cde7;border-radius:7px;padding:8px}',
 '#rmExecutionPlan #execWhatsAppTemplate{margin:15px 0;scroll-margin-top:20px}',
 '#rmExecutionPlan #execWhatsAppTemplate input,#rmExecutionPlan #execWhatsAppTemplate select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #d9cde7;border-radius:7px}',
@@ -642,7 +642,7 @@ function openTask(q){
  let panel=$('execAssignmentAction');
  if(!panel){panel=document.createElement('section');panel.id='execAssignmentAction';panel.className='execAssignmentAction';list.before(panel)}
  panel.innerHTML='<div class="execRow"><div><strong>Complete assignment · '+safe(name||'Unassigned Realtor')+'</strong><p>'+safe(type)+'</p></div><button type="button" id="execAssignmentProfile">View Realtor profile</button></div>'+
- '<p><strong>Why here:</strong> '+safe(q.reason||'Saved outstanding assignment')+'</p>'+
+ (q.meeting?'':'<p><strong>Why here:</strong> '+safe(q.reason||'Saved outstanding assignment')+'</p>')+
  '<div class="execForm"><div class="execField"><span>Contact outcome</span><select id="execAssignmentOutcome" aria-label="Contact outcome"><option value="">Choose actual outcome</option><option>Talked</option><option>Voicemail</option><option>Text sent</option><option>No answer</option><option>Meeting scheduled</option><option>Completed non-call task</option></select></div><div class="execField"><span>Next follow-up date</span><input type="date" id="execAssignmentFollowup" aria-label="Next follow-up date"></div></div>'+
  '<div class="execField" style="display:flex!important;flex-direction:column;gap:4px"><span>Notes / next steps</span><textarea id="execAssignmentNotes" aria-label="Notes / next steps" style="display:block!important;visibility:visible!important;min-height:72px;width:100%;box-sizing:border-box" rows="3" maxlength="2000" placeholder="What happened and what needs to happen next?"></textarea></div>'+
  '<div class="execRow"><button type="button" id="execAssignmentSave">'+'Save activity and complete this assignment'+'</button><button type="button" id="execAssignmentCancel">Cancel</button></div><p role="status" id="execAssignmentStatus"></p>'+
@@ -654,14 +654,15 @@ function openTask(q){
  }
  $('execAssignmentProfile').onclick=()=>{if(name&&typeof window.openContactModal==='function')window.openContactModal(name);else if(typeof window.switchTab==='function')window.switchTab('contacts')};
  const outcomeControl=panel.querySelector('#execAssignmentOutcome'),followControl=panel.querySelector('#execAssignmentFollowup');
- if(q.meeting){outcomeControl.replaceChildren(...['','Talked','Voicemail','Text sent','No answer','Meeting scheduled','Meeting held','Meeting cancelled','Meeting rescheduled'].map(v=>{const o=document.createElement('option');o.value=v;o.textContent=v||'Choose actual outcome';return o}));$('execAssignmentSave').textContent='Save actual meeting activity';}
+ if(q.meeting)followControl.parentElement.style.cssText='';
+ if(q.meeting){outcomeControl.replaceChildren(...['','Meeting scheduled','Meeting held','Meeting rescheduled','Meeting cancelled','Talked','Voicemail','Text sent','No answer'].map(v=>{const o=document.createElement('option');o.value=v;o.textContent=v||'Choose actual outcome';return o}));$('execAssignmentSave').textContent='Save meeting';panel.querySelector('.execRow strong').textContent=name;panel.querySelector('.execRow p').textContent=type+' · Log outcome';panel.querySelector('#execAssignmentNotes').placeholder='Feedback, opportunity, or next step…';followControl.parentElement.hidden=true;}
  let selectedMeetingOutcome='';
  const hint=document.createElement('p');hint.setAttribute('role','status');hint.style.cssText='font-size:12px;color:#573877';followControl.parentElement.after(hint);
  outcomeControl.addEventListener('change',()=>{
-  const outcome=outcomeControl.value;if(q.meeting)selectedMeetingOutcome=outcome;
+  const outcome=outcomeControl.value;if(q.meeting){selectedMeetingOutcome=outcome;followControl.parentElement.hidden=!outcome;followControl.parentElement.querySelector('span').textContent=/scheduled|rescheduled/i.test(outcome)?'Meeting date':'Follow-up date (optional)';if(/held|cancelled/i.test(outcome)){followControl.value='';hint.textContent='';return;}}
   const advice=/voicemail|no answer|text sent/i.test(outcome)?'Leave voicemail if possible, send a text, and retry next working day.':/meeting scheduled/i.test(outcome)?'Confirm the scheduled meeting and track until held.':/talked/i.test(outcome)?'Ask for a buyer introduction or concrete commitment; enter any new lead in Velocify and coordinate with the LP.':'Record the actual result and any remaining commitment.';
-  hint.textContent=outcome?'Suggested next step: '+advice:'';
-  if(q.meeting&&/meeting scheduled|meeting rescheduled/i.test(outcome)){followControl.value='';hint.textContent='Enter the agreed meeting date; a booking is not counted as held.';return;}
+  hint.textContent=q.meeting?'':outcome?'Suggested next step: '+advice:'';
+  if(q.meeting&&/meeting scheduled|meeting rescheduled/i.test(outcome)){followControl.value='';hint.textContent='';return;}
   if(outcome&&outcome!=='Completed non-call task'&&!followControl.value){followControl.value=q.rotation&&!q.meeting&&outcome==='Talked'?addDays(iso(),q.cadence||30):nextWorkday(iso())||addDays(iso(),1)}
  });
  $('execAssignmentSave').onclick=async()=>{
@@ -670,7 +671,8 @@ function openTask(q){
   if(q.rotation&&outcome==='Completed non-call task'){status.textContent='Choose the actual contact outcome for this call.';return}
  
   if(!notes&&outcome==='Completed non-call task'){status.textContent='Describe the completed task before saving.';return}
-  if(outcome!=='Completed non-call task'&&(!follow||follow<iso()||!notes)){status.textContent='Record the result, next action and a current or future follow-up date before saving.';return}
+  if(q.meeting){const appointment=/meeting scheduled|meeting rescheduled/i.test(outcome);if(appointment&&(!follow||follow<iso())){status.textContent='Choose the meeting date.';return}if(/meeting held/i.test(outcome)&&!notes){status.textContent='Add a brief meeting note.';return}if(follow&&follow<iso()){status.textContent='Choose a current or future follow-up date.';return}}
+  else if(outcome!=='Completed non-call task'&&(!follow||follow<iso()||!notes)){status.textContent='Record the result, next action and a current or future follow-up date before saving.';return}
   button.disabled=true;status.textContent='Saving activity to the shared tracker…';
   try{
    const activityType=q.meeting&&type==='New Realtor Meeting'&&/^(Talked|Voicemail|Text sent|No answer)$/.test(outcome)?'New Realtor Outreach':/\bctc\b|clear[ -]?to[ -]?close/i.test(type)?'CTC Call':/new[ -]?contract|under contract/i.test(type)?'New Contract':/tuesday/i.test(type)?'Listing Agent Update':type;
@@ -863,14 +865,14 @@ function openMeetingPlan(scroll=true){
  if(!data){list.append(el('p','Verified assignment or outreach history unavailable. Refresh before choosing relationship meeting contacts.'));}
  else{
   const due=el('section');due.append(el('h3','Booked meetings · follow through'));
-  if(!data.outstanding.length)due.append(el('p','No unmatched bookings in the loaded meeting history.'));
-  for(const a of data.outstanding.slice(0,12)){const row=el('div');row.className='execNotice';row.append(el('strong',partnerLabel(a.agent_name)+' · '+a.act_type),el('p','Scheduled date: '+(a.follow_up_date||'Not recorded — confirm')+' · verify whether held, rescheduled or cancelled.'));const b=el('button','Log actual meeting outcome ↗');b.type='button';b.onclick=()=>openTask({rotation:true,meeting:true,agent_name:a.agent_name,activity_type:a.act_type,reason:'Existing booking; verify actual meeting outcome.'});row.append(b);due.append(row)}
+  if(!data.outstanding.length)due.append(el('p','No open bookings.'));
+  for(const a of data.outstanding.slice(0,12)){const row=el('div');row.className='execNotice';row.append(el('strong',partnerLabel(a.agent_name)+' · '+a.act_type),el('p','Booked: '+(a.follow_up_date||'Date not recorded')));const b=el('button','Log actual meeting outcome ↗');b.type='button';b.onclick=()=>openTask({rotation:true,meeting:true,agent_name:a.agent_name,activity_type:a.act_type,reason:'Existing booking; verify actual meeting outcome.'});row.append(b);due.append(row)}
   list.append(due);
   for(const type of ['Break Bread','Business Planning','Strategic Partner Meeting']){
    const section=el('section');section.append(el('h3',type+' · suggested invitations'));
    const candidates=data.lists[type]||[];
-   if(!candidates.length)section.append(el('p','No eligible assigned contact in this category right now. Do not invent a contact.'));
-   for(const p of candidates){const row=el('div');row.className='execNotice';row.dataset.meetingCandidate=p.sourceName;row.append(el('strong',p.name),el('p',p.reason),el('small','Purpose: '+meetingGuidance[type][0]),el('p','Goal: '+meetingGuidance[type][1]));const b=el('button','Log invitation or outcome ↗');b.type='button';b.onclick=()=>openTask({rotation:true,meeting:true,agent_name:p.sourceName,activity_type:type,reason:p.reason+' | '+meetingGuidance[type][0]+' | Goal: '+meetingGuidance[type][1]});row.append(b);section.append(row)}
+   if(!candidates.length)section.append(el('p','No suggested contacts right now.'));
+   for(const p of candidates){const row=el('div');row.className='execNotice';row.dataset.meetingCandidate=p.sourceName;row.append(el('strong',p.name),el('p',p.reason));const b=el('button','Log invitation or outcome ↗');b.type='button';b.onclick=()=>openTask({rotation:true,meeting:true,agent_name:p.sourceName,activity_type:type,reason:p.reason+' | '+meetingGuidance[type][0]+' | Goal: '+meetingGuidance[type][1]});row.append(b);section.append(row)}
    list.append(section);
   }
  }
@@ -892,7 +894,7 @@ function openMeetingPlan(scroll=true){
    prior.add(k);count++;
    const row=el('div');row.className='execNotice';row.dataset.meetingCandidate=n;
    const reason=sourceRow.querySelector('.v191-meta')?.textContent||'Qualified prospect from the existing meeting list';
-   row.append(el('strong',partnerLabel(n)),el('p',reason),el('small','Purpose: '+meetingGuidance['New Realtor Meeting'][0]),el('p','Goal: '+meetingGuidance['New Realtor Meeting'][1]));
+   row.append(el('strong',partnerLabel(n)),el('p',reason));
    const b=el('button','Log invitation or outcome ↗');b.type='button';b.onclick=()=>openTask({rotation:true,meeting:true,agent_name:n,activity_type:'New Realtor Meeting',reason:reason+' | '+meetingGuidance['New Realtor Meeting'][0]});row.append(b);prospectHost.append(row);
   }
   if(!count)prospectHost.append(el('p','No additional qualified first-meeting invitation is visible in the current prospect list.'));
@@ -932,7 +934,7 @@ function openActivityDetail(kind,scroll=true){
   if(typeof window.switchTab!=='function')return;
   window.switchTab('log');
   if(kind==='cold'){
-   const input=$('rmFastAgent')||$('agentInput');input?.focus();
+   if($('rmFastLog')?.tagName==='DETAILS')$('rmFastLog').open=true;const input=$('rmFastAgent')||$('agentInput');input?.focus();
   }else $('agentInput')?.focus();
  };
  if(scroll)detail.scrollIntoView({behavior:'smooth',block:'start'});
@@ -988,7 +990,7 @@ function showOutreachDetail(scroll=true){
  list.innerHTML='<section><strong>Daily prospecting target</strong><p>'+calls+' cold calls logged · '+Math.max(0,25-calls)+' remaining to minimum · Protect 60 minutes daily</p><button type="button" id="execOutreachStart">Log a call ↗</button></section>'+
  '<section><strong>Assigned outreach · '+assigned.length+'</strong>'+taskList('Assignments',assigned,'No outreach assignments are pending. Continue the daily 60-minute prospecting block.',false)+'</section>'+
  '<section><strong>Outreach activity today · '+saved.length+'</strong>'+(saved.length?'<ul>'+saved.slice().sort((a,b)=>Number(b.id||0)-Number(a.id||0)).slice(0,12).map(a=>'<li>'+safe(a.agent_name||'Agent not specified')+' · '+safe(a.act_type||'Activity')+' · '+safe(a.outcome||'')+'</li>').join('')+'</ul>':'<p>No outreach activity logged today.</p>')+'</section>';
- $('execOutreachStart').onclick=()=>{if(typeof window.switchTab==='function')window.switchTab('log');($('rmFastAgent')||$('agentInput'))?.focus()};
+ $('execOutreachStart').onclick=()=>{if(typeof window.switchTab==='function')window.switchTab('log');if($('rmFastLog')?.tagName==='DETAILS')$('rmFastLog').open=true;($('rmFastAgent')||$('agentInput'))?.focus()};
  list.querySelectorAll('.execTaskGo').forEach(button=>{button.onclick=()=>{const q=assigned[Number(button.dataset.index)];if(q)openTask(q)}});
  if(scroll)detail.scrollIntoView({behavior:'smooth',block:'start'});
 }

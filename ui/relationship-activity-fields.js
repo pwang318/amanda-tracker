@@ -1,163 +1,131 @@
-/* Compact relationship notes for RM assignment completion. */
+/* One compact native log form. Existing save, history, follow-up and ownership rules remain authoritative. */
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-const css=document.createElement('style');css.id='rmRelationshipNotesStyle';
-css.textContent=`
-#execAssignmentAction .rmRelField{margin:10px 0}
-#execAssignmentAction .rmRelLabel{display:block;font-size:12px;font-weight:650;color:#30313a;margin:0 0 7px}
-#execAssignmentAction .rmRelChoices{display:flex;flex-wrap:wrap;gap:7px 15px}
-#execAssignmentAction .rmRelChoices label{display:inline-flex;gap:5px;align-items:center;font-size:12px;font-weight:400;color:#333;white-space:normal;cursor:pointer}
-#execAssignmentAction .rmRelChoices input{accent-color:#685087;margin:0;width:auto!important}
-#execAssignmentAction #rmRelFields textarea{width:100%;min-height:52px;max-height:100px;background:#fff;border:1px solid #dddde3;border-radius:8px;padding:9px;box-sizing:border-box;font-size:12px}
-#execAssignmentAction #rmRelFields select,#execAssignmentAction #rmRelFields input[type=date]{width:100%;border:1px solid #dddde3;background:#fff;border-radius:8px;padding:9px;font-size:12px;box-sizing:border-box}
-#execAssignmentAction .rmRelGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-#execAssignmentAction #rmRelFields{padding:5px 0;border-top:1px solid #ebebee;margin-top:10px}
-#execAssignmentAction #rmRelFields[hidden],#execAssignmentAction #rmRelConversation[hidden]{display:none!important}
-#execAssignmentAction .rmRelError{font-size:12px;color:#a42740;margin-top:5px}
-#execAssignmentAction #execAssignmentNotes{display:none!important}
-#execAssignmentAction .rmRelOriginalNotes{display:none!important}
-@media(max-width:620px){#execAssignmentAction .rmRelGrid{grid-template-columns:1fr}#execAssignmentAction .rmRelChoices{gap:9px 12px}}
-`;document.head.append(css);
-const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const checklist=(name,options)=>'<div class="rmRelChoices">'+options.map(x=>'<label><input type="checkbox" name="'+name+'" value="'+escapeHtml(x)+'"> '+escapeHtml(x)+'</label>').join('')+'</div>';
-const selection=(id,opts)=>'<select id="'+id+'">'+opts.map(([value,label])=>'<option value="'+escapeHtml(value)+'">'+escapeHtml(label)+'</option>').join('')+'</select>';
-const isConversation=()=>['call-spoke','text-reply','meeting-held'].includes($('rmRelOutcome')?.value);
-const method=()=>document.querySelector('input[name="rmRelMethod"]:checked')?.value||'Call';
-function update(){
- const m=method(),out=$('rmRelOutcome');if(!out)return;
- const items=m==='Text'?[['text-pending','Sent — awaiting reply'],['text-reply','Meaningful reply received'],['text-ack','Acknowledgment only']]:m==='Meeting'?[['meeting-held','Meeting held'],['meeting-missed','Meeting not held']]:[['call-spoke','Spoke with agent'],['call-vm','Left voicemail'],['call-no','No answer']];
- const old=out.value;out.innerHTML=items.map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('');
- if(items.some(x=>x[0]===old))out.value=old;
- $('rmRelConversation').hidden=!isConversation();
- $('rmRelFields').hidden=false;
+const isMeeting=()=>/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Partner Meeting|Strategic Partner Meeting|Channel Meeting|Team \/ Office Presentation|Retention Meeting)$/.test($('activityType')?.value||'');
+const isHeld=()=>isMeeting()&&/^(Meeting Held|Positive)$/.test($('activityOutcome')?.value||'');
+const style=document.createElement('style');style.textContent=`
+#view-log #logNormalFields{max-width:850px;margin:0 auto}
+#view-log #rmSimpleLog{display:grid;gap:11px}
+#view-log #rmSimpleLog .form-row{margin:0!important;gap:12px!important}
+#view-log #rmSimpleLog .field{margin:0!important;min-width:0}
+#view-log #rmSimpleLog .field>label{font-size:12px!important;text-transform:none!important;letter-spacing:0!important;color:#41364c!important;margin-bottom:5px!important}
+#view-log #rmSimpleLog input:not([type=checkbox]),#view-log #rmSimpleLog select,#view-log #rmSimpleLog textarea{box-sizing:border-box;min-height:40px;font-size:14px!important;width:100%}
+#view-log #activityNotes{min-height:88px!important;height:auto!important}
+#view-log #rmLogShortcuts{display:flex;gap:6px;flex-wrap:wrap}
+#view-log #rmLogShortcuts button{padding:8px 12px;min-height:36px;border:1px solid #ded5e9;border-radius:7px;color:#583e7e;background:#fff;font-size:12px;cursor:pointer}
+#view-log #rmLogShortcuts button[aria-pressed=true]{background:#ede7f6;border-color:#9a81bc;color:#432b6c;font-weight:700}
+#view-log #rmLogHeading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:0}
+#view-log #rmLogHeading strong{font-size:18px;color:#29213d}
+#view-log #rmLogHeading button{font-size:12px}
+#view-log #rmSimpleLog details{border-top:1px solid #eee9f3;padding:9px 0 0;margin:0}
+#view-log #rmSimpleLog summary,#view-log #rmFastLog summary{font-size:12px;font-weight:650;color:#62468a;cursor:pointer}
+#view-log #rmSimpleLog details[open]>summary{margin-bottom:10px}
+#view-log #rmSimpleLog .rmLogHelp{font-size:12px;line-height:1.5;color:#625971;margin:6px 0}
+#view-log #rmSimpleLog #intakeBlock{border:0!important;padding:0!important;background:transparent!important;margin:0!important}
+#view-log #rmSimpleLog #intakeBlock .intake-block-title,#view-log #rmSimpleLog #intakeBlock .v161-first-meeting-standard{display:none!important}
+#view-log #rmSimpleLog #v333MeetingLaneHint,#view-log #rmSimpleLog #v332StrategicMeetingGuide,#view-log #rmSimpleLog #playbookHelperBox{display:none!important}
+#view-log #rmSimpleLog #activityWordCount{font-size:11px!important}
+#view-log #rmSimpleLog #followup-hint{display:none}
+#view-log #rmSimpleLog [hidden]{display:none!important}
+#view-log #rmSimpleLog #rmAeLog:has(#rmAeOwnerField[hidden]){display:none}
+#view-log #rmSimpleLog .rmLogFollowup{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#view-log #rmSimpleLog .rmLogFollowup #followupRow{display:block!important}
+#view-log #rmSimpleLog #rmLogFollowCheck{display:flex;gap:7px;align-items:center;font-size:13px;font-weight:600;color:#4d3a69}
+#view-log #rmSimpleLog #rmLogFollowCheck input{width:auto!important;margin:0}
+#view-log #rmFastLog{max-width:850px;margin:10px auto!important;padding:10px 14px!important}
+#view-log #rmFastLog[open] summary{margin-bottom:10px}
+#view-log #rmFastLog .rmFastStatus:empty{display:none}
+#view-log #rmFastLog h3,#view-log #rmFastLog p{display:none}
+#view-log #rmSimpleLog .rmLogNotesCaption{font-size:11px;color:#6a6076;margin:4px 0}
+#view-log #rmSimpleLog #rmAeFollowFields textarea{height:56px;min-height:56px}
+#view-log #logBtn{max-width:850px;display:block;margin:12px auto 0;width:100%;min-height:44px}
+@media(max-width:600px){#view-log #rmSimpleLog .form-row,#view-log #rmSimpleLog .rmLogFollowup{display:grid!important;grid-template-columns:1fr!important;gap:9px!important}#view-log #rmLogShortcuts button{flex:1 1 42%;text-align:center}#view-log #rmSimpleLog{gap:10px}}
+`;document.head.append(style);
+const field=id=>$(id)?.closest('.field');
+function make(tag,id,html=''){const e=document.createElement(tag);if(id)e.id=id;if(html)e.innerHTML=html;return e}
+let manualFollow=false, priorOutcome='',priorType='';
+function sync(){
+ const form=$('rmSimpleLog');if(!form)return;
+ const outcome=$('activityOutcome').value,type=$('activityType').value,meeting=isMeeting(),held=isHeld(),booked=outcome==='Meeting Scheduled',required=outcome==='Requires follow-up';
+ const changed=type!==priorType||outcome!==priorOutcome;if(changed){manualFollow=false;priorType=type;priorOutcome=outcome;}
+ const follow=$('rmLogFollowToggle'),box=$('rmLogFollowFields'),needs=booked||required||manualFollow;
+ follow.checked=needs;follow.disabled=booked||required;
+ $('rmLogFollowCheck').hidden=booked||required;
+ box.hidden=!needs;
+ if(needs){if(!$('activityNextStepOwner').value)$('activityNextStepOwner').value=$('activityOwner')?.value||'Amanda';$('followupRow').classList.add('show')}
+ else{$('followupDate').value='';$('activityNextStepOwner').value='';$('rmAeOwner').value='none';$('rmAeNext').value='';}
+ $('followupLabelText').textContent=booked?'Meeting date':'Follow-up date';
+ if(booked){$('rmAeOwner').value='none';$('rmAeNext').value='';}$('rmAeOwnerField').hidden=booked||!needs;
+ $('rmAeFollowFields').hidden=booked||!needs||$('rmAeOwner').value==='none';
+ $('rmLogChecklist').hidden=!(held&&type==='New Realtor Meeting');
+ $('rmLogNotesCaption').textContent=booked?'Optional — location or meeting purpose.':held?'What mattered to them? Any opportunity or next step?':'What happened? Agent feedback, opportunity or next step.';
+ if(changed){$('activityContactMethod').value=meeting&&held?'In Person':'Call';} 
+ const hint=$('notesReqHint'),count=$('activityWordCount');if(hint)hint.hidden=booked||held&&type==='New Realtor Meeting';if(count)count.hidden=booked||held&&type==='New Realtor Meeting';
+ $('rmLogShortcuts').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.type===type)));
+ $('rmLogOptional').querySelector('summary').textContent=meeting?'Meeting details & participants':'Additional details';
+ if(type==='Strategic Partner Meeting')$('rmLogOptional').open=true;
 }
 function mount(){
- const panel=$('execAssignmentAction'),native=$('execAssignmentNotes'),save=$('execAssignmentSave'),nativeOutcome=$('execAssignmentOutcome');
- if(!panel||!native||!save||!nativeOutcome||panel.querySelector('#rmRelFields'))return;
- const title=(panel.querySelector('.execRow p')?.textContent||'').toLowerCase();
- // Transaction and non-relationship tasks keep their existing specialized workflow.
- if(/ctc|clear.to.close|new contract|under contract|tuesday|transaction|portfolio plan|growth plan/.test(title))return;
- const originalLabel=native.closest('label');if(originalLabel)originalLabel.classList.add('rmRelOriginalNotes');
- const oldOutcome=nativeOutcome.closest('label');if(oldOutcome)oldOutcome.style.display='none';
- const wrap=document.createElement('section');wrap.id='rmRelFields';
- wrap.innerHTML='<div class="rmRelGrid"><div class="rmRelField"><span class="rmRelLabel">Contact method</span><div class="rmRelChoices">'+['Call','Text','Meeting'].map((x,i)=>'<label><input type="radio" name="rmRelMethod" value="'+x+'" '+(!i?'checked':'')+'> '+x+'</label>').join('')+'</div></div><div class="rmRelField"><label class="rmRelLabel" for="rmRelOutcome">Actual outcome</label><select id="rmRelOutcome"></select></div></div>'+
- '<div id="rmRelConversation">'+
- '<div class="rmRelField"><span class="rmRelLabel">What did you talk about?</span>'+checklist('rmRelTopics',['Buyer activity','Market conditions','Listings','Upcoming business','Relationship check-in'])+'</div>'+
- '<div class="rmRelField"><span class="rmRelLabel">What did you ask for?</span>'+checklist('rmRelAsks',['Buyer lead / referral','Break Bread','Business planning','Team meeting','Agent introduction','Other opportunity'])+'</div>'+
- '<div class="rmRelField"><label class="rmRelLabel" for="rmRelAskResult">What was the result?</label>'+selection('rmRelAskResult',[['','Select result'],['Lead received','Lead received'],['Potential opportunity','Potential opportunity'],['Agreed — needs scheduling','Agreed — needs scheduling'],['Scheduled','Scheduled'],['Interested — follow up','Interested — follow up'],['Declined','Declined'],['Nothing available now','Nothing available right now']])+'</div>'+
- '<div class="rmRelField"><span class="rmRelLabel">How can we help?</span>'+checklist('rmRelSupport',['Financing help','Preapproval','Buyer strategy','Schedule meeting','No need identified'])+'</div>'+
- '<div class="rmRelField"><label class="rmRelLabel" for="rmRelSummary">What did you learn? Any opportunities?</label><textarea id="rmRelSummary" maxlength="500" placeholder="Buyer activity, what the agent shared, and any opportunity or next action..."></textarea></div>'+
- '</div>'+
- '<div class="rmRelField"><label class="rmRelLabel" for="rmRelNext">Next step</label>'+selection('rmRelNext',[['','Choose next step'],['Follow up with agent','Follow up with agent'],['Schedule meeting','Schedule meeting'],['Follow up on referral','Follow up on referral'],['No further action','No further action']])+'</div>'+
- '<p id="rmRelError" class="rmRelError" role="alert" hidden></p>';
- native.parentElement.before(wrap);
- wrap.querySelectorAll('input[name="rmRelMethod"]').forEach(e=>e.addEventListener('change',update));
- $('rmRelOutcome').addEventListener('change',update);update();
- const nativeFollow=$('execAssignmentFollowup');
- if(nativeFollow?.closest('label'))nativeFollow.closest('label').querySelector('input').setAttribute('aria-label','Next follow-up date');
- save.addEventListener('click',event=>{
-  const val=$('rmRelOutcome')?.value||'',conversation=isConversation();
-  const all=name=>[...wrap.querySelectorAll('input[name="'+name+'"]:checked')].map(x=>x.value);
-  const topics=all('rmRelTopics'),asks=all('rmRelAsks'),support=all('rmRelSupport');
-  const result=$('rmRelAskResult').value,summary=$('rmRelSummary').value.trim(),next=$('rmRelNext').value;
-  const error=$('rmRelError');error.hidden=true;error.textContent='';
-  // Never trap an assignment behind additional optional fields. Preserve missing
-  // conversation details explicitly for director review instead of inventing an ask.
-  const gaps=[];
-  if(conversation&&!asks.length)gaps.push('opportunity request');
-  if(conversation&&!result)gaps.push('request result');
-  if(conversation&&!summary)gaps.push('conversation summary');
-  if(next&&next!=='No further action'&&!nativeFollow?.value)gaps.push('follow-up date');
-  if(gaps.length){error.textContent='Saved record will flag missing: '+gaps.join(', ')+'. Add these now for better coaching notes.';error.hidden=false;}
-  const outcomeMap={'call-spoke':'Talked','call-vm':'Voicemail','call-no':'No answer','text-pending':'Text sent','text-reply':'Talked','text-ack':'Text sent','meeting-held':'Completed non-call task','meeting-missed':'No answer'};
-  nativeOutcome.value=outcomeMap[val]||'No answer';
-  const detail=[
-   'Contact method: '+method(),
-   'Actual outcome: '+$('rmRelOutcome').selectedOptions[0].textContent,
-   ...(conversation?[
-     'Discussed: '+(topics.join(', ')||'Not specified'),
-     'Asked for: '+(asks.join(', ')||'Not documented'),
-     'Opportunity result: '+(result||'Not documented'),
-     'How we can help: '+(support.join(', ')||'Not specified'),
-     'What we learned: '+(summary||'Not documented')
-   ]:[]),
-   'Next step: '+(next||'Not specified')
-  ];
-  native.value=detail.join(' | ');
- },true);
-}
-let queued=false;
-function schedule(){if(queued)return;queued=true;queueMicrotask(()=>{queued=false;mount()})}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
-function start(){mount();new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true})}
-})();
+ const form=$('logNormalFields'),log=$('view-log');if(!form||!log||$('rmSimpleLog'))return;
+ const staticGuide=$('rmAeStaticLog'),fast=$('rmFastLog'),card=form.closest('.card');
+ const wrapper=make('div','rmSimpleLog');
+ // Reuse original controls (including all event listeners and database validation).
+ $('activityOutcome').querySelector('option[value=""]').textContent='Choose outcome';
+ for(const [value,label] of [['Meeting Held','Held'],['Meeting Scheduled','Booked']]){const opt=[...$('activityOutcome').options].find(o=>o.value===value);if(opt){opt.value=value;opt.textContent=label}}
+ const name=field('agentInput'),type=field('activityType'),date=field('activityDate'),outcome=field('activityOutcome'),notes=field('activityNotes'),method=field('activityContactMethod');
+ const rm=field('activityRmAmanda'),lp=field('activityLpAttendee'),owner=field('activityNextStepOwner'),focus=$('meetingFocusField'),lane=$('v333MeetingLane'),referred=$('referredByRow'),follow=$('followupRow');
+ const heading=form.querySelector('.card-title');heading?.remove();
+ const title=make('div','rmLogHeading','<strong>Log activity</strong><button class="btn-sm" type="button" id="rmLogFastOpen">Quick prospecting</button>');
+ const shortcuts=make('div','rmLogShortcuts','<button type="button" data-type="Agent Talk-to">Partner call</button><button type="button" data-type="New Realtor Meeting">New Realtor meeting</button><button type="button" data-type="Break Bread">Break Bread</button><button type="button" data-type="Cold Calls">Prospecting</button>');
+ const row=(...children)=>{const e=make('div');e.className='form-row';e.append(...children.filter(Boolean));return e};
+ const optional=make('details','rmLogOptional','<summary>Additional details</summary>');
+ optional.append(row(rm,lp),row(focus),lane,referred);
+ const checklist=make('details','rmLogChecklist','<summary>First meeting checklist (optional to complete now)</summary>');checklist.append($('intakeBlock'));
+ const strategic=$('v332StrategicMeetingGuide');if(strategic)optional.append(strategic);
+ const helper=$('playbookHelperBox');if(helper)optional.append(helper);
+ const followToggle=make('label','rmLogFollowCheck','<input type="checkbox" id="rmLogFollowToggle"> Add follow-up');
+ const followFields=make('div','rmLogFollowFields');followFields.className='rmLogFollowup';
+ followFields.append(follow,owner);
+ const ae=make('div','rmAeLog');ae.innerHTML='<div class="field" id="rmAeOwnerField"><label for="rmAeOwner">Follow-up type</label><select id="rmAeOwner"><option value="none">Routine check-in</option><option value="rm">Service issue · RM action</option><option value="lp">Service issue · LP action</option></select></div><div id="rmAeFollowFields" hidden class="field"><label for="rmAeNext">Action & agent update plan</label><textarea id="rmAeNext" placeholder="What needs to happen?"></textarea></div>';
+ const caption=make('div','rmLogNotesCaption');caption.className='rmLogNotesCaption';notes.append(caption);
+ const help=make('details','rmLogGuide','<summary>Conversation prompts</summary>');if(staticGuide){const original=staticGuide.querySelector('details');if(original){for(const child of [...original.children].filter(e=>e.tagName!=='SUMMARY'))help.append(child)}staticGuide.remove()}
+ // Keep native warnings, personal notes and offline queue visible.
+ const warnings=['offline-queue-badge','dedupWarn','doubleDialWarn'].map(k=>$(k)||form.querySelector('.'+k)).filter(Boolean);wrapper.append(title,shortcuts,...warnings,row(name,type));if($('personalNotesReminder'))wrapper.append($('personalNotesReminder'));wrapper.append(row(date,outcome,method),notes,followToggle,followFields,ae,optional,checklist,help);
+ form.prepend(wrapper);
+ // Remove empty old layout rows; original controls now live in the compact form.
+ for(const e of [...form.children])if(e!==wrapper&&e.classList.contains('form-row')&&!e.querySelector('input,select,textarea,button'))e.remove();
+ if(fast&&card){const details=make('details','rmFastLog','<summary>Quick prospecting</summary>');fast.removeAttribute('id');while(fast.firstChild)details.append(fast.firstChild);fast.replaceWith(details);card.after(details);$('rmLogFastOpen').onclick=()=>{details.open=true;details.scrollIntoView({block:'nearest',behavior:'smooth'});$('rmFastAgent')?.focus()}}
+ else $('rmLogFastOpen').hidden=true;
+ shortcuts.addEventListener('click',event=>{const b=event.target.closest('button[data-type]');if(!b)return;$('activityType').value=b.dataset.type;$('activityType').dispatchEvent(new Event('change',{bubbles:true}));if(isMeeting()){$('activityOutcome').value='';$('activityOutcome').dispatchEvent(new Event('change',{bubbles:true}))}else{$('activityContactMethod').value='Call'}$('agentInput').focus()});
+ ['activityType','activityOutcome'].forEach(id=>$(id).addEventListener('change',sync));
+ $('rmLogFollowToggle').onchange=function(){manualFollow=this.checked;sync()};
+ $('rmAeOwner').onchange=()=>{$('rmAeFollowFields').hidden=$('rmAeOwner').value==='none';if($('rmAeOwner').value==='rm')$('activityNextStepOwner').value='Amanda';else if($('rmAeOwner').value==='lp')$('activityNextStepOwner').value=''};
 
-
-/* RM Relationship-building approach: every agent conversation; no buyer data stored. */
-(function(){
-'use strict';
-const $=id=>document.getElementById(id);
-const style=document.createElement('style');style.textContent=String.raw`
-.rmAeReminder{border:1px solid #dfd6eb;border-left:3px solid #7651ae;background:#fbfafe;border-radius:11px;padding:12px 14px;margin:0 0 12px;color:#322b3d;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-.rmAeReminder strong{font-weight:700}.rmAeReminder p{margin:3px 0 8px;color:#666075;font-size:12px}
-.rmAeReminder details{margin-top:9px;border-top:1px solid #ebe5f1;padding-top:9px}
-.rmAeReminder summary{cursor:pointer;color:#62448b;font-weight:700}
-.rmAeReminder ol,.rmAeReminder ul{padding-left:20px;margin:8px 0}
-.rmAeReminder li{margin:6px 0}.rmAeReminder label{display:block;margin:8px 0 4px;font-weight:650;font-size:12px}
-.rmAeReminder select,.rmAeReminder textarea{width:100%;max-width:100%;box-sizing:border-box;background:white;border:1px solid #ddd4e7;border-radius:8px;padding:9px;color:#28232e;font:13px inherit}
-.rmAeReminder textarea{min-height:60px;resize:vertical}.rmAeReminder .rmAeFine{font-size:11px;color:#6c6277}
-@media(max-width:620px){.rmAeReminder{padding:11px;margin-bottom:10px}}
-`;document.head.appendChild(style);
-const guide='<details><summary>Open Relationship-building guide</summary>'+
-'<ol><li><b>Prepare:</b> Open the authorized pipeline separately. Review recent leads, pre-approvals and contracts, discussing each actual buyer individually with the agent. Do not enter buyer details here.</li>'+
-'<li><b>Ask for feedback:</b> What did the agent hear from each buyer? How was LP communication and buyer experience? What could we improve? What is the next step?</li>'+
-'<li><b>Find opportunities:</b> Any unhappy buyers or deals going sideways with another lender? Need a purchase-power review? Buyers unable to win offers (10 Ways to Win)? Need down-payment/closing-cost assistance (NFM FLEX if eligible)? Contingent buyers who may benefit from bridge/equity options? Financing is subject to qualification.</li>'+
-'<li><b>Own the handoff:</b> Decide if Amanda can resolve it or needs the LP. If LP involvement is needed, confirm they received it and verify action taken.</li>'+
-'<li><b>Close the gap:</b> Always circle back with the agent, confirm they understand and are satisfied; if unresolved, give a status update and keep the follow-up open.</li>'+
-'<li><b>Document:</b> Save meaningful relationship notes, who owns the next action and when it is due. Never store buyer names or financial details in this tracker.</li></ol></details>';
-function mount(){
- const log=$('view-log'),form=$('logNormalFields');if(form&&!$('rmAeLog')){
-  const panel=document.createElement('section');panel.className='rmAeReminder';panel.id='rmAeLog';
-  panel.innerHTML='<strong>Every agent conversation · Relationship-building approach</strong><p>Before: review the pipeline. During: ask about each buyer and business opportunities. After: log what you learned and close the loop.</p>'+guide+
-  '<label for="rmAeLearning">What did we learn or uncover? (agent-level information only)</label><textarea id="rmAeLearning" placeholder="Agent feedback, experience themes, opportunities; no buyer details"></textarea>'+
-  '<label for="rmAeOwner">Follow-up needed?</label><select id="rmAeOwner"><option value="none">No follow-up needed</option><option value="rm">Amanda / RM follow-up</option><option value="lp">LP action needed, then agent update</option></select>'+
-  '<div id="rmAeFollowFields" hidden><label for="rmAeNext">Action to take / agent update plan</label><textarea id="rmAeNext" placeholder="What needs doing, and when will you update the agent?"></textarea><p class="rmAeFine">Set the existing Follow-up date and Next Step Owner below. This remains open until LP action (if required) is verified AND the agent has been updated.</p></div>'+
-  '<p class="rmAeFine">Quick guide only. Buyer-specific pipeline stays in its authorized system.</p>';
-  form.prepend(panel);
-  $('rmAeOwner').addEventListener('change',function(){const need=this.value!=='none';$('rmAeFollowFields').hidden=!need;if(need){const out=$('activityOutcome');if(out){out.value='Requires follow-up';out.dispatchEvent(new Event('change',{bubbles:true}))}const step=$('activityNextStepOwner');if(step&&this.value==='rm')step.value='Amanda';} });
- }
- const week=$('view-week');if(week&&!$('rmAeToday')){
-  const panel=document.createElement('div');panel.id='rmAeToday';panel.className='rmAeReminder';
-  panel.innerHTML='<strong>Every agent call: Relationship-building approach</strong><p>Review their actual pipeline → discuss experience and opportunities → act → update the agent → document. Not just a general check-in.</p><button type="button" class="btn-sm" id="rmAeOpenLog">Open guide &amp; Log Activity</button>';
-  const anchor=week.querySelector('.v95-amanda-greeting');if(anchor)anchor.after(panel);else week.prepend(panel);
-  $('rmAeOpenLog').addEventListener('click',()=>{if(typeof window.switchTab==='function')window.switchTab('log');$('rmAeLog')?.scrollIntoView({block:'start',behavior:'smooth'})});
- }
+ // Save resets native inputs without dispatching change. Refresh the compact UI after save.
+ sync();
 }
 function install(){
  mount();
  if(typeof window.logActivity==='function'&&!window.logActivity.__rmAeWrapped){
   const original=window.logActivity;
   const wrapped=async function(){
-   const kind=$('rmAeOwner')?.value||'none',learning=($('rmAeLearning')?.value||'').trim(),next=($('rmAeNext')?.value||'').trim();
+   const kind=$('rmAeOwner')?.value||'none',notes=$('activityNotes'),raw=notes?.value||'',next=$('rmAeNext')?.value.trim()||'',outcome=$('activityOutcome')?.value;
+   const date=$('followupDate')?.value,owner=$('activityNextStepOwner');
+   if(($('rmLogFollowToggle')?.checked||kind!=='none')&&!date){window.toast?.('Choose a follow-up date.','error');return}
+   if(date&&owner&&!owner.value&&kind!=='lp')owner.value=$('activityOwner')?.value||'Amanda';
    if(kind!=='none'){
-    if(!learning||!next){if(typeof window.toast==='function')window.toast('Record the relationship feedback and next step before saving.','error');return;}
-    if(!$('followupDate')?.value){if(typeof window.toast==='function')window.toast('Set an agent follow-up date so the loop stays open.','error');return;}
-    const o=$('activityOutcome');if(o&&o.value!=='Requires follow-up'){o.value='Requires follow-up';o.dispatchEvent(new Event('change',{bubbles:true}))}
-    const owner=$('activityNextStepOwner');if(owner&&!owner.value){if(kind==='rm')owner.value='Amanda';else{if(typeof window.toast==='function')window.toast('Select the responsible LP as Next Step Owner.','error');return;}}
-    if(kind==='lp'&&owner&&['Amanda','Nyny',''].includes(owner.value)){if(typeof window.toast==='function')window.toast('Choose the LP responsible for action. Amanda still owns the agent update.','error');return;}
+    if(!raw.trim()||!next){window.toast?.('Add the issue and next action.','error');return}
+    if(kind==='lp'&&(!owner?.value||['Amanda','Nyny'].includes(owner.value))){window.toast?.('Choose the responsible LP.','error');return}
+    notes.value=raw+'\nAE FOLLOW-UP OPEN | '+(kind==='lp'?'LP action and verification needed; ':'RM action needed; ')+'Amanda to update agent and confirm satisfaction | Next: '+next;
    }
-   const notes=$('activityNotes');let originalNotes=notes?.value||'';
-   if(notes&&(learning||kind!=='none')){
-    const extra=['AE Review: '+(learning||'No new issue documented')];
-    if(kind!=='none')extra.push('AE FOLLOW-UP OPEN | '+(kind==='lp'?'LP action and verification needed; ':'RM action needed; ')+'Amanda to update agent and confirm satisfaction | Next: '+next);
-    notes.value=[originalNotes,...extra].filter(Boolean).join('\n');
+   try{return await original.apply(this,arguments)}
+   finally{
+    if(notes&&notes.value.includes('AE FOLLOW-UP OPEN'))notes.value=raw;
+    if(!$('agentInput')?.value){manualFollow=false;priorType='';priorOutcome='';if($('meetingFocus'))$('meetingFocus').value='Standard';if($('v333BuilderCompany'))$('v333BuilderCompany').value='';if($('v334StrategicCategory'))$('v334StrategicCategory').value='';if($('rmLogOptional'))$('rmLogOptional').open=false;if($('rmLogChecklist'))$('rmLogChecklist').open=false;sync()}
    }
-   try{const result=await original.apply(this,arguments);return result}
-   finally{if(notes&&notes.isConnected&&notes.value.includes('AE Review:'))notes.value=originalNotes;}
-  };wrapped.__rmAeWrapped=true;window.logActivity=wrapped;
+  };wrapped.__rmAeWrapped=true;window.logActivity=wrapped;if($('logBtn'))$('logBtn').onclick=()=>window.logActivity();
  }
-
  // A resolved LP task is NOT a resolved RM agent follow-up. Read the full
  // activity note; the visible follow-up list truncates that note.
  if(typeof window.confirmMarkHandled==='function'&&!window.confirmMarkHandled.__rmAeWrapped){
