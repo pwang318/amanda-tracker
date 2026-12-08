@@ -50,6 +50,15 @@ const accounts=[
    assert.equal(await hub.locator('#dhScorecard').count(),1);
    assert.equal(await hub.locator('#dhPriorities').getByText('Closed task').count(),0);
    assert.equal(await hub.getByText('Other Agent',{exact:true}).count(),0);
+   const next=hub.locator('#dhNextOutreach');
+   assert.equal(await next.getByRole('button',{name:'Prepare & log'}).count(),1);
+   await next.getByRole('button',{name:'Prepare & log'}).click();
+   assert.equal(await hub.getByLabel('Agent / partner').inputValue(),'Second Agent');
+   assert.equal(await hub.getByRole('heading',{name:'Conversation prep'}).count(),1);
+   assert.match(await hub.locator('.dhPrep').textContent(),/15 leads · 8 closings/);
+   assert.match(await hub.locator('.dhPrep').textContent(),/Conversation starter/);
+   await hub.getByRole('button',{name:'Cancel',exact:true}).click();
+
    await hub.locator('.dhScoreMetric').filter({hasText:'Referred leads MTD'}).click();
    assert.equal(await hub.locator('#dhScoreDetail').getByText('Lead Fixture',{exact:true}).count(),1);
    assert.equal(await hub.isVisible(),true);

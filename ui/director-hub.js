@@ -69,7 +69,7 @@ const style=E('style');style.textContent=`
 #directorHub .dhPill{display:inline-block;border-radius:99px;background:#efedf8;color:#504080;font-size:11px;font-weight:700;padding:3px 8px;margin:0 6px 5px 0}
 #directorHub .dhPill.dhLate{background:#fcece7;color:#9d3e29}
 #directorHub .dhProfileMetric{padding:10px;background:#f7f5fa;border:1px solid #e9e4ef;border-radius:9px;overflow-wrap:anywhere}#directorHub .dhProfileMetric strong{font-size:16px}#directorHub .dhTimeline{border-left:2px solid #e5dbf0;padding:9px 12px;margin:8px 0;background:#faf9fc;border-radius:0 8px 8px 0}#directorHub .dhNoteForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}#directorHub .dhNoteForm>label:has(textarea),#directorHub .dhNoteForm>details,#directorHub .dhNoteForm>.dhNotice,#directorHub .dhNoteForm>.dhFormStatus{grid-column:1/-1}@media(max-width:550px){#directorHub .dhNoteForm{grid-template-columns:minmax(0,1fr)}}#directorHub .dhNoteForm textarea{min-height:65px}#directorHub .dhProfile{background:#fff!important}#directorHub .dhPill.dhToday{background:#fff3d6;color:#77521b}
-#directorHub .dhTask{flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #eeedf4;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+#directorHub .dhPrep{grid-column:1/-1}#directorHub .dhPrep[hidden]{display:none}#directorHub .dhPrep h3{margin:0 0 4px}#directorHub .dhPrepQuestion{padding:10px 12px;background:white;border-radius:8px;border:1px solid #e3ddec;margin:8px 0}#directorHub .dhPrepQuestion strong{display:block}#directorHub .dhTask{flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #eeedf4;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 #directorHub .dhTask:last-child{border:0}
 #directorHub .dhTask>div:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
 #directorHub .dhTask strong{display:block}
@@ -288,7 +288,7 @@ function nextRelationshipReview(a){
  const base=[reviewBase,sharedContact].filter(dateValid).sort().at(-1);
  const category=latest?.details?.category||'',strategy=String(latest?.details?.recommendation||'').trim();
  const fallback=a.level==='B'?'Discuss current buyer pipeline, business goals and one specific growth opportunity.':'Check relationship satisfaction, current buyers and ways the team can support the partnership.';
- const action=strategy||fallback;
+ const action=(base===reviewBase&&strategy)||fallback;
  if(!base)return {date:today(),reason:'No dated contact or portfolio review recorded',action};
  if(latest&&base===reviewBase&&dateValid(latest.details?.nextReviewDate))return {date:latest.details.nextReviewDate,reason:category?'Reviewed plan · '+category:'Reviewed suggested date',action};
  return {date:suggestedReviewDate(a,base,latest?.details?.sentiment),reason:'Automatic relationship cadence'+(category?' · '+category:''),action};
@@ -305,9 +305,63 @@ function relationshipPriority(a,date=today()){
  return {reason:'Recently engaged',action:'Maintain the relationship; no urgent action inferred.',priority:4}
 }
 function proactiveAccounts(all,date=today()){return all.filter(a=>a.rm==='Nyny'&&relationshipPriority(a,date).priority<4).sort((a,b)=>relationshipPriority(a,date).priority-relationshipPriority(b,date).priority||lastInteraction(a).localeCompare(lastInteraction(b))||accountName(a.agent_name).localeCompare(accountName(b.agent_name)))}
+// Director-owned outreach only. Existing dated work takes precedence; a scheduled
+// partner meeting or open relationship commitment should not become duplicate work.
+function readyRelationshipOutreach(all,date=today()){
+ return proactiveAccounts(all,date).filter(a=>!allAccountItems(a).some(x=>!isClosed(x)&&['account','feedback','growth'].includes(x.kind))&&!(dateValid(a.next_meeting_date)&&a.next_meeting_date>=date));
+}
+function reviewQuestion(a,priority,review){
+ const history=recentInteractions(a),latest=history[0],sharedDate=String(a.last_meaningful_contact_date||'').slice(0,10);
+ const strategy=String(latest?.details?.recommendation||'');
+ const exact=strategy.match(/(?:^|\n)\s*Conversation focus:\s*([^\n]+)/i)?.[1];
+ if(priority.priority===0)return 'How has our team handled your concern so far? What still needs to be addressed?';
+ if(priority.priority===1)return 'How has business been lately? What is working well with our team, and where could we support you better?';
+ if(exact&&(!dateValid(sharedDate)||sharedDate<=interactionDate(latest)))return exact;
+ if(a.level==='B')return 'What are your goals and current buyer opportunities? Where can our team help you grow?';
+ return 'How are things going, and is there anything we can do to support your business or your buyers?';
+}
+function directorPrepModel(a){
+ const priority=relationshipPriority(a),review=nextRelationshipReview(a),latest=recentInteractions(a)[0];
+ const commitments=allAccountItems(a).filter(x=>!isClosed(x)&&x.kind!=='campaign').sort(byDue);
+ return {priority,review,latest,commitments,question:reviewQuestion(a,priority,review)};
+}
+const shortPrep=(value,max=300)=>{const text=String(value||'').trim().replace(/\s+/g,' ');return text.length>max?text.slice(0,max-1).trimEnd()+'…':text};
+const prepDate=value=>value?(window.SharedRelationshipHistory?.humanDate(value)||String(value).slice(0,10)):'Not recorded';
+function appendDirectorPrep(host,agent,opts={}){
+ const prep=E('section');prep.className='dhPrep dhQuiet';prep.hidden=true;host.append(prep);let generation=0;
+ const display=()=>{
+  const seq=++generation,a=(shared?.accounts||[]).find(x=>x.agent_name===agent.value);prep.replaceChildren();prep.hidden=!a;if(!a)return;
+  const {priority,review,latest,commitments,question}=directorPrepModel(a);
+  prep.append(E('h3','Conversation prep'),E('small',[accountName(a.agent_name),a.level||'Ungraded','LP: '+(a.lp||'Unassigned')].join(' · ')));
+  if(a.current_source)prep.append(E('small','Power BI · past 12 months: '+(a.total_leads_past_year??'Unknown')+' leads · '+(a.closes_past_year??'Unknown')+' closings'));
+  prep.append(E('strong',priority.reason),E('p',shortPrep(priority.priority<2?priority.action:review.action,400)),E('small','Suggested review: '+prepDate(review.date)+' · recommendation, not a commitment'));
+  if(latest)prep.append(E('small','Your latest '+(isPortfolioReview(latest)?'portfolio review':'interaction')+' · '+prepDate(interactionDate(latest))),E('p',shortPrep(latest.details.feedback||latest.notes)));
+  const q=E('div');q.className='dhPrepQuestion';q.append(E('small','Conversation starter'),E('strong',question));prep.append(q);
+  if(commitments.length){const details=E('details');details.open=true;details.append(E('summary','Existing actions & buyer follow-ups · '+commitments.length));commitments.forEach(x=>details.append(E('p',shortPrep(x.details?.action||x.title)+' · '+(x.lp_name||'Owner not recorded')+' · '+prepDate(x.due_date))));prep.append(details)}
+  if(a.birthday||a.personal_notes||a.co_marketing||a.next_meeting_date){const details=E('details');details.append(E('summary','Relationship context'),E('p',[a.birthday?'Birthday: '+a.birthday:null,a.personal_notes,a.co_marketing?'Recorded co-marketing arrangement':null,a.next_meeting_date?'Scheduled meeting: '+prepDate(a.next_meeting_date):null].filter(Boolean).join(' · ')));prep.append(details)}
+  if(window.SharedRelationshipHistory?.load){
+   const team=E('div');team.append(E('small','Checking latest shared RM / LP activity…'));prep.append(team);
+   window.SharedRelationshipHistory.load(a.agent_name).then(result=>{
+    if(seq!==generation||!prep.isConnected||!sessionToken||root.hidden)return;
+    const latestTeam=(result?.events||[]).filter(x=>['RM','LP'].includes(x.role)&&String(x.summary||'').trim()).sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')))[0];
+    team.replaceChildren();
+    if(!latestTeam){team.append(E('small','No shared RM / LP note returned.'));return}
+    team.append(E('small','Latest shared '+latestTeam.role+' activity · '+prepDate(latestTeam.date)),E('p',shortPrep(latestTeam.summary)));
+    if(latestTeam.date>interactionDate(latest||{})){
+     team.append(E('small','Newer team activity: confirm the latest outcome before using the earlier strategy.'));
+     const openAction=Boolean(String(latestTeam.action||'').trim())&&!/complete|resolved|closed/i.test(latestTeam.status||'');
+     if(priority.priority>=2){q.replaceChildren(E('small','Conversation starter · updated for newer team activity'),E('strong',openAction?'Has the team addressed the recent action, and is anything still needed from us?':'How did things go with our team since your recent conversation? What would be helpful next?'))}
+    }
+   }).catch(()=>{if(seq===generation&&prep.isConnected)team.replaceChildren(E('small','Shared team notes unavailable. Your existing Director notes are shown above.'))});
+  }
+  prep.append(outreachLinks(a),E('small','Log only the real conversation and agreed actions. No action is needed if the agent is satisfied.'));
+ };
+ return display;
+}
 function interactionForm(host,initial={},record=null){
  const f=E('form');f.className='dhNoteForm';const roster=shared?.accounts||[],names=roster.map(a=>a.agent_name);const current=record?.details||{};
  const agent=field(f,'Agent / partner',record?.agent_name||initial.agent||'','text',['',...names]);agent.required=true;const date=field(f,'Interaction date',current.interactionDate||initial.date||'','date');date.required=true;date.max=today();
+ const refreshPrep=initial.prep&&!record?appendDirectorPrep(f,agent):null;
  const type=field(f,'Interaction type',current.meetingType||initial.type||'Relationship check-in','text',meetingTypes);
  const sentiment=field(f,'Feedback sentiment',current.sentiment||initial.sentiment||'Not assessed','text',sentiments);
  const category=field(f,'Feedback category',current.category||initial.category||'General','text',feedbackCategories);
@@ -328,7 +382,7 @@ function interactionForm(host,initial={},record=null){
  const recommendation=field(extra,'Suggested strategy (review, not a commitment)',current.recommendation||initial.recommendation||'','textarea');
  const reviewDate=field(f,'Suggested next relationship review (not a promised follow-up)',current.nextReviewDate||initial.nextReviewDate||'','date');
  const reviewHint=E('small','Auto-suggested from the relationship tier and interaction date. Edit if needed; Team Shared includes the reviewed suggested date, never creates an outstanding commitment.');f.append(reviewHint);
- let manualReview=Boolean(reviewDate.value);const autoReview=()=>{if(!manualReview)reviewDate.value=suggestedReviewDate(roster.find(x=>x.agent_name===agent.value),date.value,sentiment.value)};reviewDate.onchange=()=>{manualReview=Boolean(reviewDate.value);if(!manualReview)autoReview()};agent.onchange=()=>{paintOwner();autoReview()};date.onchange=autoReview;sentiment.onchange=autoReview;autoReview();
+ let manualReview=Boolean(reviewDate.value);const autoReview=()=>{if(!manualReview)reviewDate.value=suggestedReviewDate(roster.find(x=>x.agent_name===agent.value),date.value,sentiment.value)};reviewDate.onchange=()=>{manualReview=Boolean(reviewDate.value);if(!manualReview)autoReview()};agent.onchange=()=>{paintOwner();autoReview();refreshPrep?.()};refreshPrep?.();date.onchange=autoReview;sentiment.onchange=autoReview;autoReview();
  const action=field(f,'Actual next action (leave blank if none)',current.action||initial.action||'','textarea');
  const actionDetails=E('details');actionDetails.className='dhSectionDetails';actionDetails.open=Boolean(current.action||initial.action||record?.kind==='feedback');actionDetails.append(E('summary','Follow-up owner, deadline & resolution (if needed)'));f.append(actionDetails);action.oninput=()=>{if(action.value.trim())actionDetails.open=true};const owner=field(actionDetails,'Responsible person',record?.lp_name||initial.owner||'Nyny','text',teamOwners);
  const due=field(actionDetails,'Follow-up date',record?.due_date||'','date');const urgency=field(actionDetails,'Urgency',current.urgency||'Routine','text',['Routine','Priority','Urgent']);
@@ -372,7 +426,7 @@ async function saveInteractions(forms){
  finally{busy=false;forms.forEach(m=>m.save.disabled=false)}
 }
 function logInteraction(a,host=null,record=null){
- const p=panel(record?'Review saved interaction':'Log interaction');p.id='dhWorkEditor';const m=interactionForm(p,{agent:a?.agent_name||'',date:record?'':today()},record);m.form.onsubmit=e=>{e.preventDefault();void saveInteractions([m])};attachEditor(p,host);
+ const p=panel(record?'Review saved interaction':'Log interaction');p.id='dhWorkEditor';const m=interactionForm(p,{agent:a?.agent_name||'',date:record?'':today(),prep:!record},record);m.form.onsubmit=e=>{e.preventDefault();void saveInteractions([m])};attachEditor(p,host);
 }
 function splitNoteEntries(raw,roster){
  const entries=[];let buffer=[];const flush=()=>{if(buffer.length){entries.push(buffer.join('\n').trim());buffer=[]}};
@@ -414,9 +468,17 @@ function renderHome(){
  const badges=E('div');badges.className='dhPrioritySummary';for(const [name,count,klass] of [['Overdue',overdue.length,'dhLate'],['Due today',dueToday.length,'dhToday']]){const label=E('span',count+' '+name.toLowerCase());label.className='dhPill'+(count?' '+klass:'');label.dataset.priority=name;badges.append(label)}priorities.append(badges);
  const due=[...overdue,...dueToday];if(!due.length)quiet(priorities,'Complete · no saved commitments due today.');else{due.slice(0,5).forEach(x=>taskCard(x,priorities));if(due.length>5){const rest=E('details');rest.className='dhSectionDetails';rest.append(E('summary','Show '+(due.length-5)+' more due actions'));due.slice(5).forEach(x=>taskCard(x,rest));priorities.append(rest)}}
  const scheduled=mine.filter(a=>a.next_meeting_date&&a.next_meeting_date>=date).sort((a,b)=>String(a.next_meeting_date).localeCompare(String(b.next_meeting_date)));if(scheduled.length){const meetings=E('details');meetings.className='dhSectionDetails';meetings.open=scheduled.some(a=>a.next_meeting_date===date);meetings.append(E('summary','Scheduled partner meetings · '+scheduled.length));for(const a of scheduled){const row=E('div');row.className='dhTask';const c=E('div');c.append(E('strong',accountName(a.agent_name)),E('small',a.next_meeting_date));row.append(c,btn('View profile',()=>relationshipProfile(a,row)));meetings.append(row)}priorities.append(meetings)}
- if(upcoming.length){const rest=E('details');rest.className='dhSectionDetails';rest.append(E('summary','Upcoming & unscheduled · '+upcoming.length));upcoming.forEach(x=>taskCard(x,rest));priorities.append(rest)}
  const reviewSchedule=mine.map(a=>({a,...nextRelationshipReview(a)})).sort((x,y)=>x.date.localeCompare(y.date)||accountName(x.a.agent_name).localeCompare(accountName(y.a.agent_name)));
- if(reviewSchedule.length){const reviews=E('details');reviews.className='dhSectionDetails';const dueReviews=reviewSchedule.filter(x=>x.date<=date);reviews.open=Boolean(dueReviews.length);reviews.append(E('summary','Suggested relationship reviews · '+dueReviews.length+' ready · '+(reviewSchedule.length-dueReviews.length)+' upcoming'),E('small','Recommended outreach only. New contact or a reviewed note refreshes the cadence; these dates never count as overdue commitments.'));for(const x of reviewSchedule){const r=E('div');r.className='dhTask';const c=E('div');c.append(E('strong',accountName(x.a.agent_name)),E('small',x.date+' · '+(x.a.level||'Ungraded')+' · '+x.reason),E('p',x.action));r.append(c,btn('View profile',()=>relationshipProfile(x.a,r)));reviews.append(r)}priorities.append(reviews)}
+ if(reviewSchedule.length){
+  const ready=readyRelationshipOutreach(all,date),readyNames=new Set(ready.map(a=>a.agent_name));const section=E('section');section.className='dhSectionDetails';section.id='dhNextOutreach';
+  section.append(E('h3','Next relationship outreach'),E('small','After due commitments and scheduled meetings. Recommendations only — no new tasks or scorecard credit.'));
+  const add=(a,host)=>{const {priority,review,question}=directorPrepModel(a),r=E('div'),c=E('div');r.className='dhTask';c.append(E('strong',accountName(a.agent_name)),E('small',[a.level||'Ungraded',a.lp||'Unassigned',priority.reason].join(' · ')),E('p',shortPrep(question,260)),E('small','Suggested review: '+prepDate(review.date)));const log=btn('Prepare & log',()=>logInteraction(a,r),true);r.append(c,log,btn('View profile',()=>relationshipProfile(a,r)));host.append(r)};
+  if(ready.length){ready.slice(0,3).forEach(a=>add(a,section));if(ready.length>3){const extra=E('details');extra.className='dhSectionDetails';extra.append(E('summary','Show '+(ready.length-3)+' more recommended contacts'));ready.slice(3).forEach(a=>add(a,extra));section.append(extra)}}
+  else quiet(section,'No additional recommended outreach is ready. Existing commitments and meetings take priority.');
+  const future=reviewSchedule.filter(x=>!readyNames.has(x.a.agent_name));if(future.length){const reviews=E('details');reviews.className='dhSectionDetails';reviews.append(E('summary','All other relationship review dates · '+future.length),E('small','Includes upcoming reviews and relationships with existing plans or scheduled meetings.'));for(const x of future){const r=E('div');r.className='dhTask';const c=E('div');c.append(E('strong',accountName(x.a.agent_name)),E('small',prepDate(x.date)+' · '+(x.a.level||'Ungraded')+' · '+x.reason));r.append(c,btn('View profile',()=>relationshipProfile(x.a,r)));reviews.append(r)}section.append(reviews)}
+  priorities.append(section);
+ }
+ if(upcoming.length){const rest=E('details');rest.className='dhSectionDetails';rest.append(E('summary','Upcoming & unscheduled · '+upcoming.length));upcoming.forEach(x=>taskCard(x,rest));priorities.append(rest)}
  const follow=panel();sectionHead(follow,'Team exceptions');if(!shared)quiet(follow,'Shared team records unavailable.');else{follow.append(compactRow('Amanda overdue',team.length,'Saved commitments',()=>goTeam('dhTeamOverdue'),true),compactRow('LP handoffs',handoffs.length,'Open follow-through',()=>goTeam('dhTeamHandoffs'),true),compactRow('Ownership review',review.length,'Shared commitments',()=>goTeam('dhTeamReview'),true));if(!team.length&&!handoffs.length&&!review.length)follow.append(E('small','No exceptions in the returned queues. This is not a complete team score.'))}
  split.append(priorities);split.className='dhPriorityArea';body.append(split);
  const strategy=panel();sectionHead(strategy,'Strategic priorities','Open the worklist that supports each priority');const strategic=E('div');strategic.className='dhOverview';

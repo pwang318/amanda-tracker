@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261207-shortdates'));
+assert(html.includes('./ui/director-hub.js?v=20261208-smartprep'));
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
@@ -83,7 +83,7 @@ console.log('PASS inline account editor routing and in-Hub scorecard drilldown')
 const mockNode=(tag='div')=>({tagName:tag.toUpperCase(),children:[],value:'',textContent:'',append(...children){this.children.push(...children)},prepend(...children){this.children.unshift(...children)},setAttribute(){},querySelector(){return null}});
 const noteContext={document:{createElement:mockNode,head:{append(){}},readyState:'loading',addEventListener(){}},window:{rmFormatPartnerName:n=>n,addEventListener(){}},Intl,Date};
 vm.createContext(noteContext);
-vm.runInContext(src.replace(/\}\)\(\);\s*$/, 'globalThis.noteHelpers={parseNote,splitNoteEntries,dateValid,interactionKey,relationshipPriority,proactiveAccounts,interactionForm,suggestedReviewDate,nextRelationshipReview,lastInteraction,setData:(accounts,records)=>{shared={accounts};items=records}};})();'),noteContext);
+vm.runInContext(src.replace(/\}\)\(\);\s*$/, 'globalThis.noteHelpers={parseNote,splitNoteEntries,dateValid,interactionKey,relationshipPriority,proactiveAccounts,interactionForm,suggestedReviewDate,nextRelationshipReview,lastInteraction,readyRelationshipOutreach,directorPrepModel,setData:(accounts,records)=>{shared={accounts};items=records}};})();'),noteContext);
 const n=noteContext.noteHelpers;
 const fixture=[{agent_name:'Fixture, Taylor',rm:'Nyny',lp:'Jordan',current_source:true,level:'A',latest_lead_date:'2026-11-22'},{agent_name:'Agent Two',rm:'Nyny',lp:'Said',level:'B',current_source:true},{agent_name:'Agent Three',rm:'Amanda',lp:'Gavin',level:'A',current_source:true}];
 n.setData(fixture,[]);
@@ -192,3 +192,11 @@ assert.equal(formatNoteDates('2027-01-04; Jan 4, 2027; June 2027'),'1/4/27; 1/4/
  assert.equal(callPrepModel([]).review,null);
  assert.match(callPrepModel([]).conversation,/buyers we can help/);
 }
+
+// Next outreach is Director-owned, avoids duplicate open commitments and rotates by last engagement.
+n.setData(fixture,[{id:'existing',kind:'account',status:'Action Required',agent_name:'Fixture, Taylor',due_date:'2026-12-08'}]);
+assert.deepEqual(Array.from(n.readyRelationshipOutreach(fixture,'2026-12-08'),a=>a.agent_name),['Agent Two']);
+assert.equal(n.readyRelationshipOutreach([{...fixture[1],next_meeting_date:'2026-12-12'}],'2026-12-08').length,0);
+assert.match(n.directorPrepModel(fixture[1]).question,/goals/);
+assert(src.includes('Prepare & log'));
+console.log('PASS next outreach excludes existing actions and future meetings, supports direct prep and logging');
