@@ -114,7 +114,7 @@ function renderPathTo85(live){
  for(const host of hosts){
  const data=window.rmV429ScoreData;
  if(!live||!data||!data.counts||!data.target){
-  host.innerHTML='<div class="rmCompactActions"><button type="button" data-rm85-action="growth">Grow C → B ↗</button><button type="button" data-rm85-action="prospects">New agent outreach ↗</button><button type="button" data-rm85-action="leads">Review referrals ↗</button></div>';bindActions(host);
+  host.innerHTML='<div class="rmCompactActions"><button type="button" data-rm85-action="growth">Grow C → B</button><button type="button" data-rm85-action="prospects">New agent outreach</button><button type="button" data-rm85-action="leads">Review referrals</button></div>';bindActions(host);
 
   continue;
  }
@@ -131,7 +131,7 @@ function renderPathTo85(live){
  const possible=neededLeadPoints<=30;
  const leadGoal=Math.ceil(ratio*denom);
  const wasOpen=!!host.querySelector('details.rm85Disclosure[open]');
- host.innerHTML='<div class="rmCompactActions"><button type="button" data-rm85-action="growth">Grow C → B · '+Math.max(0,bGoal-bNow)+' to goal ↗</button><button type="button" data-rm85-action="leads">Referrals · '+(Number.isFinite(num(data.monthlyLeadCount))?esc(num(data.monthlyLeadCount))+' / '+esc(leadGoal):'View leads')+' ↗</button><button type="button" data-rm85-action="prospects">Active partners · '+esc(active)+' / 200 ↗</button></div>'+
+ host.innerHTML='<div class="rmCompactActions"><button type="button" data-rm85-action="growth">Grow C → B · '+Math.max(0,bGoal-bNow)+' to goal</button><button type="button" data-rm85-action="leads">Referrals · '+(Number.isFinite(num(data.monthlyLeadCount))?esc(num(data.monthlyLeadCount))+' / '+esc(leadGoal):'View leads')+'</button><button type="button" data-rm85-action="prospects">Active partners · '+esc(active)+' / 200</button></div>'+
  '<details class="rm85Disclosure"'+(wasOpen?' open':'')+'><summary>Plan to reach 80%</summary><div class="rm85DetailBody"><p><strong>Tier goals:</strong> B '+esc(bNow)+' / '+esc(bGoal)+' · A '+esc(aNow)+' / '+esc(aGoal)+' · Channel '+esc(channelNow)+' / '+esc(channelGoal)+' · Active '+esc(active)+' / 200</p>'+
  (possible?'<p>With all tier goals met and '+esc(active)+' active partners, a projected '+esc(requiredProjection)+' referrals would reach 80% (current projection '+esc(Math.round(projected))+').</p>':'<p>Grow the active roster as well as tier and referral results.</p>')+
  '<p>Monthly referral minimum: 100. Full ratio goal: '+esc(leadGoal)+'.</p><p>Prioritize due commitments, 25 prospecting calls, 8–10 live relationship conversations, one new meeting and one Break Bread per workday.</p></div></details>';
@@ -153,7 +153,7 @@ function renderLiveScore(){
  if(live){
   for(const el of targets)el.innerHTML='<div class="rmCompactScoreLine"><strong>'+live.total.toFixed(1)+' / 100</strong><span>Goal 80% · '+(live.total>=80?'Goal met':(80-live.total).toFixed(1)+' points to go')+'</span></div><div class="rmCompactScoreBar" aria-label="Score progress toward 80%"><i style="width:'+Math.min(100,Math.max(0,live.total))+'%"></i></div><small>Estimate</small>';
   const parts=document.getElementById('rmCompactScoreParts');
-  if(parts){parts.innerHTML=[['Tier growth',live.tierPts,50,'tier'],['Referral pace',live.ratioPts,30,'leads'],['Active partners',live.activePts,20,'active']].map(([label,value,max,key])=>'<button type="button" data-score-detail="'+key+'"><span>'+label+' ↗</span><b>'+value.toFixed(1)+' / '+max+'</b></button>').join('');parts.querySelectorAll('button').forEach(button=>button.onclick=()=>window.rmV429OpenScoreDetail?.(button.dataset.scoreDetail));}
+  if(parts){parts.innerHTML=[['Tier growth',live.tierPts,50,'tier'],['Referral pace',live.ratioPts,30,'leads'],['Active partners',live.activePts,20,'active']].map(([label,value,max,key])=>'<button type="button" data-score-detail="'+key+'"><span>'+label+'</span><b>'+value.toFixed(1)+' / '+max+'</b></button>').join('');parts.querySelectorAll('button').forEach(button=>button.onclick=()=>window.rmV429OpenScoreDetail?.(button.dataset.scoreDetail));}
 
   renderPathTo85(live);
   return;
@@ -261,7 +261,7 @@ async function load(force){
   const log=imports[0],{tiers,total,raw}=officialReceipt(log);
   const vals=[['Active agents',total],['Channel',tiers.Channel],['A tier',tiers.A],['B tier',tiers.B],['C tier',tiers.C]];
   await refreshNativeScore();
-  grid.innerHTML=vals.map(([label,value])=>'<button type="button" class="rmActualTile" data-score-detail="'+esc(label==='Active agents'?'active':label==='Channel'?'Channel':label==='A tier'?'A':label==='B tier'?'B':'C')+'"><strong>'+esc(value)+'</strong><span>'+esc(label)+' ↗</span></button>').join('');
+  grid.innerHTML=vals.map(([label,value])=>'<button type="button" class="rmActualTile" data-score-detail="'+esc(label==='Active agents'?'active':label==='Channel'?'Channel':label==='A tier'?'A':label==='B tier'?'B':'C')+'"><strong>'+esc(value)+'</strong><span>'+esc(label)+'</span></button>').join('');
   grid.querySelectorAll('[data-score-detail]').forEach(button=>button.onclick=()=>{const key=button.dataset.scoreDetail;if(typeof window.rmV429OpenScoreDetail==='function')window.rmV429OpenScoreDetail(key)});
   footer.textContent='Power BI · '+new Date(log.imported_at).toLocaleDateString('en-US',{month:'numeric',day:'numeric',year:'2-digit'})+' · Channel included in A';
 

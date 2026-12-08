@@ -114,7 +114,7 @@ function mount(){
  // Move coaching to Resources rather than displaying it in the logging workspace.
  if(staticGuide){const resources=$('view-learn');if(resources){staticGuide.id='rmLearnConversationGuide';staticGuide.querySelector('h3').textContent='Relationship conversation guide';staticGuide.querySelector('details').open=false;resources.append(staticGuide)}else staticGuide.remove()}
  const footer=make('div','rmLogFooter','<button type="button" id="rmLogMore">More options</button>');
- footer.append($('logBtn'));$('logBtn').textContent='Save activity';
+ const save=$('logBtn');save.textContent='Save activity';footer.append(save);
  // Keep native warnings, personal notes and offline queue visible.
  const warnings=['offline-queue-badge','dedupWarn','doubleDialWarn'].map(k=>$(k)||form.querySelector('.'+k)).filter(Boolean);wrapper.append(title,...warnings,row(name,type));if($('personalNotesReminder'))wrapper.append($('personalNotesReminder'));wrapper.append(row(outcome,date,method),notes,followToggle,followFields,ae,footer,optional);
  form.prepend(wrapper);
