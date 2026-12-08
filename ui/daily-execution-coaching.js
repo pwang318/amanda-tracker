@@ -384,7 +384,7 @@ function mount(){
   const log=$('view-log');if(log){log.scrollIntoView({behavior:'smooth',block:'start'});log.querySelector('input:not([type="hidden"])')?.focus({preventScroll:true})}
  };
  $('execReload').onclick=()=>{if(typeof rmInvalidateReads==='function')rmInvalidateReads();refresh(true);if(!window.rmGrowthCommand?.state?.loaded)window.rmGrowthCommand?.refresh?.();};
- $('execDetailRefresh').onclick=()=>refresh(true);
+ $('execDetailRefresh').onclick=()=>activeDetail?.startsWith('rotation:')?window.rmGrowthCommand?.refreshRotation?.():refresh(true);
  $('execBack').onclick=()=>showDetail(null);
  $('execSaveCloseout').onclick=saveCloseout;
  $('execSaveOOO').onclick=saveOOO;
@@ -1291,7 +1291,7 @@ function showRotation(kind,scroll=true){
  const note=document.createElement('p');note.textContent='Work from the top: review the relationship, contact the agent, and log the next step.';list.append(note);
  const action=document.createElement('button');action.type='button';action.textContent=kind==='grow'?'Manage weekly Top 10 plans ↗':'Manage recovery cases ↗';action.onclick=()=>kind==='grow'?window.rmGrowthCommand?.openWeekly?.():window.rmGrowthCommand?.openRecovery?.();list.append(action);
  if(kind==='grow'){const plans=document.createElement('button');plans.type='button';plans.textContent='Review missing growth plans ↗';plans.onclick=()=>showDetail('plans');list.append(plans)}
- if(rows===null){const msg=document.createElement('p');msg.textContent='Verified activity or portfolio data unavailable. Refresh before relying on this list.';list.append(msg)}
+ if(rows===null){const msg=document.createElement('p');msg.textContent='Partner activity and production not loaded yet. Retry worklist.';list.append(msg);if(scroll)void window.rmGrowthCommand?.refreshRotation?.()}
  else{
   if(!rows.length){const msg=document.createElement('p');msg.textContent='No additional eligible calls in this list today. Complete other outstanding commitments.';list.append(msg)}
   const recommended=new Set(plan.recommended.map(x=>x.sourceName));const more=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Remaining '+Math.max(0,rows.length-recommended.size)+' eligible contacts (not all due today)';more.append(summary);

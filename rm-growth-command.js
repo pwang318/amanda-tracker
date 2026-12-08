@@ -93,8 +93,8 @@ if(state.loading)return;state.loading=true;setStatus('Loading authoritative shar
 try{
 if(typeof sbFetch!=='function'||typeof rm470LoadAllProfiles!=='function')throw Error('Shared RM data client is unavailable.');
 const [profiles,owners,migrations]=await Promise.all([
-rm470LoadAllProfiles(),
-sbFetch('agent_assignments?select=agent_name,rm,lp&limit=2000'),
+rm470LoadAllProfiles({priority:'today'}),
+sbFetch('agent_assignments?select=agent_name,rm,lp&limit=2000',{priority:'today'}),
 sbFetch('tier_migrations?select=agent_name,from_tier,to_tier,migration_date&order=migration_date.desc&limit=300')
 ]);
 if(!Array.isArray(profiles)||!Array.isArray(owners)||!Array.isArray(migrations))throw Error('The shared source returned incomplete data.');
@@ -239,19 +239,20 @@ const recoveryStage=(c,activity,leads)=>{
 };
 let rotationHistory=null;
 let weeklyState={week:weekMonday(easternToday()),record:null,loaded:false,busy:false,activity:null,leads:null,cases:null,caseActivity:null,caseLeads:null,error:'',draft:null};
-async function paged(path){
- let out=[];for(let offset=0;offset<20000;offset+=1000){const rows=await sbFetch(path+'&limit=1000&offset='+offset);if(!Array.isArray(rows))throw Error('Shared source unavailable');out.push(...rows);if(rows.length<1000)return out;}throw Error('Source exceeds safe page limit; narrower period required');
+async function paged(path,options={}){
+ let out=[];for(let offset=0;offset<20000;offset+=1000){const rows=await sbFetch(path+'&limit=1000&offset='+offset,options);if(!Array.isArray(rows))throw Error('Shared source unavailable');out.push(...rows);if(rows.length<1000)return out;}throw Error('Source exceeds safe page limit; narrower period required');
 }
 function amandaOnly(rows){return rows.filter(a=>typeof window.isAmandaDailyActivity==='function'?window.isAmandaDailyActivity(a):(typeof window.activityCreditsPerson==='function'?window.activityCreditsPerson(a,'Amanda'):false))}
 async function refreshWeekly(){
  if(weeklyState.busy){weeklyState.refreshPending=true;return}weeklyState.busy=true;const week=weeklyState.week;weeklyState.error='';
  try{
  const end=shiftDate(week,6),today=easternToday(),from=[week,shiftDate(today,-60)].sort()[0],through=[end,today].sort().at(-1);
+ const activityRead=paged('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&act_date=gte.'+from+'&act_date=lte.'+through+'&order=id.asc',{priority:'today'});
  const [records,act,leads,cases]=await Promise.allSettled([
- sbFetch('rm_weekly_growth?owner=eq.Amanda&week_start=eq.'+week+'&select=owner,week_start,agent_names,revision,updated_at&limit=1'),
- paged('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&act_date=gte.'+from+'&act_date=lte.'+through+'&order=id.asc'),
+ sbFetch('rm_weekly_growth?owner=eq.Amanda&week_start=eq.'+week+'&select=owner,week_start,agent_names,revision,updated_at&limit=1',{priority:'today'}),
+ activityRead,
  paged('velocify_leads?select=lead_key,referral_partner_name,date_added&date_added=gte.'+week+'&date_added=lte.'+end+'&order=id.asc'),
- paged('rm_recovery_cases?select=id,agent_name,opened_at,risk_type,next_action,followup_date,recovery_action_at,closed_at,verified_referral_date,revision&order=id.asc')
+ paged('rm_recovery_cases?select=id,agent_name,opened_at,risk_type,next_action,followup_date,recovery_action_at,closed_at,verified_referral_date,revision&order=id.asc',{priority:'today'})
  ]);
  if(weeklyState.week!==week)return;
  const good=x=>x.status==='fulfilled'&&Array.isArray(x.value);
@@ -694,7 +695,7 @@ function rotationResult(today=easternToday()){
 }
 
 function dashboardSummary(){if(!state.loaded)return {ready:false};const ranked=state.rows.filter(p=>p.rm==='Amanda').sort((a,b)=>todayRank(b)-todayRank(a)||a.name.localeCompare(b.name));const protection=protectionCandidates();const growth=ranked.filter(p=>p.closings===1);const describe=p=>({name:p.name,sourceName:p.sourceName,reason:(p.reasons||protectionReasons(p)).join(' · '),action:p.action||p.active?.next_action||'Review the risk, record recovery action and follow-up date'});return {ready:true,sourceDate:state.lastSeen,protectionCount:protection.length,growthCount:growth.length,referralCount:ranked.filter(p=>p.leads>0).length,missingCount:ranked.filter(p=>!String(p.next_growth_opportunity||'').trim()).length,protection:protection.slice(0,5).map(p=>({...describe(p),tier:p.tier,followup:p.active?.followup_date||p.followup||null,action:protectionAdvice(p).action,conversation:protectionAdvice(p).conversation,outcome:protectionAdvice(p).outcome})),growth:growth.slice(0,2).map(p=>({...describe(p),reason:'One verified annual closing away from B',action:'Coordinate with the assigned LP on the next buyer or closing opportunity.'}))};}
-window.rmGrowthCommand={refresh,open,openFaceTime,mountActivityCard:rmActivityMountInWorkday,view,state,dashboardSummary,rotationResult,weeklyResult,refreshWeekly,selectWeek,openWeekly:()=>{open();const panel=document.getElementById('rmSuggestedTop10');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}},openRecovery:()=>{open();const panel=document.getElementById('rmRecoveryLifecycle');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}}};// The LP Power BI import is the sole source. Poll its small receipt, not the entire portfolio.
+window.rmGrowthCommand={refresh,refreshRotation:()=>state.loaded?refreshWeekly():refresh(),open,openFaceTime,mountActivityCard:rmActivityMountInWorkday,view,state,dashboardSummary,rotationResult,weeklyResult,refreshWeekly,selectWeek,openWeekly:()=>{open();const panel=document.getElementById('rmSuggestedTop10');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}},openRecovery:()=>{open();const panel=document.getElementById('rmRecoveryLifecycle');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}}};// The LP Power BI import is the sole source. Poll its small receipt, not the entire portfolio.
 let importCheckBusy=false,lastImportCheck=0;
 async function checkSharedPowerBi(){
  if(document.hidden||state.loading||importCheckBusy||Date.now()-lastImportCheck<60000)return;
