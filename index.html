@@ -3770,7 +3770,6 @@ async function init(){
     [1320,"break bread",loadBreakBreadDue],
     [1520,"dropoff",loadDropoffWarning],
     [1850,"team scorecard",loadRmTeamScorecard],
-    [2400,"legacy test cleanup",cleanupLegacyConnectionTests],
     [3000,"offline queue",flushOfflineQueue]
   ];
   startupTasks.forEach(([delay,label,fn])=>setTimeout(()=>{try{const p=fn();if(p&&p.catch)p.catch(e=>console.warn("RM startup "+label+" skipped:",e));}catch(e){console.warn("RM startup "+label+" skipped:",e);}},delay));
@@ -11850,9 +11849,10 @@ setTimeout(function(){v124MountAudit();v122RenderAudit();},1200);
     if(V129_REPAIRING_OWNERS)return;V129_REPAIRING_OWNERS=true;
     try{
       const [profiles,assignments]=await Promise.all([
-        sbFetch('agent_profiles?select=agent_name,tier,retained,do_not_contact,relationship_status,relationship_type,powerbi_level,powerbi_last_seen_at&limit=5000').catch(()=>[]),
-        sbFetch('agent_assignments?select=*&limit=5000').catch(()=>[])
+        sbFetch('agent_profiles?select=agent_name,tier,retained,do_not_contact,relationship_status,relationship_type,powerbi_level,powerbi_last_seen_at&limit=5000'),
+        sbFetch('agent_assignments?select=*&limit=5000')
       ]);
+      if(!Array.isArray(profiles)||!Array.isArray(assignments))throw Error('Verified profiles and assignments required');
       const by={};(assignments||[]).forEach(r=>{const k=ownerKey(r.agent_name);if(k&&!by[k])by[k]=r;});
       const snap=typeof v124LatestPowerBiSnapshot==='function'?v124LatestPowerBiSnapshot(profiles):{rows:profiles||[]};
       const candidates=(snap.rows||[]).filter(p=>p&&p.agent_name&&String(p.relationship_type||'realtor').toLowerCase()!=='strategic_partner'&&!p.do_not_contact&&String(p.relationship_status||'active').toLowerCase()!=='inactive'&&p.retained===true);
@@ -11909,7 +11909,7 @@ setTimeout(function(){v124MountAudit();v122RenderAudit();},1200);
   async function v129EnsureStrategic(){
     for(const s of V129_STRATEGIC){
       try{
-        const rows=await sbFetch('agent_profiles?agent_name=ilike.'+encodeURIComponent(s.name)+'&select=*&limit=5').catch(()=>[]);
+        const rows=await sbFetch('agent_profiles?agent_name=ilike.'+encodeURIComponent(s.name)+'&select=*&limit=5');
         let exact=(rows||[]).find(r=>ownerKey(r.agent_name)===ownerKey(s.name));
         if(!exact){await sbProfileWrite('agent_profiles','POST',{agent_name:s.name,relationship_type:'strategic_partner',strategic_partner_category:s.cat,relationship_status:'active'});exact={agent_name:s.name,relationship_type:'strategic_partner',strategic_partner_category:s.cat};}
         else if(String(exact.relationship_type||'').toLowerCase()!=='strategic_partner'){await sbProfileWrite('agent_profiles?agent_name=eq.'+encodeURIComponent(exact.agent_name),'PATCH',{relationship_type:'strategic_partner',strategic_partner_category:exact.strategic_partner_category||s.cat});exact.relationship_type='strategic_partner';}
@@ -11961,12 +11961,10 @@ setTimeout(function(){v124MountAudit();v122RenderAudit();},1200);
   const oldAudit=window.v122RenderAudit; if(typeof oldAudit==='function')window.v122RenderAudit=async function(){const r=await oldAudit.apply(this,arguments);await v129PatchAudit();return r;};
   async function init(){
     try{await v129PowerBiMeta(true);}catch(e){}
-    v129RepairBlankOwnership().then(()=>{try{if(typeof loadManagement==='function'&&document.getElementById('view-daniel')?.classList.contains('active'))loadManagement();}catch(e){}});
-    v129EnsureStrategic().then(()=>{try{loadStrategicPartnerManagement();}catch(e){}});
+    // Normal page loading is read-only; historical ownership and strategic seeding are not automatic repairs.
     setTimeout(()=>{v129PatchDirector();v129PatchTierGrowth();v129PatchAudit();try{if(typeof v126RefreshRelationshipWork==='function')v126RefreshRelationshipWork();}catch(e){}},500);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(init,350),{once:true});else setTimeout(init,250);
-  setTimeout(init,1800);
 })();
 </script>
 <style id="v134-mobile-safe-fallback">
@@ -12114,7 +12112,7 @@ setTimeout(function(){v124MountAudit();v122RenderAudit();},1200);
   function latestRows(profiles){const all=Array.isArray(profiles)?profiles:[];try{if(typeof v124LatestPowerBiSnapshot==='function'){const s=v124LatestPowerBiSnapshot(all);if(s&&Array.isArray(s.rows)&&s.rows.length)return s.rows;}}catch(e){}const valid=all.filter(p=>p&&String(p.powerbi_level||'').trim());let latest=0;valid.forEach(p=>{const m=Date.parse(p.powerbi_last_seen_at||'');if(Number.isFinite(m)&&m>latest)latest=m;});if(!latest)return valid;const near=valid.filter(p=>{const m=Date.parse(p.powerbi_last_seen_at||'');return Number.isFinite(m)&&Math.abs(m-latest)<120000;});return near.length?near:valid;}
   async function fetchDirect(){if(typeof sbFetch!=='function')throw new Error('Database helper unavailable');let profiles=[];try{profiles=await sbFetch('agent_profiles?select=agent_name,tier,powerbi_level,powerbi_last_seen_at,relationship_status,do_not_contact,relationship_type,next_growth_opportunity,growth_opportunity_deadline,last_meaningful_contact_date,latest_lead_date,competitor_risk_flag,high_potential_flag,satisfaction_rating,closes_past_year,total_leads_past_year&limit=5000');}catch(e){profiles=await sbFetch('agent_profiles?select=agent_name,tier,powerbi_level,powerbi_last_seen_at,relationship_status,do_not_contact,closes_past_year,total_leads_past_year&limit=5000');}const assignments=await sbFetch('agent_assignments?select=agent_name,rm,lp,priority,level&limit=5000').catch(()=>[]);const rows=[];latestRows(profiles).forEach(p=>{if(danielTierFromProduction(p)!=='C'||!p.agent_name)return;if(p.do_not_contact||String(p.relationship_status||'active').toLowerCase()==='inactive'||String(p.relationship_type||'realtor').toLowerCase()==='strategic_partner')return;if(ownerFrom(p.agent_name,p,assignments)!=='Amanda')return;const sc=typeof v106CandidateScore==='function'?v106CandidateScore(p,'B'):{score:Number(p.closes_past_year||0)*1000+Number(p.total_leads_past_year||0)*100,reasons:[],away:Math.max(0,2-Number(p.closes_past_year||0))};rows.push({name:p.agent_name,tier:'C',next:'B',owner:'Amanda',score:Number(sc.score||0),reasons:sc.reasons||[],away:Number(sc.away||0),closes:Number(p.closes_past_year||0),leads:Number(p.total_leads_past_year||0),profile:p});});rows.sort((a,b)=>b.score-a.score||a.away-b.away||String(a.name).localeCompare(String(b.name)));const focus=rows.slice(0,5);try{const activities=await sbFetch('amanda_activities?select=agent_name,act_date&act_date=eq.'+encodeURIComponent(today())+'&limit=500');const touched=new Set((activities||[]).map(a=>key(a.agent_name)));focus.forEach(c=>{c.touchedToday=touched.has(key(c.name));});}catch(e){console.warn('C→B touch status unavailable',e);}return focus;}
   async function refresh(){
-    const host=document.getElementById('v113GrowthHost');if(!host)return;
+    const host=document.getElementById('v113GrowthHost');if(!host||document.getElementById('rmExecutionPlan')||!host.getClientRects().length)return;
     if(busy){refreshPending=true;return;}
     const last=stored();if(last.length&&!host.querySelector('.v112-growth-card'))render(last,true);
     busy=true;
@@ -12128,7 +12126,7 @@ setTimeout(function(){v124MountAudit();v122RenderAudit();},1200);
     }finally{busy=false;if(refreshPending){refreshPending=false;queueMicrotask(refresh);}}
   }
   window.v145RefreshCtoB=refresh;window.v134EnsureGrowthVisible=refresh;
-  function start(){setTimeout(refresh,800);}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+  // Legacy C-to-B renderer is retained for explicit legacy routes only.
 })();
 </script>
 <script id="final-daniel-alignment-audit">
@@ -17505,8 +17503,7 @@ window.rmSmartReconcileLifecycle=async function(){
     if(changed){try{if(typeof loadContacts==='function')await loadContacts()}catch(e){};try{if(typeof initAutocomplete==='function')await initAutocomplete()}catch(e){};console.log('v330 lifecycle reconciled '+changed+' relationship(s)');}
   }finally{window.__rmSmartLifecycleReconciling=false}
 };
-function boot(){setTimeout(()=>window.rmSmartReconcileLifecycle().catch(()=>{}),1400)}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+// Historical lifecycle reconciliation is an explicit maintenance operation, not a page-load write.
 })();
 </script>
 <script id="v332-smart-meeting-routing">
@@ -19384,8 +19381,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     guarded.__v901SnapGuard=true;
     window.sbFetch=guarded;
   }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(cleanupExistingSnapshotFollowUps,4000),{once:true});
-  else setTimeout(cleanupExistingSnapshotFollowUps,4000);
+  // No automatic historical cleanup on page load; the write guard above still protects new snapshots.
 })();
 </script>
 <!-- V406: Live Calls removed as standalone KPI; phone connections remain inside Total Calls. -->
@@ -20953,7 +20949,7 @@ function actionRows(rows,day){
 async function loadMorningRows(day=todayIso(),options={}){
   const cut=plusDays(day,-365);
   const reads=await Promise.allSettled([
-    sbFetch('agent_profiles?select=*&limit=5000'),
+    rm470LoadAllProfiles(),
     sbFetch('agent_assignments?select=agent_name,rm,lp&limit=5000'),
     sbFetch('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&follow_up_date=not.is.null&follow_up_date=lte.'+day+'&order=follow_up_date.asc&limit=3000'),
     sbFetch('amanda_activities?select=agent_name,act_date,created_at,notes&act_type=eq.New%20Realtor%20Meeting&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=1500'),
@@ -22085,7 +22081,7 @@ function init(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
-<script src="./rm-growth-command.js?v=20261208-stable-sync&copy=partners-20261208"></script>
+<script src="./rm-growth-command.js?v=20261208-stable-sync2&copy=partners-20261208"></script>
 <script src="./rm-growth-deep-dive.js?v=20261109b"></script>
 <script src="./rm-daily-relationship-audit.js?v=20261109c"></script>
 <style id="rm507-end-of-day-wrapup">
@@ -22112,7 +22108,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts&copy=partners-20261208"></script><script defer src="./ui/daily-execution-coaching.js?v=20261208-stable-sync"></script><script defer src="./ui/fast-activity-workflow.js?v=20261208-simple-log"></script><script defer src="./ui/relationship-funnel.js?v=20261208-compact-score"></script><script defer src="./ui/scorecard-source-summary.js?v=20261208-compact-score3"></script>
+<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts&copy=partners-20261208"></script><script defer src="./ui/daily-execution-coaching.js?v=20261208-stable-sync2"></script><script defer src="./ui/fast-activity-workflow.js?v=20261208-simple-log"></script><script defer src="./ui/relationship-funnel.js?v=20261208-compact-score"></script><script defer src="./ui/scorecard-source-summary.js?v=20261208-compact-score3"></script>
 
 
 
