@@ -78,6 +78,8 @@ css.textContent=[
 ].join('\n');document.head.append(css);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let busy=false, lastFetch=0,refreshing=false;
+const rendered=new WeakMap();
+function stableMarkup(node,html){if(rendered.get(node)===html)return;node.innerHTML=html;rendered.set(node,html)}
 const num=x=>{const n=Number(x);return Number.isFinite(n)?n:NaN};
 const points=(count,target,weight)=>Number.isFinite(count)&&Number.isFinite(target)&&target>0?Math.min(weight,Math.max(0,count)/target*weight):NaN;
 
@@ -151,14 +153,14 @@ function renderLiveScore(){
  const targets=[document.getElementById('rmCurrentWeighted')].filter(Boolean);if(!targets.length)return;
  const live=liveScoreFromNative();
  if(live){
-  for(const el of targets)el.innerHTML='<div class="rmCompactScoreLine"><strong>'+live.total.toFixed(1)+' / 100</strong><span>Goal 80% · '+(live.total>=80?'Goal met':(80-live.total).toFixed(1)+' points to go')+'</span></div><div class="rmCompactScoreBar" aria-label="Score progress toward 80%"><i style="width:'+Math.min(100,Math.max(0,live.total))+'%"></i></div><small>Estimate</small>';
+  for(const el of targets)stableMarkup(el,'<div class="rmCompactScoreLine"><strong>'+live.total.toFixed(1)+' / 100</strong><span>Goal 80% · '+(live.total>=80?'Goal met':(80-live.total).toFixed(1)+' points to go')+'</span></div><div class="rmCompactScoreBar" aria-label="Score progress toward 80%"><i style="width:'+Math.min(100,Math.max(0,live.total))+'%"></i></div><small>Estimate</small>');
   const parts=document.getElementById('rmCompactScoreParts');
   if(parts){parts.innerHTML=[['Tier growth',live.tierPts,50,'tier'],['Referral pace',live.ratioPts,30,'leads'],['Active partners',live.activePts,20,'active']].map(([label,value,max,key])=>'<button type="button" data-score-detail="'+key+'"><span>'+label+'</span><b>'+value.toFixed(1)+' / '+max+'</b></button>').join('');parts.querySelectorAll('button').forEach(button=>button.onclick=()=>window.rmV429OpenScoreDetail?.(button.dataset.scoreDetail));}
 
   renderPathTo85(live);
   return;
  }
- for(const el of targets)el.innerHTML='<div class="rmCompactScoreLine"><strong>Score pending</strong><span>Goal 80%</span></div><small>Data unavailable</small>';
+ for(const el of targets)stableMarkup(el,'<div class="rmCompactScoreLine"><strong>Score pending</strong><span>Goal 80%</span></div><small>Data unavailable</small>');
  const parts=document.getElementById('rmCompactScoreParts');if(parts)parts.innerHTML='';
 
  renderPathTo85(null);
@@ -251,7 +253,7 @@ async function load(force){
  if(busy)return;busy=true;lastFetch=Date.now();
  const grid=document.getElementById('rmActualGrid'),footer=document.getElementById('rmActualFooter');
  if(!grid){busy=false;return}
- grid.innerHTML='<div class="rmActualTile">Loading scorecard…</div>';
+ if(!grid.querySelector('[data-score-detail]'))grid.innerHTML='<div class="rmActualTile">Loading scorecard…</div>';
  try{
   if(typeof sbFetch!=='function')throw Error('Shared report connection unavailable');
   const month=new Date(),start=month.getFullYear()+'-'+String(month.getMonth()+1).padStart(2,'0')+'-01';

@@ -67,7 +67,7 @@ function mount(){
 let loading=false;
 async function refresh(){
  if(loading)return;const body=document.getElementById('rmFunnelBody');if(!body)return;
- loading=true;body.textContent='Updating from shared activity records…';
+ loading=true;if(!body.querySelector('.rmFunnelGrid'))body.textContent='Updating activity…';
  try{
   if(typeof sbFetch!=='function')throw Error('Shared activity connection not available');
   const month=dayStart();

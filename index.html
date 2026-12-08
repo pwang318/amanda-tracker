@@ -9375,12 +9375,12 @@ async function removeAgentAcrossSharedTrackers(canonicalName){
   const safeName=encodeURIComponent(canonicalName);
   const jobs=[];
   jobs.push((async()=>{
-    const rows=await sbFetch("agent_assignments?agent_name=ilike."+safeName+"&select=*&limit=10").catch(()=>[]);
+    const rows=await sbFetch("agent_assignments?agent_name=ilike."+safeName+"&select=*&limit=10");
     const matches=(rows||[]).filter(r=>wp18Key(r.agent_name)===key);
     if(matches.length){
-      await Promise.all(matches.map(r=>sbFetch("agent_assignments?agent_name=eq."+encodeURIComponent(r.agent_name),{method:"PATCH",prefer:"return=minimal",body:JSON.stringify({lp:"__REMOVED__"})}).catch(()=>{})));
+      await Promise.all(matches.map(r=>sbFetch("agent_assignments?agent_name=eq."+encodeURIComponent(r.agent_name),{method:"PATCH",prefer:"return=minimal",body:JSON.stringify({lp:"__REMOVED__"})})));
     }else{
-      await sbFetch("agent_assignments",{method:"POST",prefer:"return=minimal",body:JSON.stringify({agent_name:canonicalName,lp:"__REMOVED__",priority:false,added:false,level:"C"})}).catch(()=>{});
+      await sbFetch("agent_assignments",{method:"POST",prefer:"return=minimal",body:JSON.stringify({agent_name:canonicalName,lp:"__REMOVED__",priority:false,added:false,level:"C"})});
     }
   })());
   jobs.push(sbFetch("rm_work_queue?agent_key=eq."+encodeURIComponent(key),{method:"DELETE",prefer:"return=minimal"}).catch(()=>{}));
@@ -21536,7 +21536,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     var counts=new Map();profiles.forEach(function(c){var name=String(c.agent_name||'');counts.set(name,(counts.get(name)||0)+1);});
     var total=profiles.length,preview=Array.from(counts.entries()).slice(0,8).map(function(entry){return '• '+entry[0]+(entry[1]>1?' ('+entry[1]+' profile rows)':'');}).join('\n');
     var more=counts.size>8?'\n…plus '+(counts.size-8)+' more names.':'';
-    if(!window.confirm('Permanently delete '+total+' selected contact profile row'+(total===1?'':'s')+'?\n\n'+preview+more+'\n\nMatching contact rows will be removed from both trackers. Activity history stays. Future imports may add a profile again.'))return;
+    if(!window.confirm('Permanently delete '+total+' selected contact profile row'+(total===1?'':'s')+'?\n\n'+preview+more+'\n\nMatching contact rows will be removed from both trackers. Activity history stays. Power BI imports will not restore deleted contacts.'))return;
     var buttons=[el('rmV468DeleteSelectedBtn'),el('rmV468DupeDeleteSelectedBtn')].filter(Boolean);
     buttons.forEach(function(button){button.disabled=true;button.textContent='Deleting…';});
     var deleted=0,failed=[];
@@ -21544,10 +21544,15 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       for(var i=0;i<selectedNames.length;i++){
         var name=selectedNames[i];
         try{
-          var response=await window.sbFetch('agent_profiles?agent_name=eq.'+encodeURIComponent(name),{method:'DELETE',prefer:'return=representation'});
-          const remaining=await window.sbFetch('agent_profiles?select=agent_name&agent_name=eq.'+encodeURIComponent(name)+'&limit=1');
-          if(!Array.isArray(remaining)||remaining.length)failed.push({name:name});
-          else{deleted+=counts.get(name)||1;selected.delete(name);if((typeof editingContactOriginalName!=='undefined'&&editingContactOriginalName===name)||(typeof editingContactName!=='undefined'&&editingContactName===name)){if(typeof closeContactModal==='function')closeContactModal();}}
+          await window.sbFetch('agent_profiles?agent_name=eq.'+encodeURIComponent(name),{method:'PATCH',prefer:'return=representation',body:JSON.stringify({relationship_status:'inactive',display_name:HIDDEN_PROFILE_MARKER})});
+          const remaining=await window.sbFetch('agent_profiles?select=agent_name,relationship_status,display_name&agent_name=eq.'+encodeURIComponent(name)+'&limit=5000');
+          if(!Array.isArray(remaining)||!remaining.length||remaining.some(r=>r.relationship_status!=='inactive'||r.display_name!==HIDDEN_PROFILE_MARKER))failed.push({name:name});
+          else{
+            const key=agentMatchKey(name);
+            const siblings=await window.sbFetch('agent_profiles?select=agent_name,relationship_status,display_name&limit=5000');
+            if(!Array.isArray(siblings))throw Error('Could not verify remaining contact aliases');
+            if(!siblings.some(r=>agentMatchKey(r.agent_name)===key&&r.relationship_status!=='inactive'&&r.display_name!==HIDDEN_PROFILE_MARKER))await removeAgentAcrossSharedTrackers(name);
+            deleted+=counts.get(name)||1;selected.delete(name);if((typeof editingContactOriginalName!=='undefined'&&editingContactOriginalName===name)||(typeof editingContactName!=='undefined'&&editingContactName===name)){if(typeof closeContactModal==='function')closeContactModal();}}
         }catch(error){failed.push({name:name,error:error});}
       }
       await window.loadContacts();if(typeof window.initAutocomplete==='function')window.initAutocomplete();
@@ -22092,7 +22097,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function status(message,warn){
    let x=document.getElementById('rm-v503-sync-indicator');
    if(!x){x=document.createElement('div');x.id='rm-v503-sync-indicator';x.setAttribute('role','status');x.style.cssText='position:fixed;right:12px;bottom:12px;z-index:3000;max-width:min(450px,calc(100vw - 24px));padding:10px 12px;border:1px solid #d8cde9;border-radius:10px;box-shadow:0 5px 18px #0002;font:12px/1.4 Arial,sans-serif;color:#46345d;background:white';document.body.appendChild(x)}
-   x.style.borderColor=warn?'#e7ba7f':'#d8cde9';x.style.background=warn?'#fff8ed':'#fff';x.textContent=message;
+   x.hidden=!warn;x.style.borderColor=warn?'#e7ba7f':'#d8cde9';x.style.background=warn?'#fff8ed':'#fff';x.textContent=message;
  }
  async function refresh(force){
    if(busy){queued=queued||!!force;return;}if(document.visibilityState==='hidden'||document.activeElement?.matches('input,textarea,select,[contenteditable=true]')||['contacts','history'].includes(document.body?.dataset?.rmTab))return;busy=true;
@@ -22125,10 +22130,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
      if(force||signature!==last||Date.now()-lastFull>=120000){
        const panels=[
          ['Power BI',()=>typeof window.rmV453RefreshPowerBi==='function'?window.rmV453RefreshPowerBi(true):null],
-         ['Scorecard',()=>typeof window.rmV428RenderOfficialScorecard==='function'?window.rmV428RenderOfficialScorecard(true):null],
+         ['Scorecard',()=>document.getElementById('view-scorecard')?.classList.contains('active')&&typeof window.rmV428RenderOfficialScorecard==='function'?window.rmV428RenderOfficialScorecard(true):null],
          ['Velocify leads',()=>typeof window.rmV494RefreshLeads==='function'?window.rmV494RefreshLeads(false,true):null],
          ['RM snapshot',()=>typeof window.v23LoadAmandaSnapshot==='function'?window.v23LoadAmandaSnapshot(true):null],
-         ['Today and outstanding',async()=>{if(typeof window.rmV495RefreshOutstanding==='function')await window.rmV495RefreshOutstanding();if(typeof window.rmRefreshExecutionCoaching==='function')await window.rmRefreshExecutionCoaching();}],
+         ['Today and outstanding',async()=>{if(!document.getElementById('view-week')?.classList.contains('active'))return;if(typeof window.rmV495RefreshOutstanding==='function')await window.rmV495RefreshOutstanding();if(typeof window.rmRefreshExecutionCoaching==='function')await window.rmRefreshExecutionCoaching();}],
          ['Director Hub',()=>typeof window.rmRefreshOpenDirectorHub==='function'?window.rmRefreshOpenDirectorHub():null],
          ['Portfolio',()=>document.getElementById('view-portfolio')?.classList.contains('active')&&typeof window.loadPortfolioReview==='function'?window.loadPortfolioReview():null]
        ];
@@ -22148,7 +22153,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    document.addEventListener('visibilitychange',()=>{if(!document.hidden)onResume()});
    if(window.supabase?.createClient){
      let timer;const client=window.supabase.createClient(SB_URL,SB_KEY),channel=client.channel('rm-shared-operational-refresh');
-     ['agent_profiles','agent_assignments','amanda_activities','call_logs','rm_followups','lp_flags','break_breads','tier_migrations','health_snapshots','powerbi_import_log'].forEach(table=>channel.on('postgres_changes',{event:'*',schema:'public',table},()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(true),600)}));
+     ['agent_profiles','agent_assignments','amanda_activities','call_logs','rm_followups','lp_flags','break_breads','tier_migrations','health_snapshots','powerbi_import_log'].forEach(table=>channel.on('postgres_changes',{event:'*',schema:'public',table},()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(false),600)}));
      channel.subscribe();
    }
  }
