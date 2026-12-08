@@ -310,7 +310,7 @@ function mount(){
  dashboard.append(left);
  lead.before(dashboard);
  const admin=document.createElement('details');admin.id='rmDeskAssignmentDetails';admin.innerHTML='<summary>Assignment details &amp; scheduling</summary>';admin.append(priority);compact.before(admin);
- const outcomes=document.createElement('section');outcomes.id='execDailyOutcomes';outcomes.innerHTML='<div class="execOutcomeHeader"><h3>Daily goals</h3><details class="execInlineDetails" id="execGoalDefinitions"><summary>What counts</summary><p>25 cold attempts in a 60-minute prospecting block. Aim for 8 live conversations (10 stretch), one held new Realtor meeting and one held Break Bread per workday. One live call per Realtor; voicemail, texts, emails, booked meetings and transaction calls are excluded from the live relationship goal.</p><p>Protect 4, grow 3, generate 1–3 is a suggested mix, not separate quotas. Prioritize promises and transactions first.</p></details></div><div id="execOutcomeMetrics" class="execMetrics"></div><div id="execConversationMix"></div>';
+ const outcomes=document.createElement('section');outcomes.id='execDailyOutcomes';outcomes.innerHTML='<div class="execOutcomeHeader"><h3>Daily goals</h3><details class="execInlineDetails" id="execGoalDefinitions"><summary>What counts</summary><p>25 cold attempts in a 60-minute prospecting block. Aim for 8 live conversations (10 stretch), one held new Realtor meeting and one held Break Bread per workday. One live call per Realtor; voicemail, texts, emails, booked meetings and transaction calls are excluded from the live relationship goal.</p><p>Protect 4, grow 3, generate 1–3 is a suggested mix, not separate quotas. Prioritize promises and transactions first.</p></details></div><div id="execOutcomeMetrics" class="execMetrics"></div><section id="execDailyActivityDetail" hidden aria-labelledby="execDailyActivityTitle"><div class="execRow"><h3 id="execDailyActivityTitle"></h3><button type="button" id="execDailyActivityClose">Close</button></div><div id="execDailyActivityRows"></div></section><div id="execConversationMix"></div>';
  left.append(lead,outcomes,work,score);
  const focusStyle=document.createElement('style');focusStyle.textContent=`
 #rmExecutionPlan{max-width:1100px!important;padding:16px!important}
@@ -331,6 +331,13 @@ function mount(){
 #rmExecutionPlan #execOutcomeMetrics .execMetric{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;min-height:52px!important;padding:8px 10px!important;border:1px solid #e8e2ee!important;border-radius:7px!important;background:#fbfafc!important;box-shadow:none!important;gap:3px!important}
 #rmExecutionPlan #execOutcomeMetrics .execMetric strong{font-size:18px!important;line-height:1.15!important;letter-spacing:-.02em}
 #rmExecutionPlan #execOutcomeMetrics .execMetric span{font-size:11px!important;line-height:1.25!important;white-space:normal!important}
+#rmExecutionPlan #execDailyActivityDetail{border-top:1px solid #e6e0ec;padding:10px 0;margin:4px 0 8px}
+#rmExecutionPlan #execDailyActivityDetail[hidden]{display:none!important}
+#rmExecutionPlan #execDailyActivityTitle{font-size:14px;margin:0}
+#rmExecutionPlan #execDailyActivityRows .execEvidenceRow{padding:9px 0;border-bottom:1px solid #eee9f2;overflow-wrap:anywhere}
+#rmExecutionPlan .execEvidenceMeta{font-size:12px;color:#625373;margin:3px 0}
+#rmExecutionPlan .execEvidenceNote{font-size:13px;white-space:pre-wrap;margin:5px 0}
+#rmExecutionPlan #execOutcomeMetrics [aria-expanded="true"]{border-color:#76539e!important;background:#f2edf8!important}
 #rmExecutionPlan #execConversationMix{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #eee9f2;padding-top:7px}
 #rmExecutionPlan #execConversationMix>strong{font-size:11px;color:#675478;white-space:nowrap}
 #rmExecutionPlan #execConversationMix .execMetrics{display:flex!important;flex:1;gap:5px!important;flex-wrap:wrap;margin:0!important}
@@ -998,34 +1005,39 @@ function openActivityDetail(kind,scroll=true){
  const verified=loaded&&!sourceWarnings.includes('Logged activities');
  const base=kind==='weeknew'||kind==='weekbread'?week.days.flatMap(x=>activeFor(x)):activeFor(d);
  const rows=kind==='live'?dailyOutcomeRows(base,'live'):kind==='newmeet'||kind==='weeknew'?dailyOutcomeRows(base,'new'):kind==='bread'||kind==='weekbread'?dailyOutcomeRows(base,'bread'):base.filter(a=>kind==='cold'?String(a.act_type||'').trim()==='Cold Calls':kind==='meetings'?/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting)$/i.test(a.act_type||''):kind==='newmeet'||kind==='weeknew'?/^New Realtor Meeting$/i.test(String(a.act_type||''))&&heldMeeting(a):kind==='bread'||kind==='weekbread'?/^Break Breads?$/i.test(String(a.act_type||''))&&heldMeeting(a):true);
+ const inline=['cold','live','newmeet','bread'].includes(kind);
+ const home=$('execHomeWork'),general=$('execDetailArea');
+ const detail=$(inline?'execDailyActivityDetail':'execDetailArea');
+ const list=$(inline?'execDailyActivityRows':'execTaskSummary');
+ const heading=$(inline?'execDailyActivityTitle':'execDetailTitle');
+ if(!home||!general||!detail||!list||!heading)return;
  activeDetail='activity:'+kind;
- const home=$('execHomeWork'),detail=$('execDetailArea'),list=$('execTaskSummary');
- if(!home||!detail||!list)return;
- home.hidden=true;detail.hidden=false;
- const title=kind==='live'?'Live relationship conversations today':kind==='cold'?'Cold calls logged today':kind==='meetings'?'Meetings logged today':kind==='newmeet'?'New Realtor meetings held today':kind==='bread'?'Break Breads held today':kind==='weeknew'?'New Realtor meetings held this week':kind==='weekbread'?'Break Breads held this week':'Activity logged today';
- $('execDetailTitle').textContent=title+' · '+(verified?rows.length:'Unverified');
- const escapeDate=x=>String(x||'').slice(0,10);
- list.innerHTML='<section><p>These are the saved activity records counted in this tile. Select an agent to review their relationship, or log another activity below.</p>'+
- (!verified&&!rows.length?'<p>Activity source unavailable. Refresh before relying on this count.</p>':rows.length?'<ul>'+rows.map((a,i)=>{
-  const detailText=[a.act_type,a.outcome].filter(Boolean).join(' · ');
-  const date=escapeDate(a.act_date);
-  const timestamp=activityTime(a.created_at);
-  return '<li><button type="button" class="execTaskGo" data-activity-index="'+i+'"><b>'+safe(a.agent_name||'Agent not recorded')+'</b><span style="display:block;font-size:12px;color:#625373">'+safe(detailText)+'</span><span style="display:block;font-size:11px;color:#756886">'+safe(date)+(a.created_at?' · Logged '+safe(timestamp)+' ET':'')+'</span><span style="display:block">Open assignment ↗</span></button></li>';
- }).join('')+'</ul>':'<p>No saved activity records match this tile.</p>')+
- '<button type="button" id="execLogRelated">'+(kind==='cold'?'Log next cold call':kind==='meetings'?'Log a meeting':'Log activity')+' ↗</button></section>';
- list.querySelectorAll('[data-activity-index]').forEach(button=>button.onclick=()=>{
-  const a=rows[Number(button.dataset.activityIndex)];
-  if(a)openTask({agent_name:a.agent_name,activity_type:a.act_type});
- });
- $('execLogRelated').onclick=()=>{
+ home.hidden=!inline;general.hidden=inline;detail.hidden=false;
+ if($('execAssignmentAction'))$('execAssignmentAction').hidden=true;
+ const inlinePanel=$('execDailyActivityDetail');if(inlinePanel&&!inline)inlinePanel.hidden=true;
+ const title=kind==='live'?'Live conversations today':kind==='cold'?'Cold calls logged today':kind==='meetings'?'Meetings logged today':kind==='newmeet'?'New Realtor meetings held today':kind==='bread'?'Break Breads held today':kind==='weeknew'?'New Realtor meetings held this week':kind==='weekbread'?'Break Breads held this week':'Activity logged today';
+ heading.textContent=title+' · '+(verified?rows.length:rows.length?rows.length+' · last available':'Not available');
+ const empty=kind==='bread'?'No Break Breads held today.':kind==='newmeet'?'No new Realtor meetings held today.':kind==='live'?'No live conversations logged today.':kind==='cold'?'No cold calls logged today.':'No matching activity logged.';
+ const dateLabel=value=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(value||''));return m?Number(m[2])+'/'+Number(m[3])+'/'+m[1].slice(2):'Date not recorded'};
+ const logId=inline?'execDailyLogRelated':'execLogRelated';
+ list.innerHTML=(!verified&&!rows.length?'<p>Activity unavailable. Refresh to check again.</p>':rows.length?rows.map((a,i)=>{
+  let notes=String(a.notes||'');if(typeof window.v301CleanVisibleActivityNote==='function')notes=window.v301CleanVisibleActivityNote(notes);
+  const timestamp=a.created_at?' · Logged '+activityTime(a.created_at)+' ET':'';
+  return '<article class="execEvidenceRow"><strong>'+safe(a.agent_name||'Agent not recorded')+'</strong>'+(a.agent_name&&typeof window.openContactModal==='function'?' <button type="button" data-activity-index="'+i+'" aria-label="View '+safe(a.agent_name)+' profile">Profile ↗</button>':'')+'<div class="execEvidenceMeta">'+safe([a.act_type,a.outcome].filter(Boolean).join(' · '))+' · '+safe(dateLabel(a.act_date)+timestamp)+'</div>'+(notes?'<p class="execEvidenceNote">'+safe(notes)+'</p>':'<p class="execEvidenceMeta">No notes recorded.</p>')+'</article>';
+ }).join(''):'<p>'+safe(empty)+'</p>')+'<button type="button" id="'+logId+'">Log activity ↗</button>';
+ list.querySelectorAll('[data-activity-index]').forEach(button=>button.onclick=()=>{const a=rows[Number(button.dataset.activityIndex)];if(a?.agent_name&&typeof window.openContactModal==='function')window.openContactModal(a.agent_name)});
+ const log=$(logId);if(log)log.onclick=()=>{
   if(typeof window.switchTab!=='function')return;
   window.switchTab('log');
   if(kind==='cold'){
    if($('rmFastLog')?.tagName==='DETAILS')$('rmFastLog').open=true;const input=$('rmFastAgent')||$('agentInput');input?.focus();
   }else $('agentInput')?.focus();
  };
- if(scroll)detail.scrollIntoView({behavior:'smooth',block:'start'});
+ const close=$('execDailyActivityClose');if(close)close.onclick=()=>showDetail(null,false);
+ $('execOutcomeMetrics')?.querySelectorAll('[data-exec-target]').forEach(tile=>tile.setAttribute('aria-expanded',String(inline&&tile.dataset.execTarget===kind)));
+ if(scroll&&!inline)detail.scrollIntoView({behavior:'smooth',block:'start'});
 }
+
 // The prospect list is the established Cold Calls work lane, not the activity-summary drawer.
 async function openProspectList(){
  // Source of truth: New Agent Call List in Pipeline (not the Cold Calls summary lane).
@@ -1082,6 +1094,7 @@ function showOutreachDetail(scroll=true){
  if(scroll)detail.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function showDetail(key,scroll=true){
+ if(!String(key||'').startsWith('activity:')){const p=$('execDailyActivityDetail');if(p)p.hidden=true;$('execOutcomeMetrics')?.querySelectorAll('[data-exec-target]').forEach(tile=>tile.setAttribute('aria-expanded','false'));}
  if(key==='rotation:protect'||key==='rotation:grow')return showRotation(key.slice(9),scroll);
  if(key==='outreach')return openProspectList();
  if(key==='meeting-plan')return openMeetingPlan(scroll);
@@ -1484,7 +1497,7 @@ function render(){
  ];
  const mainMetricKeys=new Set(['weeknew','weekbread']);
  const outcomeKeys=new Set(['cold','live','newmeet','bread']);
- const metricMarkup=x=>'<div class="execMetric" role="button" tabindex="0" data-exec-target="'+safe(x[2])+'" aria-label="Open '+safe(x[0])+'"><strong>'+safe(x[1])+'</strong><span>'+safe(x[0])+' ↗</span></div>';
+ const metricMarkup=x=>'<div class="execMetric" role="button" tabindex="0" data-exec-target="'+safe(x[2])+'" aria-label="Open '+safe(x[0])+'"'+(outcomeKeys.has(x[2])?' aria-controls="execDailyActivityDetail" aria-expanded="'+String(activeDetail==='activity:'+x[2])+'"':'')+'><strong>'+safe(x[1])+'</strong><span>'+safe(x[0])+' ↗</span></div>';
  $('execOutcomeMetrics').innerHTML=metricRows.filter(x=>outcomeKeys.has(x[2])).map(x=>metricMarkup(!loaded||sourceWarnings.includes('Logged activities')?[x[0],'— / '+({cold:'25+',live:'8–10',newmeet:'1',bread:'1'}[x[2]]),x[2]]:!workday(d)?[x[0],offNow?'PTO':'No target',x[2]]:x)).join('');
  $('execMetrics').innerHTML=metricRows.filter(x=>mainMetricKeys.has(x[2])).map(metricMarkup).join('');
  $('execSecondaryMetrics').innerHTML=metricRows.filter(x=>!mainMetricKeys.has(x[2])&&!outcomeKeys.has(x[2])).map(metricMarkup).join('');
@@ -1539,6 +1552,7 @@ function render(){
  $('rmExecutionPlan').querySelectorAll('[data-exec-target]').forEach(tile=>{
   const action=()=>{
    const kind=tile.dataset.execTarget;
+   if(['cold','live','newmeet','bread'].includes(kind)&&activeDetail==='activity:'+kind)return showDetail(null,false);
    if(kind==='cold')return showDetail('activity:cold');
    if(kind==='live')return showDetail('activity:live');
    if(kind==='meetings')return showDetail('activity:meetings');

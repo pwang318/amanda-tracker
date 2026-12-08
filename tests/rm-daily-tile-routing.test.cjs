@@ -52,7 +52,7 @@ assert(code.includes("if(kind==='cold')return showDetail('activity:cold')"),'Col
 assert(code.includes("if(kind==='meetings')return showDetail('activity:meetings')"),'Meeting detail click must be wired');
 assert(code.includes("const base=kind==='weeknew'||kind==='weekbread'?week.days.flatMap(x=>activeFor(x)):activeFor(d)"),'Daily and weekly drilldowns must match their relevant date ranges');
 assert(code.includes("list.querySelectorAll('[data-activity-index]')"),'Specific logged activity rows must be actionable');
-assert(code.includes("id=\"execLogRelated\""),'Activity drilldown must provide a new logging action');
+assert(code.includes("execDailyLogRelated")&&code.includes("execLogRelated"),'Activity drilldown must provide a new logging action');
 assert(code.includes("activeDetail='activity:'+kind"),'Activity breakdown stays visible after refresh');
 console.log('PASS exact cold-call and meeting record drilldowns with agent and logging controls');
 
