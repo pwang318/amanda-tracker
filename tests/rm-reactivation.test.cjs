@@ -26,4 +26,6 @@ assert.ok(!/dhPin|isDirector\(\)\?/.test(ui.slice(ui.indexOf('function runPanel'
 // An archived record never wins a duplicate merge over an active or profile-less one.
 const dd=R.findDuplicates([{agent_name:'DONALD PAYNE JR',lp:'Osgood'},{agent_name:'DONALD PAYNE',lp:'Unassigned',rm:'Amanda'}],[{agent_name:'DONALD PAYNE JR',display_name:'__HIDDEN__'}]);
 assert.equal(dd[0].keep.agent_name,'DONALD PAYNE');assert.equal(dd[0].retire[0].agent_name,'DONALD PAYNE JR');
+assert.ok(!ui.includes('RM before'),'previous RM is not shown to Amanda');
+assert.ok(ui.includes('Why you are calling')&&ui.includes('Talking points')&&ui.includes('Opener'),'tailored outreach notes');
 console.log('rm reactivation tests passed');

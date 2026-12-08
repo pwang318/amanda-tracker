@@ -96,6 +96,7 @@
   '#rmReactDrawer .rx-card{border:1px solid #e8e1f2;border-radius:12px;padding:12px 13px;margin-bottom:10px}#rmReactDrawer .rx-card h3{margin:0;font:850 14px Arial;color:#2b1a52;display:flex;gap:8px;align-items:center;flex-wrap:wrap}'+
   '#rmReactDrawer .rx-badge{font:800 10px Arial;border-radius:999px;padding:3px 8px;background:#efe8fa;color:#57388c}#rmReactDrawer .rx-badge.stage{background:#e6f4f0;color:#1f5f52}'+
   '#rmReactDrawer dl{display:grid;grid-template-columns:150px 1fr;gap:4px 10px;margin:9px 0;font-size:12px}#rmReactDrawer dt{color:#7a6d8d;font-weight:700}#rmReactDrawer dd{margin:0;color:#2e2440;overflow-wrap:anywhere}'+
+  '#rmReactDrawer .rx-notes{border:1px solid #e3eee9;background:#fbfdfc;border-radius:10px;padding:9px 11px;margin:6px 0;font-size:12px;color:#2e2440}#rmReactDrawer .rx-notes p{margin:5px 0;line-height:1.45}#rmReactDrawer .rx-notes-h{font:850 12px Arial;color:#1f5f52;text-transform:uppercase;letter-spacing:.05em}'+
   '#rmReactDrawer .rx-next{background:#f1faf7;border-radius:8px;padding:8px 10px;font-size:12px;color:#1f4d43;margin:6px 0}#rmReactDrawer .rx-hist{font-size:11.5px;color:#4a3f5b;margin:6px 0 0;padding-left:16px}#rmReactDrawer .rx-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}'+
   '#rmReactDrawer .rx-actions button,#rmReactDrawer .rx-top button{border:1px solid #cfc3e6;background:#fff;color:#4b2f7f;border-radius:9px;padding:7px 11px;font:800 11.5px Arial;cursor:pointer;min-height:36px}#rmReactDrawer .rx-actions button.primary{background:#2f7d6d;color:#fff;border-color:#2f7d6d}'+
   '#rmReactDrawer .rx-msg{font-size:11.5px;margin-top:6px}#rmReactRun{margin:12px 0;border:1px solid #e1d7f4;border-radius:14px;background:#fff;padding:14px 16px}#rmReactRun table{border-collapse:collapse;font-size:12px;margin:8px 0}#rmReactRun td,#rmReactRun th{border-bottom:1px solid #eee;padding:4px 10px;text-align:left}#rmReactRun td:not(:first-child),#rmReactRun th:not(:first-child){text-align:right}#rmReactRun details{font-size:12px;margin-top:6px}'+
@@ -120,17 +121,47 @@
   box.innerHTML=head+'<div class="rx-grid">'+METRICS.map(m=>{const n=count(m[0]);return '<button type="button" class="rx-tile'+((m[0]==='overdue'&&n)?' warn':'')+'" data-rx="'+m[0]+'"><strong>'+n+'</strong><span>'+esc(m[1])+'</span></button>';}).join('')+'</div>';
  }
 
+ /* Outreach notes written from this agent's own history, so Amanda knows why she is calling,
+    what to bring up, how to open and what a successful call looks like. */
+ function outreachNotes(r){
+  const e=r.entry||{},p=r.profile||{};
+  const first=String(r.name||'').trim().split(/\s+/)[0].toLowerCase().replace(/^./,c=>c.toUpperCase());
+  const lp=e.previous_lp||'the team',lv=e.historical_level||p.powerbi_level||'',closes=Number(e.closed_past_year||p.closes_past_year||0),leads=Number(e.total_leads||p.total_leads_past_year||0);
+  const lastClose=p.latest_close_date||e.latest_close||'',lastLead=p.latest_lead_date||e.latest_lead||'';
+  const ago=d=>{if(!d)return null;const m=Math.round((Date.now()-Date.parse(String(d).slice(0,10)))/(30.44*86400000));return m<1?'this month':m===1?'1 month ago':m+' months ago';};
+  const mon=d=>d?new Date(String(d).slice(0,10)+'T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'}):'';
+  const why=[];
+  if(lastClose)why.push('last closed with us in '+mon(lastClose)+' ('+ago(lastClose)+')');
+  if(lastLead)why.push('last sent a lead in '+mon(lastLead)+' ('+ago(lastLead)+')');
+  const whyText=(why.length?first+' '+why.join(' and ')+', ':first+' has ')+'and no longer shows recent activity on Power BI.'+(closes?' '+closes+' closing'+(closes>1?'s':'')+' and '+leads+' lead'+(leads===1?'':'s')+' with us over the last report year.':leads?' '+leads+' lead'+(leads>1?'s':'')+' but no closings over the last report year.':'');
+  const pts=[];
+  if(closes>=2||lv==='A'||lv==='B')pts.push('Thank them for the business they sent '+lp+' — they are a proven producer, so lead with appreciation, not a pitch.');
+  else if(closes===1)pts.push('Reference the '+(lastClose?mon(lastClose)+' ':'')+'closing they did with '+lp+' and ask how that client is settling in.');
+  if(leads>closes)pts.push('Ask what happened with the buyers they sent'+(lastLead?' around '+mon(lastLead):'')+' who did not close with us — did they buy, and who financed? (spot referral leakage)');
+  pts.push('Ask what their next 90 days look like: active buyers, listings, anyone shopping for a pre-approval right now.');
+  if(closes>=2||lv==='A'||lv==='B')pts.push('Ask directly whether another lender has been getting their buyers, and what would earn the next one back.');
+  pts.push('Offer one concrete thing: fast pre-approval turnaround, a market update for their buyers, or co-marketing.');
+  const note=String(p.personal_notes||'').trim();
+  const opener='"Hi '+first+', it\'s Amanda with the Daniel Sa Team at NFM Lending. '+(closes?'You\'ve worked with '+lp+' on some great deals and':'I')+' wanted to check in personally — how\'s business going for you right now?"';
+  const li=a=>'<li>'+esc(a)+'</li>';
+  return '<div class="rx-notes"><div class="rx-notes-h">Outreach notes</div>'+
+   '<p><b>Why you are calling:</b> '+esc(whyText)+'</p>'+
+   '<p><b>Talking points</b></p><ul class="rx-hist">'+pts.map(li).join('')+'</ul>'+
+   (note?'<p><b>Remember:</b> '+esc(note.length>220?note.slice(0,220)+'…':note)+'</p>':'')+
+   '<p><b>Opener:</b> <i>'+esc(opener)+'</i></p>'+
+   '<p><b>A successful call:</b> a real two-way conversation where you learn their current pipeline and agree a next step. A voicemail or an unanswered text does not count.</p></div>';
+ }
  function card(r){
   const e=r.entry,p=r.profile,canReady=r.ledger.status==='reactivation'&&r.stage.meaningful>0,canIntro=r.ledger.status==='ready_for_lp';
   const hist=r.history.slice(0,5).map(a=>'<li>'+fmt(a.act_date)+' · '+esc(a.act_type||'Activity')+(a.outcome?' · '+esc(a.outcome):'')+(a._meaningful?' ✓':'')+'</li>').join('');
   return '<article class="rx-card" data-name="'+esc(r.name)+'"><h3>'+esc(r.name)+' <span class="rx-badge">'+esc(r.level||'—')+'</span><span class="rx-badge stage">'+esc(r.stage.stage)+'</span>'+(r.stage.referrals?'<span class="rx-badge">'+r.stage.referrals+' new referral'+(r.stage.referrals>1?'s':'')+'</span>':'')+'</h3>'+
-  '<dl><dt>Previous LP</dt><dd>'+esc(e.previous_lp||'—')+' (RM before: '+esc(e.previous_rm||'—')+')</dd>'+
+  '<dl><dt>Previous LP</dt><dd>'+esc(e.previous_lp||'—')+'</dd>'+
   '<dt>Reassigned</dt><dd>'+fmt(e.reassigned_at)+' · '+esc(e.reason||R.REASON)+'</dd>'+
   '<dt>Historical production</dt><dd>Level '+esc(e.historical_level||'—')+' · '+Number(e.closed_past_year||0)+' closings, '+Number(e.total_leads||0)+' leads in the last report year</dd>'+
   '<dt>Contact</dt><dd>'+[p.phone?'<a href="tel:'+esc(p.phone)+'">'+esc(p.phone)+'</a>':'',p.email?'<a href="mailto:'+esc(p.email)+'">'+esc(p.email)+'</a>':'',p.brokerage?esc(p.brokerage):''].filter(Boolean).join(' · ')+(p.phone||p.email?'':'<em>No phone or email on file</em>')+'</dd>'+
   '<dt>Latest known business</dt><dd>'+esc(r.latestAct)+'</dd>'+
   '<dt>Conversations since move</dt><dd>'+r.stage.meaningful+' meaningful'+(r.stage.lastMeaningful?' · last '+fmt(r.stage.lastMeaningful):'')+'</dd>'+
-  '<dt>Recommended strategy</dt><dd>'+esc(R.outreachStrategy(e))+'</dd></dl>'+
+  '</dl>'+outreachNotes(r)+
   '<div class="rx-next"><b>Next:</b> '+esc(r.next)+'</div>'+
   (hist?'<details><summary style="font-size:11.5px;cursor:pointer">Relationship history</summary><ul class="rx-hist">'+hist+'</ul></details>':'<div class="rx-sub" style="font-size:11px;color:#7a6d8d">No logged activity with Amanda in the last year.</div>')+
   '<div class="rx-actions">'+(r.ledger.status!=='reactivated'?'<button type="button" class="primary" data-act="log">Log outreach</button>':'')+'<button type="button" data-act="profile">Open contact</button>'+
