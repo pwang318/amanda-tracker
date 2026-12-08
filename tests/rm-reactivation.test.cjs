@@ -23,4 +23,7 @@ const rep=R.reportFromProfiles([{agent_name:'A',powerbi_last_seen_at:'2026-12-08
 assert.equal(rep.asOf,'2026-12-03');
 assert.equal(R.reportFromRows([{Agent:'A',Level:'C','Latest Close':'2026-12-30','Latest Lead (In Velocify)':'2026-12-04'}],'2026-12-08').asOf,'2026-12-04');
 assert.ok(!/dhPin|isDirector\(\)\?/.test(ui.slice(ui.indexOf('function runPanel'),ui.indexOf('function table'))),'reconciliation control needs no PIN');
+// An archived record never wins a duplicate merge over an active or profile-less one.
+const dd=R.findDuplicates([{agent_name:'DONALD PAYNE JR',lp:'Osgood'},{agent_name:'DONALD PAYNE',lp:'Unassigned',rm:'Amanda'}],[{agent_name:'DONALD PAYNE JR',display_name:'__HIDDEN__'}]);
+assert.equal(dd[0].keep.agent_name,'DONALD PAYNE');assert.equal(dd[0].retire[0].agent_name,'DONALD PAYNE JR');
 console.log('rm reactivation tests passed');
