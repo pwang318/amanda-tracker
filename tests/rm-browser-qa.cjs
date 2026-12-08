@@ -126,7 +126,7 @@ async function setup(page){
   assert(!nextProtect.startsWith('Next:')||nextProtect!==nextGrow,'A contact must not be next in both queues');
   assert.match(await page.locator('#execProtectCount').textContent(),/suggested now.*eligible|Checking call list/);
   const titles=await page.locator('#execCategoryGrid button').allTextContents();
-  for(const title of ['New contract calls','CTC calls','Tuesday transaction updates','4-week campaigns','Daily prospecting','Account protection','Growth opportunities','Referral handoffs','Overdue commitments','Meetings held today'])assert(titles.some(x=>x.includes(title)),'Missing tile '+title);
+  for(const title of ['New contract calls','CTC calls','Tuesday transaction updates','4-week campaigns','Daily prospecting','Relationship protection','Growth opportunities','Referral handoffs','Overdue commitments','Meetings held today'])assert(titles.some(x=>x.includes(title)),'Missing tile '+title);
   async function home(){await page.evaluate(()=>window.switchTab('week'));const back=page.locator('#execBack');if(await back.isVisible())await back.click();await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});}
   async function tile(label){await home();await page.locator('#execCategoryGrid button').filter({hasText:label}).click();}
   await tile('Tuesday transaction updates');await page.locator('#view-tuesday').waitFor({state:'visible',timeout:15000});
@@ -167,7 +167,7 @@ async function setup(page){
   await page.locator('#execAssignmentSave').click();
   await page.waitForFunction(name=>!window.rmGrowthCommand.rotationResult().queue.some(r=>r.sourceName===name),before[0],{timeout:30000});
   assert(activity.some(a=>a.agent_name===before[0]&&a.act_type==='Relationship Follow-up'),'Shared activity record was saved');
-  await tile('Account protection');await page.getByRole('heading',{name:/Protection & portfolio calls/}).waitFor({state:'visible',timeout:15000});
+  await tile('Relationship protection');await page.getByRole('heading',{name:/Protection & portfolio calls/}).waitFor({state:'visible',timeout:15000});
   await page.getByRole('button',{name:'Manage recovery cases ↗'}).click();await page.locator('#rmRecoveryLifecycle').waitFor({state:'visible',timeout:15000});
   await tile('Referral handoffs');
   await page.getByText('Outgoing RM → LP handoffs',{exact:true}).waitFor({state:'visible',timeout:15000});
