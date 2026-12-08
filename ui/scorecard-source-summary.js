@@ -8,7 +8,7 @@ css.textContent=[
 '#view-scorecard .v254-scorecard-shell{max-width:920px;margin:0 auto;padding:12px!important;min-width:0}',
 '#view-scorecard .v254-scorecard-head{margin:0 0 12px!important;padding:0!important}',
 '#view-scorecard .v254-eyebrow,#view-scorecard .rm-playbook-kicker,#view-scorecard .rm-execution-kicker,#view-scorecard .rm-playbook-head>span,#view-scorecard .rm-execution-head p{display:none!important}',
-'body:not([data-rm-tab="director"]) #rm-v503-sync-indicator{display:none!important}',
+'body:has(#view-scorecard.active) #rm-v503-sync-indicator{display:none!important}',
 '#view-scorecard .rmScoreDisclosure{margin:8px 0;border:1px solid #e5dfeb;border-radius:9px;background:#fff;overflow:hidden}',
 '#view-scorecard .rmScoreDisclosure>summary{padding:12px 14px;font-size:14px;font-weight:700;color:#46365c;cursor:pointer;list-style-position:inside}',
 '#view-scorecard .rmScoreDisclosure[open]>summary{border-bottom:1px solid #eee9f1}',
@@ -248,7 +248,7 @@ function tidy(){
  if(alert&&alert!==official&&alert.textContent.length<1600)alert.hidden=true;
 }
 async function load(force){
- if(busy)return;busy=true;
+ if(busy)return;busy=true;lastFetch=Date.now();
  const grid=document.getElementById('rmActualGrid'),footer=document.getElementById('rmActualFooter');
  if(!grid){busy=false;return}
  grid.innerHTML='<div class="rmActualTile">Loading scorecard…</div>';
