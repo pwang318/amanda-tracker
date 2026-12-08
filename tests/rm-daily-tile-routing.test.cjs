@@ -227,4 +227,4 @@ assert(code.includes("status==='REMOVED'"),'Removed Realtor contacts may not rem
 assert(code.includes("file.outstanding++"),'Count unresolved buyer and listing calls separately');
 assert(code.includes("watcher.observe(modal"),'Counter refreshes when original call workbench closes');
 
-assert(code.includes("addWorkTile('Account protection'")&&code.includes("addWorkTile('Growth opportunities'")&&code.includes('execScoreFocus'),'Today exposes one protection and growth action plus scorecard');
+assert(code.includes("addWorkTile('Relationship protection'")&&code.includes("addWorkTile('Growth opportunities'")&&code.includes('execScoreFocus'),'Today exposes one protection and growth action plus scorecard');
