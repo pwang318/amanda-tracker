@@ -32,11 +32,20 @@ const accounts=[
     if(req.op==='profile'){const a=testAccounts.find(a=>a.agent_name===req.agent_name);assert(a);Object.assign(a,req.values);data={ok:true}}
     return route.fulfill({status:200,headers,body:JSON.stringify(data)});
    });
-   await page.goto('https://fixture.test/');await page.addScriptTag({content:source});
+   await page.goto('https://fixture.test/');await page.addScriptTag({content:`window.rm411Amanda=rows=>rows.filter(a=>a.owner==='Amanda');window.sbFetch=async path=>path.startsWith('amanda_activities?')?[{id:1,owner:'Amanda',agent_name:'Fixture Prospect',act_type:'Cold Calls',outcome:'No answer'},{id:2,owner:'Amanda',agent_name:'Fixture Partner',act_type:'Business Planning',outcome:'Positive'},{id:3,owner:'Nyny',agent_name:'Director only',act_type:'Agent Talk-to',outcome:'Positive'}]:[{id:1,block_type:'Daily Closeout',title:'Execution closeout',notes:'{"prospecting_minutes":45,"reason":"Meeting","note":"Resume tomorrow"}'}];`});await page.addScriptTag({content:source});
    await page.locator('#directorHubNav').click();await page.locator('#dhPairCode').fill('a'.repeat(64));await page.locator('#dhPin').fill('1234');
    await page.getByRole('button',{name:'Authorize device and unlock'}).click();
    await page.getByRole('heading',{name:'Today',exact:true}).waitFor();
    const hub=page.locator('#directorHub');
+   await hub.getByRole('button',{name:'Amanda · Daily results',exact:true}).click();
+   const daily=hub.locator('#dhWorkEditor');
+   await daily.getByText('2 saved Amanda activities', {exact:false}).waitFor();
+   assert.match(await daily.textContent(),/45 minutes/);
+   await daily.getByRole('button',{name:/Cold-call attempts/}).click();
+   assert.equal(await daily.getByText('Fixture Prospect',{exact:true}).count(),1);
+   assert.equal(await daily.getByText('Director only',{exact:true}).count(),0);
+   await daily.getByRole('button',{name:'Close',exact:true}).click();
+
    assert.equal(await hub.locator('#dhScorecard').getByText('72.5 / 100',{exact:true}).count(),1);
    assert.equal(await hub.locator('#dhScorecard').getByText('85 / 100',{exact:true}).count(),1);
    assert.equal(await hub.locator('#dhScorecard').getByText('122 / 152',{exact:true}).count(),1);

@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261208-smartprep'));
+assert(html.includes('./ui/director-hub.js?v=20261208-dailyresults'));
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
@@ -83,7 +83,7 @@ console.log('PASS inline account editor routing and in-Hub scorecard drilldown')
 const mockNode=(tag='div')=>({tagName:tag.toUpperCase(),children:[],value:'',textContent:'',append(...children){this.children.push(...children)},prepend(...children){this.children.unshift(...children)},setAttribute(){},querySelector(){return null}});
 const noteContext={document:{createElement:mockNode,head:{append(){}},readyState:'loading',addEventListener(){}},window:{rmFormatPartnerName:n=>n,addEventListener(){}},Intl,Date};
 vm.createContext(noteContext);
-vm.runInContext(src.replace(/\}\)\(\);\s*$/, 'globalThis.noteHelpers={parseNote,splitNoteEntries,dateValid,interactionKey,relationshipPriority,proactiveAccounts,interactionForm,suggestedReviewDate,nextRelationshipReview,lastInteraction,readyRelationshipOutreach,directorPrepModel,setData:(accounts,records)=>{shared={accounts};items=records}};})();'),noteContext);
+vm.runInContext(src.replace(/\}\)\(\);\s*$/, 'globalThis.noteHelpers={parseNote,splitNoteEntries,dateValid,interactionKey,relationshipPriority,proactiveAccounts,interactionForm,suggestedReviewDate,nextRelationshipReview,lastInteraction,readyRelationshipOutreach,directorPrepModel,amandaDailySummary,setData:(accounts,records)=>{shared={accounts};items=records}};})();'),noteContext);
 const n=noteContext.noteHelpers;
 const fixture=[{agent_name:'Fixture, Taylor',rm:'Nyny',lp:'Jordan',current_source:true,level:'A',latest_lead_date:'2026-11-22'},{agent_name:'Agent Two',rm:'Nyny',lp:'Said',level:'B',current_source:true},{agent_name:'Agent Three',rm:'Amanda',lp:'Gavin',level:'A',current_source:true}];
 n.setData(fixture,[]);
@@ -200,3 +200,10 @@ assert.equal(n.readyRelationshipOutreach([{...fixture[1],next_meeting_date:'2026
 assert.match(n.directorPrepModel(fixture[1]).question,/goals/);
 assert(src.includes('Prepare & log'));
 console.log('PASS next outreach excludes existing actions and future meetings, supports direct prep and logging');
+
+const dailyResults=n.amandaDailySummary([{id:1,act_type:'Cold Calls',outcome:'No answer'},{id:2,act_type:'New Realtor Meeting',outcome:'Meeting scheduled'},{id:3,act_type:'Break Breads',outcome:'Positive'},{id:4,act_type:'Agent Talk-to',outcome:'Positive'},{id:4,act_type:'Agent Talk-to',outcome:'Positive'}],[]);
+assert.equal(dailyResults.records.length,4);
+const counts=Object.fromEntries(Array.from(dailyResults.groups,x=>[x[0],x[1].length]));
+assert.equal(counts['Cold-call attempts'],1);assert.equal(counts['Meaningful conversations'],1);assert.equal(counts['Meetings held'],1);assert.equal(counts['Meetings booked'],1);assert.equal(dailyResults.minutes,null);
+assert.equal(n.amandaDailySummary([],[{block_type:'Daily Closeout',title:'Execution closeout',notes:'{"prospecting_minutes":60}'}]).minutes,60);
+console.log('PASS daily results use saved unique activities, distinguish held from booked, no inferred time');
