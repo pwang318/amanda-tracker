@@ -28,8 +28,20 @@ test('all sources fail without fabricating empty activity/assignment counts',asy
  await ctx.refresh(true);
  assert.equal(paints.length,0);assert.match(message,/unavailable/i);assert.equal(ctx.working,false);
 });
-test('slow read has a deadline and aborts without blocking other reads',async()=>{
+test('slow read has a deadline without blocking other reads',async()=>{
  const {ctx,paints}=setup({read:async p=>p.startsWith('amanda_activities')?[{id:42}]:p.includes('status=eq.open')?new Promise(()=>{}):[],portfolio:async()=>({rows:[],partnerSignalSource:{verified:true}})});
  const hold=setTimeout(()=>{},100);
  try{await ctx.refresh(true);assert.ok(paints.length);assert.ok(ctx.sourceWarnings.includes('Outstanding assignments'));assert.equal(ctx.working,false)}finally{clearTimeout(hold)}
+});
+test('shared GETs coalesce, isolate result objects, and never reuse pre-write reads',async()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ const source=html.slice(html.indexOf('const rmInFlightReads='),html.indexOf('async function sbFetchRequest('));
+ const pending=[];let calls=0;
+ const ctx={structuredClone,JSON,sbFetchRequest:(path,opts)=>{calls++;return new Promise((resolve,reject)=>pending.push({resolve,reject,opts}))}};
+ vm.createContext(ctx);vm.runInContext(source+';this.read=sbFetch;',ctx);
+ const a=ctx.read('activity'),b=ctx.read('activity');assert.equal(calls,1);
+ pending[0].resolve([{id:1}]);const [aa,bb]=await Promise.all([a,b]);aa[0].id=9;assert.equal(bb[0].id,1);
+ const old=ctx.read('activity');const write=ctx.read('activity',{method:'PATCH'});const fresh=ctx.read('activity');assert.equal(calls,4);
+ pending[1].resolve([]);pending[2].resolve({});pending[3].resolve([{id:2}]);await Promise.all([old,write]);assert.equal((await fresh)[0].id,2);
+ const custom=ctx.read('activity',{headers:{Authorization:'custom'}});assert.equal(calls,5);pending[4].resolve([]);await custom;
 });

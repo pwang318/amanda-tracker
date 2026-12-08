@@ -3190,7 +3190,24 @@ function rmConnectionErrorKind(err){
   if((err&&err.code==="RM_NETWORK")||/Failed to fetch|NetworkError|Load failed/i.test(msg))return "offline";
   return "error";
 }
-async function sbFetch(path,options={}){
+// Coalesce simultaneous identical public reads. Never cache mutations or authenticated/custom requests.
+const rmInFlightReads=new Map();
+function sbFetch(path,options={}){
+  const method=String(options.method||'GET').toUpperCase();
+  if(method!=='GET'){rmInFlightReads.clear();return sbFetchRequest(path,options);}
+  if(Object.keys(options).some(k=>k!=='method'))return sbFetchRequest(path,options);
+  const key=String(path);
+  let pending=rmInFlightReads.get(key);
+  if(!pending){
+    pending=sbFetchRequest(path,{...options});
+    rmInFlightReads.set(key,pending);
+    const release=()=>{if(rmInFlightReads.get(key)===pending)rmInFlightReads.delete(key);};
+    pending.then(release,release);
+  }
+  // Callers sometimes sort/mutate their own result; share the request, not the objects.
+  return pending.then(value=>typeof structuredClone==='function'?structuredClone(value):JSON.parse(JSON.stringify(value)));
+}
+async function sbFetchRequest(path,options={}){
   const originalPath=path;
   const originalOptions={...options};
   const controller=new AbortController();
@@ -22048,7 +22065,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts&copy=partners-20261208"></script><script defer src="./ui/daily-execution-coaching.js?v=20261208-progressive-today"></script><script defer src="./ui/fast-activity-workflow.js?v=20261208-simple-log"></script><script defer src="./ui/relationship-funnel.js?v=20261208-compact-score"></script><script defer src="./ui/scorecard-source-summary.js?v=20261208-compact-score3"></script>
+<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts&copy=partners-20261208"></script><script defer src="./ui/daily-execution-coaching.js?v=20261208-stable-reads"></script><script defer src="./ui/fast-activity-workflow.js?v=20261208-simple-log"></script><script defer src="./ui/relationship-funnel.js?v=20261208-compact-score"></script><script defer src="./ui/scorecard-source-summary.js?v=20261208-compact-score3"></script>
 
 
 
@@ -22140,7 +22157,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script id="rm-v503-shared-data-health">
 (function(){
  'use strict';
- let last='',busy=false,queued=false,lastFull=0;
+ let last='',busy=false,queued=false,lastFull=0,lastAttempt=0;
  const date=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'unavailable'};
  function status(message,warn){
    let x=document.getElementById('rm-v503-sync-indicator');
@@ -22148,7 +22165,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    x.hidden=!warn;x.style.borderColor=warn?'#e7ba7f':'#d8cde9';x.style.background=warn?'#fff8ed':'#fff';x.textContent=message;
  }
  async function refresh(force){
-   if(busy){queued=queued||!!force;return;}if(document.visibilityState==='hidden'||document.activeElement?.matches('input,textarea,select,[contenteditable=true]')||['contacts','history'].includes(document.body?.dataset?.rmTab))return;busy=true;
+   if(busy){queued=queued||!!force;return;}if(document.visibilityState==='hidden'||document.activeElement?.matches('input,textarea,select,[contenteditable=true]')||['contacts','history'].includes(document.body?.dataset?.rmTab))return;if(!force&&Date.now()-lastAttempt<15000)return;busy=true;lastAttempt=Date.now();
    try{
      if(typeof sbFetch!=='function')throw Error('Shared database connection unavailable');
      const d=new Date(),month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';
@@ -22189,7 +22206,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
        if(!panelFailures.length){last=signature;lastFull=Date.now();}else last='';
      }
      status('Shared data: '+(gap?'reconciliation required':'synced')+' · Power BI '+date(latest)+' · '+raw+' source rows ('+unclassified+' unclassified) / '+unique.size+' classified matched profiles'+(acknowledged?' (4 user-confirmed exclusions)':gap?' ('+gap+' unmatched)':'')+' · Velocify '+date(velStamp?.[0]?.created_at)+' · checked '+date(Date.now())+(panelFailures.length?' · Panel refresh errors: '+panelFailures.join('; '):''),gap>0||panelFailures.length>0);
-   }catch(e){last='';status('Shared data refresh FAILED — displayed totals may be stale. '+String(e&&e.message||e),true);console.warn('RM shared data refresh failed',e)}
+   }catch(e){last='';status('Live sync delayed · retrying automatically.',true);console.warn('RM shared data refresh failed',e)}
    finally{busy=false;if(queued){queued=false;setTimeout(()=>refresh(true),1000)}}
  }
  window.rmV503RefreshAll=()=>refresh(true);

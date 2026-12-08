@@ -439,10 +439,9 @@ function refresh(force=false){
   let settled;
   try{
    if(typeof sbFetch!=='function')throw Error('Shared database connection unavailable');
-   // Set a separate deadline per source. Cancel slow core reads rather than piling up requests.
+   // Allow the shared request timeout to finish; concurrent identical reads share one request.
    settled=await Promise.allSettled(paths.map((path,i)=>{
-    const controller=new AbortController();
-    return readWithin(()=>sbFetch(path,{signal:controller.signal}),12000,coreNames[i],()=>controller.abort());
+    return readWithin(()=>sbFetch(path),22000,coreNames[i]);
    }));
    sourceWarnings=[];
    const result=settled.map((entry,i)=>{
@@ -1464,7 +1463,7 @@ function render(){
  const mainMetricKeys=new Set(['weeknew','weekbread']);
  const outcomeKeys=new Set(['cold','live','newmeet','bread']);
  const metricMarkup=x=>'<div class="execMetric" role="button" tabindex="0" data-exec-target="'+safe(x[2])+'" aria-label="Open '+safe(x[0])+'"><strong>'+safe(x[1])+'</strong><span>'+safe(x[0])+' ↗</span></div>';
- $('execOutcomeMetrics').innerHTML=metricRows.filter(x=>outcomeKeys.has(x[2])).map(x=>metricMarkup(!loaded||sourceWarnings.includes('Logged activities')?[x[0],'Unverified',x[2]]:!workday(d)?[x[0],offNow?'PTO':'No target',x[2]]:x)).join('');
+ $('execOutcomeMetrics').innerHTML=metricRows.filter(x=>outcomeKeys.has(x[2])).map(x=>metricMarkup(!loaded||sourceWarnings.includes('Logged activities')?[x[0],'— / '+({cold:'25+',live:'8–10',newmeet:'1',bread:'1'}[x[2]]),x[2]]:!workday(d)?[x[0],offNow?'PTO':'No target',x[2]]:x)).join('');
  $('execMetrics').innerHTML=metricRows.filter(x=>mainMetricKeys.has(x[2])).map(metricMarkup).join('');
  $('execSecondaryMetrics').innerHTML=metricRows.filter(x=>!mainMetricKeys.has(x[2])&&!outcomeKeys.has(x[2])).map(metricMarkup).join('');
  detailGroups=sections.concat(categoryRows);
