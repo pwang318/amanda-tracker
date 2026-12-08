@@ -189,13 +189,14 @@
     return runs.length?runs[runs.length-1]:null;
   }
   // Report from the rows of an upload (array of objects keyed by Power BI column header).
-  function reportFromRows(rows){
+  function reportFromRows(rows,uploadDay){
+    uploadDay=uploadDay||isoDay(new Date());
     var names=[],asOf="",los=new Set(),headers=null;
     (rows||[]).forEach(function(r){
       if(!headers)headers=Object.keys(r||{});
       var n=String(r&&r["Agent"]||"").trim();if(!n||/^agent$|^nan$/i.test(n))return;names.push(n);
       if(r["LO"])los.add(String(r["LO"]).trim().toUpperCase());
-      ["Latest Lead (In Velocify)","Latest File Started","Latest Contract","Latest Close"].forEach(function(c){var d=excelDay(r[c]);if(d&&d>asOf)asOf=d;});
+      ["Latest Lead (In Velocify)","Latest File Started","Latest Contract","Latest Close"].forEach(function(c){var d=excelDay(r[c]);if(d&&d<=uploadDay&&d>asOf)asOf=d;});
     });
     return {index:buildReportIndex(names),asOf:asOf,headers:headers,loanOfficers:Array.from(los),source:"upload"};
   }
@@ -209,7 +210,8 @@
     var stamps=(profiles||[]).map(function(p){return Date.parse(p.powerbi_last_seen_at||"");}).filter(isFinite);
     if(!stamps.length)return {index:buildReportIndex([]),asOf:"",source:"profiles"};
     var latest=Math.max.apply(null,stamps),pop=(profiles||[]).filter(function(p){var t=Date.parse(p.powerbi_last_seen_at||"");return isFinite(t)&&latest-t<5*60000;});
-    var asOf="";pop.forEach(function(p){[p.latest_lead_date,p.latest_close_date].forEach(function(d){d=String(d||"").slice(0,10);if(d>asOf)asOf=d;});});
+    // Scheduled (future) closings are not evidence of report freshness; cap at the upload day.
+    var cap=isoDay(new Date(latest)),asOf="";pop.forEach(function(p){[p.latest_lead_date,p.latest_close_date].forEach(function(d){d=String(d||"").slice(0,10);if(d<=cap&&d>asOf)asOf=d;});});
     return {index:buildReportIndex(pop.map(function(p){return p.agent_name;})),asOf:asOf,stamp:new Date(latest).toISOString(),source:"profiles"};
   }
 
@@ -264,7 +266,7 @@
   /* One call for both the upload hook and the manual Admin button. */
   async function reconcile(api,opts){
     opts=opts||{};var ctx=await loadContext(api);
-    var report=opts.rows?reportFromRows(opts.rows):reportFromProfiles(ctx.profiles);
+    var report=opts.rows?reportFromRows(opts.rows,opts.today):reportFromProfiles(ctx.profiles);
     var check=validateReport(report,lastRun(ctx),{today:opts.today||isoDay(new Date())});
     var planned=plan(ctx,report,{today:opts.today,strategicCheck:opts.strategicCheck,allowLargeMove:opts.allowLargeMove});
     var out={report:{size:report.index.size,asOf:report.asOf,source:report.source,stamp:report.stamp||""},check:check,plan:planned,result:null};

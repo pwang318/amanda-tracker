@@ -18,4 +18,8 @@ assert.ok(/class="rx-tile[^]*data-rx=/.test(ui));
 // LP reintroduction requires readiness, and readiness requires a meaningful conversation.
 assert.ok(ui.includes("canReady=r.ledger.status==='reactivation'&&r.stage.meaningful>0"));
 assert.ok(ui.includes("&lp=eq.Unassigned'"),'reintroduction is conditional on the agent still being unassigned');
+// Future scheduled closings never make a report look newer than its upload day.
+const rep=R.reportFromProfiles([{agent_name:'A',powerbi_last_seen_at:'2026-12-08T17:40:14Z',latest_close_date:'2026-12-18',latest_lead_date:'2026-12-03'}]);
+assert.equal(rep.asOf,'2026-12-03');
+assert.equal(R.reportFromRows([{Agent:'A',Level:'C','Latest Close':'2026-12-30','Latest Lead (In Velocify)':'2026-12-04'}],'2026-12-08').asOf,'2026-12-04');
 console.log('rm reactivation tests passed');
