@@ -49,7 +49,11 @@ const accounts=[
    await daily.getByRole('button',{name:/Cold-call attempts/}).click();
    assert.equal(await daily.getByText('Fixture Prospect',{exact:true}).count(),1);
    assert.equal(await daily.getByText('Director only',{exact:true}).count(),0);
-   await daily.getByRole('button',{name:'Close',exact:true}).click();
+   await daily.getByRole('button',{name:'Weekly business outcomes ↗'}).click();
+   await hub.getByRole('heading',{name:'Amanda · Weekly business outcomes'}).waitFor();
+   await hub.getByRole('button',{name:/Returning referral partners/}).waitFor();
+   await hub.getByRole('button',{name:/Returning referral partners/}).click();
+   await hub.getByRole('button',{name:'Close',exact:true}).click();
 
    assert.equal(await hub.locator('#dhScorecard').getByText('72.5 / 100',{exact:true}).count(),1);
    assert.equal(await hub.locator('#dhScorecard').getByText('85 / 100',{exact:true}).count(),1);

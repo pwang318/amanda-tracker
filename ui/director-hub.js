@@ -474,7 +474,7 @@ function amandaDailySummary(rows,blocks){
 }
 function amandaDailyReview(){
  const p=panel('Amanda · Daily results');p.id='dhWorkEditor';
- p.append(E('small','Read-only review of saved RM activity and closeout. No duplicate reporting or manual time entry.'));
+ p.append(E('small','Read-only review of saved RM activity and closeout. No duplicate reporting or manual time entry.'),btn('Weekly business outcomes ↗',amandaWeeklyReview));
  const date=field(p,'Activity date',today(),'date');date.max=today();const results=E('div');const refresh=btn('Refresh results',()=>load());p.append(refresh,results,btn('Close',()=>p.remove()));
  let generation=0;
  async function load(){
@@ -507,12 +507,76 @@ function amandaDailyReview(){
  }
  date.onchange=load;attachEditor(p);void load();
 }
+// Read-only weekly review: activities are not production credit.
+const weeklyKey=s=>String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+function weeklyBusinessModel(accounts,activities,leads,migrations,blocks,week,end){
+ const inWeek=d=>String(d||'').slice(0,10)>=week&&String(d||'').slice(0,10)<=end;
+ const owners=Array.isArray(accounts)?new Set(accounts.filter(a=>a.rm==='Amanda').map(a=>weeklyKey(a.agent_name))):null;
+ const owned=name=>owners?.has(weeklyKey(name));
+ const records=Array.isArray(activities)?activities.filter(a=>inWeek(a.act_date)):null;
+ const source=Array.isArray(leads)&&owners?[...new Map(leads.filter(l=>l.lead_key&&owned(l.referral_partner_name)).map(l=>[String(l.lead_key).trim().toUpperCase(),l])).values()].sort((a,b)=>String(a.date_added).localeCompare(String(b.date_added))):null;
+ const refs=source?.filter(l=>inWeek(l.date_added))??null;
+ const returns=source?[]:null,conversions=source&&Array.isArray(activities)?[]:null,seenReturns=new Set(),seenConversions=new Set(),last=new Map(),meetings=new Map();
+ if(Array.isArray(activities))for(const a of window.rmDailyOutcomeRows(activities,'new')){const k=weeklyKey(a.agent_name);if(!meetings.has(k))meetings.set(k,[]);meetings.get(k).push(a)}
+ for(const l of source||[]){
+  const k=weeklyKey(l.referral_partner_name),d=String(l.date_added).slice(0,10),prior=last.get(k);
+  const gap=prior?Math.round((Date.parse(d)-Date.parse(prior))/86400000):null;
+  if(inWeek(d)&&gap>=90&&!seenReturns.has(k)){returns.push({...l,prior,gap});seenReturns.add(k)}
+  const mt=(meetings.get(k)||[]).filter(a=>String(a.act_date).slice(0,10)<d&&Date.parse(d)-Date.parse(a.act_date)<=90*86400000).sort((a,b)=>String(b.act_date).localeCompare(String(a.act_date)))[0];
+  if(conversions&&inWeek(d)&&mt&&!seenConversions.has(k)){conversions.push({...l,meeting:mt.act_date});seenConversions.add(k)}
+  last.set(k,d);
+ }
+ const moves=Array.isArray(migrations)&&owners?[...new Map(migrations.filter(m=>inWeek(m.migration_date)&&owned(m.agent_name)&&String(m.from_tier).toUpperCase()==='C'&&String(m.to_tier).toUpperCase()==='B').map(m=>[weeklyKey(m.agent_name),m])).values()]:null;
+ const near=Array.isArray(accounts)?accounts.filter(a=>a.rm==='Amanda'&&a.current_source&&a.level==='C'&&Number(a.closes_past_year)===1):null;
+ const days=Array.isArray(blocks)?Array.from({length:7},(_,i)=>{const d=new Date(week+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10)}).filter(d=>d<=end&&![0,6].includes(new Date(d+'T12:00:00Z').getUTCDay())&&!blocks.some(b=>b.work_date===d&&/^(out of office|pto|vacation|time off)$/i.test(b.block_type||''))):null;
+ return {refs,returns,conversions,moves,near,records,days,live:records?window.rmDailyOutcomeRows(records,'live'):null,newHeld:records?window.rmDailyOutcomeRows(records,'new'):null,breads:records?window.rmDailyOutcomeRows(records,'bread'):null,unique:records?[...new Map(window.rmDailyOutcomeRows(records,'live').map(a=>[weeklyKey(a.agent_name),a])).values()]:null};
+}
+function amandaWeeklyReview(){
+ const p=panel('Amanda · Weekly business outcomes');p.id='dhWorkEditor';
+ const now=today(),start=new Date(now+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-((start.getUTCDay()+6)%7));
+ const date=field(p,'Week of',start.toISOString().slice(0,10),'date');date.max=now;
+ const output=E('div');let seq=0;
+ p.append(E('small','Coach to results, not just calls. A flexible daily mix supports the official 80% scorecard; these are separate coaching measures.'),btn('Refresh week',()=>load()),output,btn('Back to daily results',amandaDailyReview),btn('Close',()=>p.remove()));
+ async function fetchPages(path){let all=[];for(let offset=0;offset<20000;offset+=1000){const r=await sbFetch(path+'&limit=1000&offset='+offset);if(!Array.isArray(r))throw Error('Source unavailable');all.push(...r);if(r.length<1000)return all}throw Error('Source exceeds safe page limit')}
+ async function load(){const token=++seq;if(!dateValid(date.value)||date.value>today())return;
+  const d=new Date(date.value+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));const week=d.toISOString().slice(0,10);date.value=week;
+  const shift=(s,n)=>{const x=new Date(s+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+  const end=[shift(week,6),today()].sort()[0];output.replaceChildren(E('small','Checking saved activities, lead records and Power BI tier changes…'));
+  const sources=await Promise.allSettled([
+   fetchPages('amanda_activities?select=*&act_date=gte.'+shift(week,-90)+'&act_date=lte.'+end+'&order=id.asc'),
+   fetchPages('velocify_leads?select=lead_key,referral_partner_name,date_added&date_added=gte.'+shift(week,-365)+'&date_added=lte.'+end+'&order=id.asc'),
+   fetchPages('tier_migrations?select=agent_name,from_tier,to_tier,migration_date&migration_date=gte.'+week+'&migration_date=lte.'+end+'&order=id.asc'),
+   fetchPages('rm_day_blocks?select=work_date,block_type&owner=eq.Amanda&work_date=gte.'+week+'&work_date=lte.'+end+'&order=id.asc')
+  ]);if(token!==seq||!p.isConnected||!sessionToken||root.hidden)return;
+  const val=i=>sources[i].status==='fulfilled'?sources[i].value:null;
+  const activities=val(0)&&typeof rm411Amanda==='function'?rm411Amanda(val(0)):null;
+  const m=weeklyBusinessModel(shared?.accounts,activities,val(1),val(2),val(3),week,end);
+  output.replaceChildren(E('small',prepDate(week)+' – '+prepDate(end)+' · leads and tier changes matched to current Amanda assignments. Historical ownership may differ.'));
+  const grid=E('div');grid.className='dhOverview';const drill=E('div');
+  const add=(name,records,note,fmt,target)=>{grid.append(metric(name,records===null?'Unavailable':records.length+(target==null?'':' / '+target),note,()=>{drill.replaceChildren(E('h3',name));if(records===null){drill.append(E('small','Source unavailable. Refresh to retry.'));return}if(!records.length)drill.append(E('small','No matching saved records.'));for(const r of records)drill.append(E('p',fmt(r))) }))};
+  const lead=r=>accountName(r.referral_partner_name)+' · '+prepDate(String(r.date_added).slice(0,10)),act=r=>accountName(r.agent_name)+' · '+prepDate(r.act_date)+' · '+r.act_type;
+  const count=m.days?.length;
+  add('C-to-B growth · verified',m.moves,'Power BI tier migration',r=>accountName(r.agent_name)+' · '+prepDate(r.migration_date));
+  add('C partners one closing from B',m.near,'Current Power BI snapshot',r=>accountName(r.agent_name)+' · LP '+(r.lp||'Unassigned'));
+  add('Referrals received',m.refs,'Distinct Velocify leads',lead);
+  add('Returning referral partners',m.returns,'Documented ≥90-day gap before new referral',r=>lead(r)+' · prior '+prepDate(r.prior)+' · '+r.gap+' days');
+  add('New meetings followed by referral',m.conversions,'Referral after held meeting within 90 days; not proof of causation',r=>lead(r)+' · meeting '+prepDate(r.meeting));
+  add('Live relationship conversations',m.live,'Minimum 8 per scheduled day',act,count==null?null:count*8);
+  add('Distinct Realtors reached',m.unique,'Unique live conversations across week',act);
+  add('New Realtor meetings held',m.newHeld,'One per scheduled day',act,count);
+  add('Break Breads held',m.breads,'One per scheduled day',act,count);
+  output.append(grid,drill,E('small','Returning partners require a verified prior referral in the one-year lookback; no earlier record is not proof of inactivity. Referral after meeting is a sequence, not attribution.'));
+  const score=scoreSnapshot(window.rmV429ScoreData);if(score)output.append(E('p','Current team scorecard: '+score.weighted.toFixed(1)+' / 100 · '+score.gap.toFixed(1)+' points to 80 · '+score.monthly+' monthly referrals · '+score.leadGap+' to 100 minimum.' ));
+  const open=shared?.amanda_overdue;output.append(E('p',Array.isArray(open)?open.length+' currently overdue promises · review separately from weekly results.':'Overdue queue unavailable.'),btn('Review overdue commitments',()=>goTeam('dhTeamOverdue')));
+ }
+ date.onchange=load;attachEditor(p);void load();
+}
 function weeklyRecap(){
  const p=panel('Weekly Director Recap');p.id='dhWorkEditor';const date=today(),start=new Date(date+'T00:00:00Z');start.setUTCDate(start.getUTCDate()-((start.getUTCDay()+6)%7));const begin=field(p,'Week beginning',start.toISOString().slice(0,10),'date');const output=E('div');
  function paint(){if(!dateValid(begin.value))return;const until=new Date(begin.value+'T00:00:00Z');until.setUTCDate(until.getUTCDate()+6);const end=until.toISOString().slice(0,10),logged=items.filter(x=>isInteraction(x)&&interactionDate(x)>=begin.value&&interactionDate(x)<=end),pending=openItems(),concerns=pending.filter(x=>x.kind==='feedback'),buyers=pending.filter(x=>x.kind==='buyer'),growth=pending.filter(x=>x.kind==='growth'),resolved=items.filter(x=>x.kind==='feedback'&&x.status==='Complete'&&x.details?.agentUpdated>=begin.value&&x.details?.agentUpdated<=end);
  const lines=[['Recorded interactions',logged.filter(x=>!isPortfolioReview(x)).length],['Portfolio assessments (not new contacts)',logged.filter(isPortfolioReview).length],['Meetings held',logged.filter(x=>['Business planning','Break bread','Team meeting','New Realtor','Strategic partner'].includes(x.details.meetingType)).length],['Positive feedback',logged.filter(x=>x.details.sentiment==='Positive').length],['Concerns recorded',logged.filter(x=>['Concern','At risk'].includes(x.details.sentiment)).length],['Service issues resolved / agent updated',resolved.length],['Outstanding feedback actions',concerns.length],['Open buyer follow-ups',buyers.length],['Open growth plans',growth.length],['Recorded referral opportunities',logged.filter(x=>x.details.category==='Referral opportunity'||/referral opportunity/i.test(x.details.intelligence||'')).length],['Recorded co-marketing / events',logged.filter(x=>['Co-marketing','Client event'].includes(x.details.category)).length],['Relationships recommended for review',shared?proactiveAccounts(shared.accounts||[]).length:'Unavailable'],['Open team commitments',pending.filter(x=>x.kind==='team').length],['Amanda overdue',shared?shared.amanda_overdue?.length??0:'Unavailable'],['LP handoffs',shared?shared.handoffs?.length??0:'Unavailable']];
  output.replaceChildren(E('small',begin.value+' through '+end+' · saved records only'));lines.forEach(([k,v])=>output.append(E('p',k+': '+v)));const details=[...logged.map(x=>[interactionDate(x),x.agent_name,x.details.meetingType,x.details.sentiment,x.details.category]),...pending.map(x=>[x.due_date||'',x.agent_name||'',x.title,x.status,x.details?.action||''])];const text=['Weekly Director Recap · '+begin.value+' to '+end,...lines.map(x=>x.join(': ')),'','Next priorities:',...pending.slice().sort(byDue).slice(0,10).map(x=>x.title+' · '+(x.due_date||'No date'))].join('\n');const preview=E('textarea');preview.value=text;preview.readOnly=true;output.append(E('h3','Executive summary'),preview,btn('Export summary and details',()=>exportRows('director-weekly-recap.csv',['Date / metric','Agent / count','Type','Status / sentiment','Action / category'],[...lines.map(x=>[...x,'','','']),...details]))); }
- begin.onchange=paint;paint();p.append(output,btn('Close',()=>p.remove()));attachEditor(p)
+ begin.onchange=paint;paint();p.append(output,btn('Amanda · Weekly business outcomes',amandaWeeklyReview),btn('Close',()=>p.remove()));attachEditor(p)
 }
 
 function renderHome(){

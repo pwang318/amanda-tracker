@@ -309,7 +309,7 @@ function mount(){
  dashboard.append(left);
  lead.before(dashboard);
  const admin=document.createElement('details');admin.id='rmDeskAssignmentDetails';admin.innerHTML='<summary>Assignment details &amp; scheduling</summary>';admin.append(priority);compact.before(admin);
- const outcomes=document.createElement('section');outcomes.id='execDailyOutcomes';outcomes.innerHTML='<h3>Daily outcome goals</h3><p>8 live relationship conversations minimum · 10 stretch · 1 new meeting and 1 Break Bread held.</p><div id="execOutcomeMetrics" class="execMetrics"></div><small>One live phone conversation per distinct Realtor; voicemails, texts, emails, booked meetings and transaction calls do not count toward the relationship goal.</small>';
+ const outcomes=document.createElement('section');outcomes.id='execDailyOutcomes';outcomes.innerHTML='<h3>Daily outcome goals</h3><p>8 live relationship conversations minimum · 10 stretch · 1 new meeting and 1 Break Bread held.</p><div id="execOutcomeMetrics" class="execMetrics"></div><div id="execConversationMix"></div><small>One live phone conversation per distinct Realtor; voicemails, texts, emails, booked meetings and transaction calls do not count toward the relationship goal.</small>';
  left.append(lead,outcomes,score,work);
  const focusStyle=document.createElement('style');focusStyle.textContent='#rmExecutionPlan #rmDailyDesk{display:flex!important;flex-direction:column!important;gap:12px!important;max-width:840px!important}#rmExecutionPlan #rmDailyDesk[hidden]{display:none!important}#rmExecutionPlan #rmDeskWork{display:block!important;width:100%!important;min-width:0!important;padding:12px 16px!important;border:1px solid #e4dfea!important;border-radius:10px!important;background:#fff!important;box-sizing:border-box!important}#rmExecutionPlan #rmDeskRelationships{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important}#rmExecutionPlan #rmDeskRelationships>h3{grid-column:1/-1;margin:0!important}#rmExecutionPlan #rmDeskProtect,#rmExecutionPlan #rmDeskGrow{padding:10px!important;border:1px solid #e4dfea!important;border-radius:8px!important;margin:0!important}#rmExecutionPlan #rmDeskRiskRows .rmDeskMeta,#rmExecutionPlan #rmDeskGrowthRows .rmDeskMeta{font-size:13px!important;display:block!important;margin:5px 0!important}#rmExecutionPlan #execHomeWork{border:0!important;padding:0!important;margin:6px 0!important}#rmExecutionPlan #execCategoryGrid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:5px!important}#rmExecutionPlan #execCategoryGrid .execCategoryBtn{min-height:42px!important;padding:8px 10px!important}#rmExecutionPlan #execNextBest{margin:8px 0!important;padding:9px 12px!important}#rmExecutionPlan #rmDeskAssignmentDetails{max-width:840px;margin:12px 0}#rmExecutionPlan #rmDeskGrow .execGrowthLinks{display:none!important}@media(max-width:600px){#rmExecutionPlan #execCategoryGrid{grid-template-columns:1fr!important}}';div.append(focusStyle);
  const detailPanel=div.querySelector('#execDetailArea');dashboard.before(detailPanel);
@@ -1034,7 +1034,7 @@ function renderGuidedPriorities(){
  const groups=[
  ['Must complete','Finish promised commitments and transaction calls first.',['Overdue commitments','Tuesday transaction updates','New contract calls','CTC calls','4-week campaigns','Referral handoffs']],
  ['Protect and grow','Each contact appears in one call list; urgent promises stay first. Growth calls can also protect a relationship.',['Additional follow-ups to review','Relationship protection','Growth opportunities']],
- ['Generate new business','Protect 60 minutes for prospecting and make 25 cold-call attempts each workday.',['Daily prospecting','Meetings held today']]
+ ['Generate new business','Protect 60 minutes for prospecting, make 25 cold-call attempts and aim for 1–3 live new-partner conversations each workday.',['Daily prospecting','Meetings held today']]
  ];
  let host=$('execGuidedGroups');if(!host){host=document.createElement('div');host.id='execGuidedGroups';grid.before(host)}
  // Move existing controls rather than duplicate worklists. Return them to the grid
@@ -1056,24 +1056,49 @@ function renderGuidedPriorities(){
  if(grow&&w?.ready)grow.title=w.names.length+' selected · '+(w.contact===null?'Live conversations unavailable':w.contact.length+'/5 live conversations');
 }
 
+// Classify the same distinct, verified live conversations once, never attempts.
+const mixKey=s=>String(s||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'');
+const growthLane=r=>Boolean(r.selected||(!r.risk&&r.tier==='C'&&r.closings===1));
+function conversationMix(activities,portfolio){
+ const owners=new Map((portfolio||[]).map(r=>[mixKey(r.sourceName),r]));
+ const counts={protect:0,grow:0,generate:0,other:0};
+ for(const a of dailyOutcomeRows(activities,'live')){
+  const partner=owners.get(mixKey(a.agent_name));
+  const lane=partner?(growthLane(partner)?'grow':'protect'):/^(Cold Calls|New Agent Follow-up|New Realtor Outreach)$/i.test(String(a.act_type||''))?'generate':'other';
+  counts[lane]++;
+ }
+ return counts;
+}
+
 function rotationRows(kind,result){
  if(!result?.ready)return null;
- return result.queue.filter(x=>{const growth=x.selected&&!x.liveWeek.length;return kind==='grow'?growth:!growth});
+ const eligible=new Map(result.queue.map(x=>[x.sourceName,x]));
+ for(const r of result.rows)if(kind==='grow'&&growthLane(r)&&!r.liveWeek.length&&r.lastAttempt!==iso()&&!eligible.has(r.sourceName))eligible.set(r.sourceName,r);
+ return [...eligible.values()].filter(r=>kind==='grow'?growthLane(r):!growthLane(r));
 }
 // Suggested outreach is a daily pace, not an additional mandatory scorecard metric.
 function dailyRotationPlan(kind,result,d=iso()){
  const rows=rotationRows(kind,result);if(rows===null)return null;
- const completed=result.rows.filter(r=>r.lastAttempt===d&&(kind==='grow'?r.selected:!r.selected)).length;
- const goal=workday(d)?(kind==='grow'?2:5):0;
+ const liveNames=new Set(dailyOutcomeRows(activeFor(d),'live').map(a=>mixKey(a.agent_name)));
+ const completed=result.rows.filter(r=>liveNames.has(mixKey(r.sourceName))&&(kind==='grow'?growthLane(r):!growthLane(r))).length;
+ const goal=workday(d)?(kind==='grow'?3:4):0;
  const urgent=rows.filter(r=>r.urgent),routine=rows.filter(r=>!r.urgent);
  const recommended=urgent.concat(routine.slice(0,Math.max(0,goal-completed-urgent.length)));
  return {rows,recommended,completed,goal};
 }
 function updateGrowthTileCounts(){
  const result=window.rmGrowthCommand?.rotationResult?.(),w=window.rmGrowthCommand?.weeklyResult?.();
+ const mixHost=$('execConversationMix');
+ if(mixHost){mixHost.replaceChildren();const d=iso(),valid=loaded&&!sourceWarnings.includes('Logged activities')&&result?.ready;
+  const title=document.createElement('strong');title.textContent='Suggested conversation mix';mixHost.append(title);
+  const mix=valid?conversationMix(activeFor(d),result.rows):null;
+  const grid=document.createElement('div');grid.className='execMetrics';
+  for(const [label,kind,target,action] of [['Protect','protect','4',()=>executionRoute('protect')],['Grow','grow','3',()=>executionRoute('grow')],['Generate','generate','1–3',()=>executionRoute('prospect')]]){const b=document.createElement('button');b.type='button';b.className='execMetric';const count=document.createElement('strong');count.textContent=!workday(d)?'No target':mix?mix[kind]+' / '+target:'Checking';const caption=document.createElement('span');caption.textContent=label+' ↗';b.append(count,caption);b.onclick=action;grid.append(b)}
+  const hint=document.createElement('small');hint.textContent='Flexible mix, not separate quotas. Clear promises and transaction work first. Growth starts with weekly selected partners and other C partners one closing from B; prospecting counts live new-partner outreach. '+(mix?.other?mix.other+' other live conversation(s) count toward the overall 8–10 but are not classified in this mix.':'');mixHost.append(grid,hint);
+ }
  const protection=dailyRotationPlan('protect',result),growth=dailyRotationPlan('grow',result);
  const p=$('execProtectCount'),g=$('execGrowthCount');
- const label=plan=>plan===null?'Checking call list':plan.recommended.length+' suggested now · '+plan.rows.length+' eligible';
+ const label=plan=>plan===null?'Checking call list':plan.completed+'/'+plan.goal+' live suggested pace · '+plan.recommended.length+' next calls';
  if(p)p.textContent=label(protection);
  if(g)g.textContent=label(growth)+(w?.contact==null?' · Live unverified':' · '+w.contact.length+'/5 live');
  for(const [el,plan] of [[p,protection],[g,growth]]){
@@ -1092,7 +1117,7 @@ function showRotation(kind,scroll=true){
  const result=window.rmGrowthCommand?.rotationResult?.(),plan=dailyRotationPlan(kind,result),rows=plan?.rows??null;
  $('execDetailTitle').textContent=(kind==='grow'?'Growth calls':'Protection & portfolio calls')+' · '+(plan===null?'Checking':plan.recommended.length+' suggested now');
  list.replaceChildren();
- const note=document.createElement('p');note.textContent='Work from the top. All due commitments remain visible. Other contacts are a suggested daily pace, not a mandatory target. A saved attempt updates the list.';list.append(note);
+ const note=document.createElement('p');note.textContent='Work from the top. All due commitments remain visible. Other contacts are a suggested daily pace, not a mandatory target. A saved attempt rotates the list; only a distinct live phone conversation reduces the suggested conversation gap.';list.append(note);
  const action=document.createElement('button');action.type='button';action.textContent=kind==='grow'?'Manage weekly Top 10 plans ↗':'Manage recovery cases ↗';action.onclick=()=>kind==='grow'?window.rmGrowthCommand?.openWeekly?.():window.rmGrowthCommand?.openRecovery?.();list.append(action);
  if(kind==='grow'){const plans=document.createElement('button');plans.type='button';plans.textContent='Review missing growth plans ↗';plans.onclick=()=>showDetail('plans');list.append(plans)}
  if(rows===null){const msg=document.createElement('p');msg.textContent='Verified activity or portfolio data unavailable. Refresh before relying on this list.';list.append(msg)}
@@ -1473,7 +1498,7 @@ function renderBusinessResults(){
  const held=rows?.filter(a=>meetingTypes.test(a.act_type||'')&&heldMeeting(a))??null;
  const linked=held?linkBookedToHeld(activities.filter(a=>meetingTypes.test(a.act_type||'')&&scheduledActivity(a)),held):null;
  const cold=rows?.filter(a=>String(a.act_type||'').trim()==='Cold Calls')??null;
- const live=rows?.filter(a=>{try{return typeof window.rmCountsAsTalkTo==='function'&&window.rmCountsAsTalkTo(a)&&!/meeting scheduled|meeting booked|appointment scheduled|no answer|voicemail/i.test(a.outcome||'')}catch{return false}})??null;
+ const live=rows?dailyOutcomeRows(rows,'live'):null;
  const newHeld=held?.filter(a=>/^New Realtor Meeting$/i.test(a.act_type||''))??null;
  const newRelationships=newHeld?[...new Map(newHeld.filter(a=>a.agent_name).map(a=>[nameKey(a.agent_name),a])).values()]:null;
  const g=window.rmGrowthCommand?.weeklyResult?.(), data=businessResults.data;
@@ -1504,7 +1529,7 @@ function renderBusinessResults(){
  ['Priority agents with live conversations',sameWeek?g.contact:null,r=>partnerLabel(g.names.find(n=>String(n).trim().toLowerCase().replace(/\s+/g,' ')===r)||r)],
  ['Open relationship follow-ups',openFollow,r=>partnerLabel(r.agent_name)+' · '+r.activity_type+' · '+(r.work_date||'Date missing')],
  ['Overdue commitments · current',overdue,r=>partnerLabel(r.agent_name||r['Agent / Item'])+' · '+(r.activity_type||r.Category||'Follow-up')+' · '+(r.work_date||r['Due Date']||'Date missing')],
- ['C-to-B migrations',data?.migrations?data.migrations.filter(r=>range(r.migration_date)):null,r=>partnerLabel(r.agent_name)+' · '+r.migration_date],
+ ['C-to-B migrations',data?.migrations&&ownerMap?data.migrations.filter(r=>range(r.migration_date)&&String(ownerMap[String(r.agent_name||'').trim().toLowerCase().replace(/\s+/g,' ')]?.rm||'').toLowerCase()==='amanda'):null,r=>partnerLabel(r.agent_name)+' · '+r.migration_date],
  ['Portfolio · unique agents contacted this week',coverage?.ready&&week===weekStart(now)?coverage.rows.filter(r=>r.attemptedWeek.length):null,r=>r.name+' · '+r.tier+' · '+r.attemptedWeek.length+' attempts'],
  ['Portfolio · unique live agents this week',coverage?.ready&&week===weekStart(now)?coverage.rows.filter(r=>r.liveWeek.length):null,r=>r.name+' · '+r.tier+' · '+r.liveWeek.length+' live conversations'],
  ['Portfolio · unique live agents this month',coverage?.ready?coverage.rows.filter(r=>r.liveMonth.length):null,r=>r.name+' · '+r.tier+' · '+r.liveMonth.length+' live conversations'],
