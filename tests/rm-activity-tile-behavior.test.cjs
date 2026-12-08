@@ -12,7 +12,7 @@ const activities=[
  {agent_name:'Agent Gamma',act_type:'Break Bread',act_date:today,outcome:'Held',notes:'Discussed business goals <script> [RM_OWNER:Amanda]'},
  {agent_name:'Agent Gamma',act_type:'Break Bread',act_date:today,outcome:'Held'},
  {agent_name:'Agent Booked',act_type:'Break Bread',act_date:today,outcome:'Booked'},
- {agent_name:'Agent New',act_type:'New Realtor Meeting',act_date:today,outcome:'Positive',notes:'Great conversation'},
+ {agent_name:'Agent New',act_type:'New Realtor Meeting',act_date:today,outcome:'Positive',notes:'⏳ Checklist incomplete · 1 of 6 done — still needed: Follow the first-meeting format\n\nGreat conversation'},
  {agent_name:'Other Date',act_type:'Cold Calls',act_date:'2026-12-07',outcome:'No answer'}
 ];
 const ctx={iso:()=>today,activeFor:date=>activities.filter(x=>x.act_date===date),weeklyGoals:()=>({days:[today]}),heldMeeting:()=>true,$:id=>nodes[id],safe:x=>String(x??'').replace(/</g,'&lt;').replace(/>/g,'&gt;'),activityTime:()=> '9:30 AM',activeDetail:null,loaded:true,sourceWarnings:[],window:{switchTab:tab=>events.push(tab),v301CleanVisibleActivityNote:s=>s.replace(/\[RM_OWNER:[^\]]*\]/g,''),rmActivitySignals:a=>({liveCall:a.act_type==='Cold Calls'&&a.outcome==='Positive'})}};
@@ -27,7 +27,7 @@ assert.equal(nodes.execHomeWork.hidden,false);
 assert.equal(nodes.execDetailArea.hidden,true);
 nodes.execDailyLogRelated.onclick();assert.deepEqual(events,['log','cold']);
 ctx.openDetail('live',false);assert.equal(nodes.execDailyActivityTitle.textContent,'Live conversations today · 1');assert(nodes.execDailyActivityRows.innerHTML.includes('Agent Beta'));
-ctx.openDetail('newmeet',false);assert.equal(nodes.execDailyActivityTitle.textContent,'New Realtor meetings held today · 1');assert(nodes.execDailyActivityRows.innerHTML.includes('Agent New'));assert(nodes.execDailyActivityRows.innerHTML.includes('Great conversation'));
+ctx.openDetail('newmeet',false);assert.equal(nodes.execDailyActivityTitle.textContent,'New Realtor meetings held today · 1');assert(nodes.execDailyActivityRows.innerHTML.includes('Agent New'));assert(nodes.execDailyActivityRows.innerHTML.includes('Great conversation'));assert(!nodes.execDailyActivityRows.innerHTML.includes('Checklist incomplete'));assert(!nodes.execDailyActivityRows.innerHTML.includes('Follow the first-meeting format'));
 ctx.openDetail('bread',false);
 assert.equal(nodes.execDailyActivityTitle.textContent,'Break Breads held today · 1');
 assert(nodes.execDailyActivityRows.innerHTML.includes('Agent Gamma'));

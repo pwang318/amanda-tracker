@@ -1022,6 +1022,8 @@ function openActivityDetail(kind,scroll=true){
  const logId=inline?'execDailyLogRelated':'execLogRelated';
  list.innerHTML=(!verified&&!rows.length?'<p>Activity unavailable. Refresh to check again.</p>':rows.length?rows.map((a,i)=>{
   let notes=String(a.notes||'');if(typeof window.v301CleanVisibleActivityNote==='function')notes=window.v301CleanVisibleActivityNote(notes);
+  // The activity drilldown shows conversation notes, not generated intake checklist metadata.
+  notes=String(notes||'').replace(/^\s*⏳\s*Checklist incomplete\s*·[^\r\n]*(?:\r?\n[ \t]*)*/i,'').trim();
   const timestamp=a.created_at?' · Logged '+activityTime(a.created_at)+' ET':'';
   return '<article class="execEvidenceRow"><strong>'+safe(a.agent_name||'Agent not recorded')+'</strong>'+(a.agent_name&&typeof window.openContactModal==='function'?' <button type="button" data-activity-index="'+i+'" aria-label="View '+safe(a.agent_name)+' profile">Profile ↗</button>':'')+'<div class="execEvidenceMeta">'+safe([a.act_type,a.outcome].filter(Boolean).join(' · '))+' · '+safe(dateLabel(a.act_date)+timestamp)+'</div>'+(notes?'<p class="execEvidenceNote">'+safe(notes)+'</p>':'<p class="execEvidenceMeta">No notes recorded.</p>')+'</article>';
  }).join(''):'<p>'+safe(empty)+'</p>')+'<button type="button" id="'+logId+'">Log activity ↗</button>';
