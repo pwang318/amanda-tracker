@@ -18867,7 +18867,8 @@ function v391PrepareAmandaPortfolio(data,ownerRows,todayStr,activityRows){
 }
 window.v391PrepareAmandaPortfolio=v391PrepareAmandaPortfolio;
 function v391LegacyReportingHtml(){
-  const inner=document.querySelector('#pf390ReportingAdmin .pf390-reporting-inner');
+  const inners=document.querySelectorAll('#view-portfolio .pf390-reporting-inner');
+  const inner=inners[inners.length-1];
   if(!inner)return '<div class="no-data">Reporting data unavailable.</div>';
   const clone=inner.cloneNode(true);
   clone.querySelector('.pf390-period-row')?.remove();
@@ -19232,7 +19233,12 @@ async function v390LoadPortfolioReview(){
   const body=document.getElementById('portfolioReviewBody');
   if(typeof v390BasePortfolioLoader!=='function'){if(body)body.innerHTML='<div class="no-data">Portfolio loader unavailable.</div>';return}
   await v390BasePortfolioLoader.apply(this,arguments);
-  const legacyHtml=body?body.innerHTML:'';
+  // Cached base loaders sometimes leave our existing rendered shell in place.
+  // Reuse only its original report, not the entire portfolio UI.
+  const existingReports=body?.querySelectorAll('.pf390-reporting-inner')||[];
+  const existingReport=existingReports[existingReports.length-1];
+  let legacyHtml=body?body.innerHTML:'';
+  if(existingReport){const clone=existingReport.cloneNode(true);clone.querySelector('.pf390-period-row')?.remove();clone.querySelector('.pf390-reporting-heading')?.remove();legacyHtml=clone.innerHTML;}
   v390RenderSimplePortfolio(legacyHtml,reportingWasOpen);
   v390ShowPortfolioView(currentView);
 }
