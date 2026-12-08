@@ -143,7 +143,7 @@ const accounts=[
    await hub.getByText('1 interaction saved and refreshed.',{exact:true}).waitFor();
    assert.equal(testItems.filter(x=>x.details?.recordType==='interaction').length,1);
    assert.equal(testItems.at(-1).status,'Complete');assert.equal(testItems.at(-1).notes,original);assert.equal(testItems.at(-1).due_date,null);
-   await hub.getByRole('button',{name:'My Accounts',exact:true}).click();
+   await hub.getByRole('button',{name:'My Partners',exact:true}).click();
    const first=hub.locator('.dhRow').filter({hasText:'First Agent'}).first();
    await first.getByRole('button',{name:'View profile'}).click();
    assert.equal(await first.getByText('Interaction history · 1',{exact:true}).count(),1);

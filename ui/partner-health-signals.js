@@ -111,7 +111,7 @@
   function render() {
     host.replaceChildren();
     const alerts = rows.filter(row => row.slowdown || row.risk);
-    summary.textContent = rows.length ? 'Referral report (' + rows.length + ' accounts)' : 'Referral report';
+    summary.textContent = rows.length ? 'Referral report (' + rows.length + ' partners)' : 'Referral report';
     const visible = alertsOnly.checked ? alerts : rows;
     for (const row of visible.slice(0, visibleLimit)) {
       const {partner, counts, slowdown, verified, comparable, through, days, last, risk} = row;

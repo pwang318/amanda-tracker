@@ -94,7 +94,7 @@ function start(){mount();new MutationObserver(schedule).observe(document.body,{c
 })();
 
 
-/* RM Account Executive approach: every agent conversation; no buyer data stored. */
+/* RM Relationship-building approach: every agent conversation; no buyer data stored. */
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
@@ -109,7 +109,7 @@ const style=document.createElement('style');style.textContent=String.raw`
 .rmAeReminder textarea{min-height:60px;resize:vertical}.rmAeReminder .rmAeFine{font-size:11px;color:#6c6277}
 @media(max-width:620px){.rmAeReminder{padding:11px;margin-bottom:10px}}
 `;document.head.appendChild(style);
-const guide='<details><summary>Open Account Executive Guide</summary>'+
+const guide='<details><summary>Open Relationship-building guide</summary>'+
 '<ol><li><b>Prepare:</b> Open the authorized pipeline separately. Review recent leads, pre-approvals and contracts, discussing each actual buyer individually with the agent. Do not enter buyer details here.</li>'+
 '<li><b>Ask for feedback:</b> What did the agent hear from each buyer? How was LP communication and buyer experience? What could we improve? What is the next step?</li>'+
 '<li><b>Find opportunities:</b> Any unhappy buyers or deals going sideways with another lender? Need a purchase-power review? Buyers unable to win offers (10 Ways to Win)? Need down-payment/closing-cost assistance (NFM FLEX if eligible)? Contingent buyers who may benefit from bridge/equity options? Financing is subject to qualification.</li>'+
@@ -119,7 +119,7 @@ const guide='<details><summary>Open Account Executive Guide</summary>'+
 function mount(){
  const log=$('view-log'),form=$('logNormalFields');if(form&&!$('rmAeLog')){
   const panel=document.createElement('section');panel.className='rmAeReminder';panel.id='rmAeLog';
-  panel.innerHTML='<strong>Every agent conversation · Account Executive approach</strong><p>Before: review the pipeline. During: ask about each buyer and business opportunities. After: log what you learned and close the loop.</p>'+guide+
+  panel.innerHTML='<strong>Every agent conversation · Relationship-building approach</strong><p>Before: review the pipeline. During: ask about each buyer and business opportunities. After: log what you learned and close the loop.</p>'+guide+
   '<label for="rmAeLearning">What did we learn or uncover? (agent-level information only)</label><textarea id="rmAeLearning" placeholder="Agent feedback, experience themes, opportunities; no buyer details"></textarea>'+
   '<label for="rmAeOwner">Follow-up needed?</label><select id="rmAeOwner"><option value="none">No follow-up needed</option><option value="rm">Amanda / RM follow-up</option><option value="lp">LP action needed, then agent update</option></select>'+
   '<div id="rmAeFollowFields" hidden><label for="rmAeNext">Action to take / agent update plan</label><textarea id="rmAeNext" placeholder="What needs doing, and when will you update the agent?"></textarea><p class="rmAeFine">Set the existing Follow-up date and Next Step Owner below. This remains open until LP action (if required) is verified AND the agent has been updated.</p></div>'+
@@ -129,7 +129,7 @@ function mount(){
  }
  const week=$('view-week');if(week&&!$('rmAeToday')){
   const panel=document.createElement('div');panel.id='rmAeToday';panel.className='rmAeReminder';
-  panel.innerHTML='<strong>Every agent call: Account Executive approach</strong><p>Review their actual pipeline → discuss experience and opportunities → act → update the agent → document. Not just a general check-in.</p><button type="button" class="btn-sm" id="rmAeOpenLog">Open guide &amp; Log Activity</button>';
+  panel.innerHTML='<strong>Every agent call: Relationship-building approach</strong><p>Review their actual pipeline → discuss experience and opportunities → act → update the agent → document. Not just a general check-in.</p><button type="button" class="btn-sm" id="rmAeOpenLog">Open guide &amp; Log Activity</button>';
   const anchor=week.querySelector('.v95-amanda-greeting');if(anchor)anchor.after(panel);else week.prepend(panel);
   $('rmAeOpenLog').addEventListener('click',()=>{if(typeof window.switchTab==='function')window.switchTab('log');$('rmAeLog')?.scrollIntoView({block:'start',behavior:'smooth'})});
  }

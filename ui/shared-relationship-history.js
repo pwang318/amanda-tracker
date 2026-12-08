@@ -287,7 +287,7 @@ function open(){
   const head=make('header',null,'team-review-head'),title=make('div');title.append(make('h2','All team partners'),make('p','Read-only shared history and Power BI production · ownership stays unchanged.'));
   const close=make('button','Close');close.type='button';close.onclick=()=>dialog.close();head.append(title,close);
   const controls=make('div',null,'team-review-controls'),search=make('input');search.type='search';search.placeholder='Search any partner';search.setAttribute('aria-label','Search all team partners');
-  const filter=make('select');filter.setAttribute('aria-label','Filter by relationship owner');for(const [v,l] of [['all','All owners'],['Amanda','Amanda’s accounts'],['Nyny','Director accounts']]){const op=make('option',l);op.value=v;filter.append(op)}
+  const filter=make('select');filter.setAttribute('aria-label','Filter by relationship owner');for(const [v,l] of [['all','All owners'],['Amanda','Amanda’s partners'],['Nyny','Director’s partners']]){const op=make('option',l);op.value=v;filter.append(op)}
   const scope=make('select');scope.setAttribute('aria-label','Select partner roster');for(const [v,l] of [['all','All saved active contacts'],['directory','Core Team directory only']]){const op=make('option',l);op.value=v;scope.append(op)}
   const refresh=make('button','Refresh');refresh.type='button';controls.append(search,filter,scope,refresh);
   const status=make('p','Loading shared partners…','team-review-status');status.setAttribute('role','status');

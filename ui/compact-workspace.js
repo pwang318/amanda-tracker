@@ -166,7 +166,7 @@ const groups=[
  {key:'week',label:'Today',routes:['week']},
  {key:'log',label:'Log Activity',routes:['log','feed'],items:[['log','Log activity'],['feed','Activity history']]},
  {key:'tuesday',label:'Transactions',routes:['tuesday','txnimports'],items:[['tuesday','Tuesday updates'],['txnimports','Transaction imports'],['contract','New contract calls'],['ctc','CTC calls']]},
- {key:'portfolio',label:'My Accounts',routes:['portfolio','growth-command','growth','history','face'],items:[['portfolio','Portfolio'],['growth-command','Protect & grow'],['face','Face time'],['history','Agent history'],['growth','Tier history']]},
+ {key:'portfolio',label:'My Partners',routes:['portfolio','growth-command','growth','history','face'],items:[['portfolio','Portfolio'],['growth-command','Protect & grow'],['face','Face time'],['history','Agent history'],['growth','Tier history']]},
  {key:'contacts',label:'Contacts',routes:['contacts']},
  {key:'pipeline',label:'Prospecting',routes:['pipeline','reconnect'],items:[['pipeline','New agents'],['reconnect','Reconnect']]},
  {key:'scorecard',label:'My Scorecard',routes:['scorecard']},
@@ -252,7 +252,7 @@ function paint(){
  const txBadge=nav('tuesday')?.querySelector('.rmOutstandingBadge');if(txBadge&&known.length<3&&total>0){const v=total+'+';if(txBadge.textContent!==v)txBadge.textContent=v;txBadge.title=total+' verified outstanding; other counts unavailable';txBadge.setAttribute('aria-label',txBadge.title)}
  const accountQueue=statusFor('Portfolio attention reviews'),follow=statusFor('Relationship follow-ups'),campaign=statusFor('4-week campaigns');
  const account=number(document.querySelector('[data-pf390-work="attention"] .pf390-count')?.textContent);
- // My Accounts is the portfolio, not the generic daily assignments queue. Only show its actual verified count.
+ // My Partners is the portfolio, not the generic daily assignments queue. Only show its actual verified count.
  const portfolioBadge=el=>{if(!el)return;if(account===null){el.querySelector(':scope > .rmOutstandingBadge')?.remove();return}badge(el,account,'open','Partners needing attention')};
  portfolioBadge(nav('portfolio'));
  const sub=k=>document.querySelector('.rmGroupSubnav [data-route="'+k+'"]');

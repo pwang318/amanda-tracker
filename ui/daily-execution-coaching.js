@@ -300,7 +300,7 @@ function mount(){
  const notice=div.querySelector('#execNotice');if(notice)compact.append(notice);
  const nudge=div.querySelector('#execTimedNudge');if(nudge)compact.append(nudge);
  const title=div.querySelector('h2');if(title)title.textContent='Today';
- const desc=title?.nextElementSibling;if(desc)desc.textContent='Handle urgent work, protect accounts, then prospect.';
+ const desc=title?.nextElementSibling;if(desc)desc.textContent='Handle urgent work, protect relationships, then prospect.';
  const score=document.createElement('section');score.id='execScoreFocus';score.innerHTML='<div class="execRow"><h3>Scorecard progress</h3><button type="button" id="execScoreOpen">View scorecard ↗</button></div><div id="execScoreSummary">Checking shared scorecard…</div>';score.querySelector('button').onclick=()=>window.switchTab?.('scorecard');
  const lead=document.createElement('div');lead.id='execNextBest';lead.innerHTML='<div><small>START HERE</small><strong id="execNextBestTitle">Checking today’s priorities…</strong><span id="execNextBestHint"></span></div><button type="button" id="execNextBestGo">Start ↗</button>';priority?.before(lead);lead.querySelector('button').onclick=()=>refresh(true);const priorityTitle=div.querySelector('.execSectionTitle h3');if(priorityTitle)priorityTitle.textContent='Protect existing business';div.querySelectorAll('.execStep').forEach(el=>el.hidden=true);
  const updateScore=()=>{const box=$('execScoreSummary'),d=window.rmV429ScoreData;if(!box)return;if(!d||!Number.isFinite(d.weighted)){const audit=window.rmScoreReconciliation;box.textContent=audit?'Power BI: '+audit.reported+' active agents · '+audit.matched+' linked profiles. Goal ≥80% · score pending reconciliation. Focus on C-to-B growth, referrals and active relationships.':'Scorecard verification pending. Open the scorecard for source details.';return;}const gap=[{label:'Tier growth',points:d.tierPoints,max:50,action:'Focus on C agents one closing away from B.'},{label:'Referral ratio',points:d.ratioPoints,max:30,action:'Reconnect with active partners and ask for a specific buyer referral.'},{label:'Active agents',points:d.activePoints,max:20,action:'Prioritize reactivation and new agent conversion.'}].filter(x=>Number.isFinite(x.points)).sort((a,b)=>(b.max-b.points)-(a.max-a.points));const now=iso(),end=new Date(Date.UTC(Number(now.slice(0,4)),Number(now.slice(5,7)),0)).toISOString().slice(0,10);let remaining=0;for(let day=now;day<=end;day=addDays(day,1))if(workday(day))remaining++;box.innerHTML='<strong>'+safe(d.weighted.toFixed(1))+' / 100 · estimate</strong><p>Goal ≥80 · '+Math.max(0,80-d.weighted).toFixed(1)+' estimated points to goal · '+remaining+' scheduled weekdays left (including today if working). Referral verification pending.</p>'+(gap[0]?'<p><b>Focus: '+safe(gap[0].label)+'</b> — '+safe(gap[0].action)+'</p>':'')+'<small>Team portfolio estimate · pending individual score verification.</small>';};window.addEventListener('rm-scorecard-updated',updateScore);updateScore();if(typeof window.rmV428RenderOfficialScorecard==='function')Promise.resolve(window.rmV428RenderOfficialScorecard(false)).then(updateScore).catch(updateScore);
@@ -1033,7 +1033,7 @@ function renderGuidedPriorities(){
  const grid=$('execCategoryGrid');if(!grid)return;
  const groups=[
  ['Must complete','Finish promised commitments and transaction calls first.',['Overdue commitments','Tuesday transaction updates','New contract calls','CTC calls','4-week campaigns','Referral handoffs']],
- ['Protect and grow','Each contact appears in one call list; urgent promises stay first. Growth calls can also protect a relationship.',['Additional follow-ups to review','Account protection','Growth opportunities']],
+ ['Protect and grow','Each contact appears in one call list; urgent promises stay first. Growth calls can also protect a relationship.',['Additional follow-ups to review','Relationship protection','Growth opportunities']],
  ['Generate new business','Protect 60 minutes for prospecting and make 25 cold-call attempts each workday.',['Daily prospecting','Meetings held today']]
  ];
  let host=$('execGuidedGroups');if(!host){host=document.createElement('div');host.id='execGuidedGroups';grid.before(host)}
@@ -1365,7 +1365,7 @@ function render(){
  addWorkTile('Meetings held today',!loaded||sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openMeetingPlan());
  const meetingTile=grid.lastElementChild,meetingHint=document.createElement('small');meetingHint.textContent='Who to invite · meeting plans & bookings';meetingHint.style.cssText='display:block;grid-column:1/-1;font-weight:600';meetingTile.append(meetingHint);
  addWorkTile('Growth opportunities','Checking ↗',()=>executionRoute('grow'));grid.lastElementChild.querySelector('strong').id='execGrowthCount';
- addWorkTile('Account protection','Checking ↗',()=>executionRoute('protect'));grid.lastElementChild.querySelector('strong').id='execProtectCount';
+ addWorkTile('Relationship protection','Checking ↗',()=>executionRoute('protect'));grid.lastElementChild.querySelector('strong').id='execProtectCount';
  updateGrowthTileCounts();
  addWorkTile('Referral handoffs','Checking ↗',()=>executionRoute('handoff'));grid.lastElementChild.querySelector('strong').id='execHandoffCount';updateHandoffCount();void fetchHandoffRows();
  // Keep the ten primary actions visible. Additional existing workflows remain accessible in their own disclosure.
@@ -1489,7 +1489,7 @@ function renderBusinessResults(){
  const openFollow=loaded&&!sourceWarnings.includes('Outstanding assignments')?queue.filter(q=>/follow.up|campaign|weekly.*call|growth/i.test(String(q.activity_type||''))):null;
  const coverage=window.rmGrowthCommand?.rotationResult?.();
  const tiles=[
- ['Referrals received · assigned accounts',refs,r=>partnerLabel(r.referral_partner_name)+' · '+String(r.date_added).slice(0,10)],
+ ['Referrals received · assigned partners',refs,r=>partnerLabel(r.referral_partner_name)+' · '+String(r.date_added).slice(0,10)],
  ['Buyer introductions received',intros,r=>partnerLabel(r.agent_name)+' · LP '+r.lp+' · '+String(r.introduction_at).slice(0,10)],
  ['LP handoff receipts confirmed',handoffRows?.filter(r=>range(r.receipt_confirmed_at))??null,r=>partnerLabel(r.agent_name)+' · LP '+r.lp+' · '+String(r.receipt_confirmed_at).slice(0,10)],
  ['LP contact attempts on handoffs',handoffRows?.filter(r=>range(r.contact_attempted_at))??null,r=>partnerLabel(r.agent_name)+' · LP '+r.lp+' · '+String(r.contact_attempted_at).slice(0,10)],
