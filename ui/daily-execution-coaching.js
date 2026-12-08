@@ -271,7 +271,7 @@ function mount(){
  const board=$('rm350Workboard')||$('view-week');if(!board)return;
  const existing=$('rmExecutionPlan');if(existing){if(existing.parentElement!==board)board.prepend(existing);if(board.id==='rm350Workboard')board.classList.add('rmExecReady');window.rmGrowthCommand?.mountActivityCard?.();return;}
  const div=document.createElement('section');div.id='rmExecutionPlan';
- div.innerHTML='<div id="execQuickLog" class="execQuickLog"><div><strong>Log Activity</strong><span>Calls, new Realtor outreach, messages and meetings</span></div><button type="button" id="execQuickLogBtn">+ Log Activity</button></div><div class="execRow"><div><h2>Today’s workday</h2><p>Start with what is due, then work your prospecting and relationship lists.</p></div><button id="execReload" type="button">Refresh live activity</button></div>'+
+ div.innerHTML='<div id="execQuickLog" class="execQuickLog"><div><strong>Log Activity</strong><span>Calls, new Realtor outreach, messages and meetings</span></div><button type="button" id="execQuickLogBtn">+ Log Activity</button></div><div class="execRow"><div><h2>Today’s workday</h2><p>Start with what is due, then work your prospecting and relationship lists.</p></div><button id="execReload" type="button">Refresh</button></div>'+
  '<button type="button" id="execCampaignShortcut" aria-label="Open 4-Week Campaign follow-ups"><span>4-Week Campaign ↗</span><strong id="execCampaignShortcutStatus">Checking follow-ups…</strong></button>'+ 
  '<div id="execSourceStatus" class="execSourceStatus" role="status">Checking live data…</div><div id="execNotice" class="execNotice">Loading shared activity and schedule…</div>'+
  '<div id="execTimedNudge" role="status" aria-live="polite"></div>'+
@@ -300,18 +300,63 @@ function mount(){
  const notice=div.querySelector('#execNotice');if(notice)compact.append(notice);
  const nudge=div.querySelector('#execTimedNudge');if(nudge)compact.append(nudge);
  const title=div.querySelector('h2');if(title)title.textContent='Today';
- const desc=title?.nextElementSibling;if(desc)desc.textContent='Handle urgent work, protect relationships, then prospect.';
- const score=document.createElement('section');score.id='execScoreFocus';score.innerHTML='<div class="execRow"><h3>Scorecard progress</h3><button type="button" id="execScoreOpen">View scorecard ↗</button></div><div id="execScoreSummary">Checking shared scorecard…</div>';score.querySelector('button').onclick=()=>window.switchTab?.('scorecard');
+ const desc=title?.nextElementSibling;if(desc)desc.textContent='Promises first. Protect, grow, generate.';
+ const score=document.createElement('section');score.id='execScoreFocus';score.innerHTML='<div class="execRow"><h3>Scorecard</h3><button type="button" id="execScoreOpen">View ↗</button></div><div id="execScoreSummary">Checking…</div>';score.querySelector('button').onclick=()=>window.switchTab?.('scorecard');
  const lead=document.createElement('div');lead.id='execNextBest';lead.innerHTML='<div><small>START HERE</small><strong id="execNextBestTitle">Checking today’s priorities…</strong><span id="execNextBestHint"></span></div><button type="button" id="execNextBestGo">Start ↗</button>';priority?.before(lead);lead.querySelector('button').onclick=()=>refresh(true);const priorityTitle=div.querySelector('.execSectionTitle h3');if(priorityTitle)priorityTitle.textContent='Protect existing business';div.querySelectorAll('.execStep').forEach(el=>el.hidden=true);
- const updateScore=()=>{const box=$('execScoreSummary'),d=window.rmV429ScoreData;if(!box)return;if(!d||!Number.isFinite(d.weighted)){const audit=window.rmScoreReconciliation;box.textContent=audit?'Power BI: '+audit.reported+' active agents · '+audit.matched+' linked profiles. Goal ≥80% · score pending reconciliation. Focus on C-to-B growth, referrals and active relationships.':'Scorecard verification pending. Open the scorecard for source details.';return;}const gap=[{label:'Tier growth',points:d.tierPoints,max:50,action:'Focus on C agents one closing away from B.'},{label:'Referral ratio',points:d.ratioPoints,max:30,action:'Reconnect with active partners and ask for a specific buyer referral.'},{label:'Active agents',points:d.activePoints,max:20,action:'Prioritize reactivation and new agent conversion.'}].filter(x=>Number.isFinite(x.points)).sort((a,b)=>(b.max-b.points)-(a.max-a.points));const now=iso(),end=new Date(Date.UTC(Number(now.slice(0,4)),Number(now.slice(5,7)),0)).toISOString().slice(0,10);let remaining=0;for(let day=now;day<=end;day=addDays(day,1))if(workday(day))remaining++;box.innerHTML='<strong>'+safe(d.weighted.toFixed(1))+' / 100 · estimate</strong><p>Goal ≥80 · '+Math.max(0,80-d.weighted).toFixed(1)+' estimated points to goal · '+remaining+' scheduled weekdays left (including today if working). Referral verification pending.</p>'+(gap[0]?'<p><b>Focus: '+safe(gap[0].label)+'</b> — '+safe(gap[0].action)+'</p>':'')+'<small>Team portfolio estimate · pending individual score verification.</small>';};window.addEventListener('rm-scorecard-updated',updateScore);updateScore();if(typeof window.rmV428RenderOfficialScorecard==='function')Promise.resolve(window.rmV428RenderOfficialScorecard(false)).then(updateScore).catch(updateScore);
+ const updateScore=()=>{const box=$('execScoreSummary'),d=window.rmV429ScoreData;if(!box)return;if(!d||!Number.isFinite(d.weighted)){box.textContent='Pending verification · Goal ≥80';return;}const gap=[{label:'Tier growth',points:d.tierPoints,max:50,action:'Focus on C agents one closing away from B.'},{label:'Referral ratio',points:d.ratioPoints,max:30,action:'Reconnect with active partners and ask for a specific buyer referral.'},{label:'Active agents',points:d.activePoints,max:20,action:'Prioritize reactivation and new agent conversion.'}].filter(x=>Number.isFinite(x.points)).sort((a,b)=>(b.max-b.points)-(a.max-a.points));const now=iso(),end=new Date(Date.UTC(Number(now.slice(0,4)),Number(now.slice(5,7)),0)).toISOString().slice(0,10);let remaining=0;for(let day=now;day<=end;day=addDays(day,1))if(workday(day))remaining++;const wasOpen=box.querySelector('details')?.open;box.innerHTML='<div class="execScoreLine"><strong>'+safe(d.weighted.toFixed(1))+' <small>/ 100 · est.</small></strong><span>Goal ≥80</span>'+(gap[0]?'<span>Focus: '+safe(gap[0].label)+'</span>':'')+'</div><div class="execScoreTrack" role="img" aria-label="'+safe(d.weighted.toFixed(1))+' out of 100, goal 80"><i style="width:'+Math.min(100,Math.max(0,d.weighted))+'%"></i><b></b></div><details class="execInlineDetails"><summary>Score details</summary><p>'+Math.max(0,80-d.weighted).toFixed(1)+' estimated points to goal · '+remaining+' scheduled weekdays left.</p>'+(gap[0]?'<p>'+safe(gap[0].action)+'</p>':'')+'<p>Team portfolio estimate; individual score and referrals pending verification.</p></details>';box.querySelector('details').open=Boolean(wasOpen);};window.addEventListener('rm-scorecard-updated',updateScore);updateScore();if(typeof window.rmV428RenderOfficialScorecard==='function')Promise.resolve(window.rmV428RenderOfficialScorecard(false)).then(updateScore).catch(updateScore);
  const dashboard=document.createElement('div');dashboard.id='rmDailyDesk';
- const left=document.createElement('section');left.id='rmDeskWork';left.innerHTML='<h3>Today’s priorities</h3>';
+ const left=document.createElement('section');left.id='rmDeskWork';left.innerHTML='';
  dashboard.append(left);
  lead.before(dashboard);
  const admin=document.createElement('details');admin.id='rmDeskAssignmentDetails';admin.innerHTML='<summary>Assignment details &amp; scheduling</summary>';admin.append(priority);compact.before(admin);
- const outcomes=document.createElement('section');outcomes.id='execDailyOutcomes';outcomes.innerHTML='<h3>Daily outcome goals</h3><p>8 live relationship conversations minimum · 10 stretch · 1 new meeting and 1 Break Bread held.</p><div id="execOutcomeMetrics" class="execMetrics"></div><div id="execConversationMix"></div><small>One live phone conversation per distinct Realtor; voicemails, texts, emails, booked meetings and transaction calls do not count toward the relationship goal.</small>';
- left.append(lead,outcomes,score,work);
- const focusStyle=document.createElement('style');focusStyle.textContent='#rmExecutionPlan #rmDailyDesk{display:flex!important;flex-direction:column!important;gap:12px!important;max-width:840px!important}#rmExecutionPlan #rmDailyDesk[hidden]{display:none!important}#rmExecutionPlan #rmDeskWork{display:block!important;width:100%!important;min-width:0!important;padding:12px 16px!important;border:1px solid #e4dfea!important;border-radius:10px!important;background:#fff!important;box-sizing:border-box!important}#rmExecutionPlan #rmDeskRelationships{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important}#rmExecutionPlan #rmDeskRelationships>h3{grid-column:1/-1;margin:0!important}#rmExecutionPlan #rmDeskProtect,#rmExecutionPlan #rmDeskGrow{padding:10px!important;border:1px solid #e4dfea!important;border-radius:8px!important;margin:0!important}#rmExecutionPlan #rmDeskRiskRows .rmDeskMeta,#rmExecutionPlan #rmDeskGrowthRows .rmDeskMeta{font-size:13px!important;display:block!important;margin:5px 0!important}#rmExecutionPlan #execHomeWork{border:0!important;padding:0!important;margin:6px 0!important}#rmExecutionPlan #execCategoryGrid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:5px!important}#rmExecutionPlan #execCategoryGrid .execCategoryBtn{min-height:42px!important;padding:8px 10px!important}#rmExecutionPlan #execNextBest{margin:8px 0!important;padding:9px 12px!important}#rmExecutionPlan #rmDeskAssignmentDetails{max-width:840px;margin:12px 0}#rmExecutionPlan #rmDeskGrow .execGrowthLinks{display:none!important}@media(max-width:600px){#rmExecutionPlan #execCategoryGrid{grid-template-columns:1fr!important}}';div.append(focusStyle);
+ const outcomes=document.createElement('section');outcomes.id='execDailyOutcomes';outcomes.innerHTML='<div class="execOutcomeHeader"><h3>Daily goals</h3><details class="execInlineDetails" id="execGoalDefinitions"><summary>What counts</summary><p>25 cold attempts in a 60-minute prospecting block. Aim for 8 live conversations (10 stretch), one held new Realtor meeting and one held Break Bread per workday. One live call per Realtor; voicemail, texts, emails, booked meetings and transaction calls are excluded from the live relationship goal.</p><p>Protect 4, grow 3, generate 1–3 is a suggested mix, not separate quotas. Prioritize promises and transactions first.</p></details></div><div id="execOutcomeMetrics" class="execMetrics"></div><div id="execConversationMix"></div>';
+ left.append(lead,outcomes,work,score);
+ const focusStyle=document.createElement('style');focusStyle.textContent=`
+#rmExecutionPlan{max-width:1100px!important;padding:16px!important}
+#rmExecutionPlan #rmDailyDesk{display:block!important;max-width:none!important}
+#rmExecutionPlan #rmDailyDesk[hidden]{display:none!important}
+#rmExecutionPlan #rmDeskWork{display:block!important;width:100%!important;min-width:0!important;padding:0!important;border:0!important;background:transparent!important;box-sizing:border-box!important}
+#rmExecutionPlan #execNextBest{margin:0 0 12px!important;padding:10px 13px!important;gap:10px!important}
+#rmExecutionPlan #execNextBest strong{font-size:15px;margin:2px 0}
+#rmExecutionPlan #execNextBestHint{font-size:12px}
+#rmExecutionPlan #execDailyOutcomes{border:1px solid #e6e0ec;border-radius:10px;padding:10px 12px;margin:0 0 14px}
+#rmExecutionPlan .execOutcomeHeader{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#rmExecutionPlan .execOutcomeHeader h3{margin:0;font-size:14px}
+#rmExecutionPlan .execInlineDetails{margin:0}
+#rmExecutionPlan .execInlineDetails summary{cursor:pointer;color:#675478;font-size:11px;font-weight:600;padding:3px 0}
+#rmExecutionPlan .execInlineDetails p{margin:5px 0;max-width:680px}
+#rmExecutionPlan .execOutcomeHeader:has(details[open]){display:block}
+#rmExecutionPlan #execOutcomeMetrics{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important;margin:8px 0!important}
+#rmExecutionPlan #execOutcomeMetrics .execMetric{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;min-height:52px!important;padding:8px 10px!important;border:1px solid #e8e2ee!important;border-radius:7px!important;background:#fbfafc!important;box-shadow:none!important;gap:3px!important}
+#rmExecutionPlan #execOutcomeMetrics .execMetric strong{font-size:18px!important;line-height:1.15!important;letter-spacing:-.02em}
+#rmExecutionPlan #execOutcomeMetrics .execMetric span{font-size:11px!important;line-height:1.25!important;white-space:normal!important}
+#rmExecutionPlan #execConversationMix{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #eee9f2;padding-top:7px}
+#rmExecutionPlan #execConversationMix>strong{font-size:11px;color:#675478;white-space:nowrap}
+#rmExecutionPlan #execConversationMix .execMetrics{display:flex!important;flex:1;gap:5px!important;flex-wrap:wrap;margin:0!important}
+#rmExecutionPlan #execConversationMix button.execMetric{display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;flex:1;min-width:78px!important;min-height:33px!important;padding:5px 8px!important;border:0!important;border-radius:6px!important;background:#f4f1f8!important;box-shadow:none!important}
+#rmExecutionPlan #execConversationMix button.execMetric strong{font-size:12px!important;line-height:1.2!important;margin:0!important;white-space:nowrap}
+#rmExecutionPlan #execConversationMix button.execMetric span{font-size:11px!important;line-height:1.2!important}
+#rmExecutionPlan #execHomeWork{border:0!important;padding:0!important;margin:0!important}
+#rmExecutionPlan #execHomeWork>h3{display:none}
+#rmExecutionPlan #rmDeskWork #execCategoryGrid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px 8px!important;margin:0!important}
+#rmExecutionPlan #execCategoryGrid .execGuideHeading{font-size:13px;padding:9px 0 2px!important;border-top:0!important}
+#rmExecutionPlan #execCategoryGrid .execGuideHeading:first-child{padding-top:0!important}
+#rmExecutionPlan #execCategoryGrid .execCategoryBtn{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center!important;gap:3px 8px!important;min-height:42px!important;padding:8px 10px!important;border:1px solid #e7e1ed!important;border-radius:7px!important;background:white!important;box-shadow:none!important;text-align:left!important}
+#rmExecutionPlan #execCategoryGrid .execCategoryBtn>span{font-size:12px!important;line-height:1.3!important;min-width:0;overflow-wrap:anywhere}
+#rmExecutionPlan #execCategoryGrid .execCategoryBtn>strong{font-size:12px!important;line-height:1.3!important;white-space:normal!important;text-align:right;max-width:175px;overflow-wrap:anywhere}
+#rmExecutionPlan #execCategoryGrid .execCategoryBtn>small{font-size:11px!important;line-height:1.3!important;color:#746783!important}
+#rmExecutionPlan #execScoreFocus{margin:14px 0 6px!important;border:1px solid #e6e0ec!important;background:#faf9fc!important;padding:10px 12px!important}
+#rmExecutionPlan #execScoreFocus h3{margin:0!important;font-size:13px}
+#rmExecutionPlan #execScoreOpen{min-height:32px!important;padding:4px 9px!important}
+#rmExecutionPlan .execScoreLine{display:flex;align-items:baseline;gap:8px 14px;flex-wrap:wrap;color:#675478;font-size:12px}
+#rmExecutionPlan .execScoreLine strong{font-size:19px;color:#3d285f}
+#rmExecutionPlan .execScoreLine strong small{font-size:11px;font-weight:500}
+#rmExecutionPlan .execScoreTrack{height:5px;background:#e7e1ee;border-radius:4px;position:relative;margin:6px 0 4px}
+#rmExecutionPlan .execScoreTrack i{height:100%;display:block;background:#7451a2;border-radius:4px}
+#rmExecutionPlan .execScoreTrack b{position:absolute;left:80%;top:-2px;height:9px;width:2px;background:#59466c}
+#rmExecutionPlan #rmDeskAssignmentDetails{margin:8px 0}
+@media(max-width:700px){#rmExecutionPlan #rmDeskWork #execCategoryGrid{grid-template-columns:1fr!important}#rmExecutionPlan #execOutcomeMetrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}#rmExecutionPlan #execConversationMix{display:block}#rmExecutionPlan #execConversationMix .execMetrics{margin-top:5px!important}#rmExecutionPlan #execCategoryGrid .execCategoryBtn{min-height:44px!important}#rmExecutionPlan #execCategoryGrid .execCategoryBtn>strong{max-width:140px}}
+`;div.append(focusStyle);
  const detailPanel=div.querySelector('#execDetailArea');dashboard.before(detailPanel);
  div.querySelectorAll('.execSectionTitle').forEach(el=>{if(!compact.contains(el))el.remove()});
  board.prepend(div);
@@ -1032,9 +1077,9 @@ async function showReferralHandoffStatus(){
 function renderGuidedPriorities(){
  const grid=$('execCategoryGrid');if(!grid)return;
  const groups=[
- ['Must complete','Finish promised commitments and transaction calls first.',['Overdue commitments','Tuesday transaction updates','New contract calls','CTC calls','4-week campaigns','Referral handoffs']],
- ['Protect and grow','Each contact appears in one call list; urgent promises stay first. Growth calls can also protect a relationship.',['Additional follow-ups to review','Relationship protection','Growth opportunities']],
- ['Generate new business','Protect 60 minutes for prospecting, make 25 cold-call attempts and aim for 1–3 live new-partner conversations each workday.',['Daily prospecting','Meetings held today']]
+ ['Must complete','',['Overdue commitments','Tuesday transaction updates','New contract calls','CTC calls','4-week campaigns','Referral handoffs']],
+ ['Protect and grow','',['Additional follow-ups to review','Relationship protection','Growth opportunities']],
+ ['Generate new business','',['Daily prospecting','Meetings held today']]
  ];
  let host=$('execGuidedGroups');if(!host){host=document.createElement('div');host.id='execGuidedGroups';grid.before(host)}
  // Move existing controls rather than duplicate worklists. Return them to the grid
@@ -1047,7 +1092,7 @@ function renderGuidedPriorities(){
  const byLabel=new Map(controls.map(b=>[b.querySelector('span')?.textContent?.trim(),b]));
  for(const [title,hint,labels] of groups){
   const h=document.createElement('div');h.className='execGuideHeading';h.style.cssText='grid-column:1/-1;padding:8px 0 2px;border-top:1px solid #eee7f5';
-  const strong=document.createElement('strong');strong.textContent=title;const small=document.createElement('small');small.style.cssText='display:block;color:#675d75;font-size:12px';small.textContent=hint;h.append(strong,small);grid.append(h);
+  const strong=document.createElement('strong');strong.textContent=title;h.append(strong);grid.append(h);
   for(const label of labels){const b=byLabel.get(label);if(b)grid.append(b)}
  }
  const g=window.rmGrowthCommand?.dashboardSummary?.(),w=window.rmGrowthCommand?.weeklyResult?.();
@@ -1090,11 +1135,11 @@ function updateGrowthTileCounts(){
  const result=window.rmGrowthCommand?.rotationResult?.(),w=window.rmGrowthCommand?.weeklyResult?.();
  const mixHost=$('execConversationMix');
  if(mixHost){mixHost.replaceChildren();const d=iso(),valid=loaded&&!sourceWarnings.includes('Logged activities')&&result?.ready;
-  const title=document.createElement('strong');title.textContent='Suggested conversation mix';mixHost.append(title);
+  const title=document.createElement('strong');title.textContent='Suggested mix';mixHost.append(title);
   const mix=valid?conversationMix(activeFor(d),result.rows):null;
   const grid=document.createElement('div');grid.className='execMetrics';
   for(const [label,kind,target,action] of [['Protect','protect','4',()=>executionRoute('protect')],['Grow','grow','3',()=>executionRoute('grow')],['Generate','generate','1–3',()=>executionRoute('prospect')]]){const b=document.createElement('button');b.type='button';b.className='execMetric';const count=document.createElement('strong');count.textContent=!workday(d)?'No target':mix?mix[kind]+' / '+target:'Checking';const caption=document.createElement('span');caption.textContent=label+' ↗';b.append(count,caption);b.onclick=action;grid.append(b)}
-  const hint=document.createElement('small');hint.textContent='Flexible mix, not separate quotas. Clear promises and transaction work first. Growth starts with weekly selected partners and other C partners one closing from B; prospecting counts live new-partner outreach. '+(mix?.other?mix.other+' other live conversation(s) count toward the overall 8–10 but are not classified in this mix.':'');mixHost.append(grid,hint);
+  mixHost.append(grid);if(mix?.other){const extra=document.createElement('small');extra.textContent='+'+mix.other+' other live';mixHost.append(extra)}
  }
  const protection=dailyRotationPlan('protect',result),growth=dailyRotationPlan('grow',result);
  const p=$('execProtectCount'),g=$('execGrowthCount');
@@ -1316,7 +1361,7 @@ function render(){
  // Keep the dashboard concise: category tiles and due/overdue buttons contain normal
  // campaign and relationship details. Never repeat the normal campaign names beneath catch-up.
  const regularDue=need.filter(q=>!/\bCatch-up from\b/i.test(String(q.reason||''))).length;
- const refreshStatus=$('execSourceStatus');if(refreshStatus){refreshStatus.textContent=(sourceWarnings.length||!fullVerified?'Partial data · verify source connections':'Live worklists verified')+(lastVerifiedRefresh?' · Last fully verified '+lastVerifiedRefresh.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):' · No fully verified refresh yet');}
+ const refreshStatus=$('execSourceStatus');if(refreshStatus){refreshStatus.textContent=sourceWarnings.length||!fullVerified?'Refresh needed · some data unverified':lastVerifiedRefresh?'Updated '+lastVerifiedRefresh.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'Updated';}
  priorityBox.innerHTML='<div class="execPriorityIntro"><strong>'+all.length+' open assignments</strong><span>Choose a worklist below to see the Realtors and actions.</span></div><div class="execPriorityActions"><button type="button" id="execOverdueList"><span>Overdue</span><strong>'+late.length+'</strong></button><button type="button" id="execDueList"><span>Due today</span><strong>'+need.length+'</strong></button><button type="button" id="execNextList"><span>Next workday</span><strong>'+tmrw.length+'</strong></button></div>'+
  '<div class="execCompactLinks"><button type="button" id="execCatchupList">Catch-up: '+catchupOpen+' remaining ↗</button>'+ (undated.length?'<div class="execNeedsScheduling"><button type="button" id="execUndatedList">Needs dates: '+undated.length+' ↗</button></div>':'')+'</div><details class="execPriorityAudit"><summary>Assignment details &amp; exceptions'+(historicalCatchupUnverified||catchupSkipped?' · reconciliation needed':'')+'</summary><p>'+dueCatchup+' catch-up due or overdue · '+nextCatchup+' next workday</p>'+
  (historicalCatchupUnverified?'<p class="execNotice execWarn">Historical catch-up reconciliation required: '+catchupTotal+' records found versus 77 originally assigned.</p>':'')+
@@ -1334,11 +1379,11 @@ function render(){
  '<p>Calls <b>'+wg.calls+' / '+wg.goalCalls+'</b> logged.</p>'+
  '<p>85% coaching benchmark: at least '+Math.ceil(wg.target*.85)+' held new meetings and '+Math.ceil(wg.target*.85)+' held Break Breads · Activity pace: <b>'+(wg.pct==null?'—':wg.pct+'%')+'</b>. This is separate from the weighted scorecard.</p>';
  const metricRows=[
-  ['Cold calls today',offNow?'PTO':cold+' / 25+','cold'],
-  ['Live relationship conversations',offNow?'PTO':liveFor(d)+' / 8–10','live'],
+  ['Cold calls',offNow?'PTO':cold+' / 25+','cold'],
+  ['Live conversations',offNow?'PTO':liveFor(d)+' / 8–10','live'],
   ['Meetings logged',meetingFor(d),'meetings'],
-  ['New meetings today',offNow?'PTO':newMeetingFor(d)+' / 1','newmeet'],
-  ['Break Breads today',offNow?'PTO':breadFor(d)+' / 1','bread'],
+  ['New meetings held',offNow?'PTO':newMeetingFor(d)+' / 1','newmeet'],
+  ['Break Breads held',offNow?'PTO':breadFor(d)+' / 1','bread'],
   ['New meetings this week',wg.newHeld+' / '+wg.target,'weeknew'],
   ['Break Breads this week',wg.breads+' / '+wg.target,'weekbread'],
   ['Overdue (before today)'+noticeMissing,late.length,'section:0'],
@@ -1386,9 +1431,9 @@ function render(){
  addWorkTile('Overdue commitments',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':persistedLate?persistedLate+' open ↗':'✓ Complete',()=>showDetail('section:6'));
  addWorkTile('Additional follow-ups to review',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':supplementalLate?supplementalLate+' to review ↗':'0 to review ↗',()=>showDetail('section:7'));
  addWorkTile('Daily prospecting',offNow?'PTO':!loaded||sourceWarnings.includes('Logged activities')?'Not verified ↗':Math.max(0,25-cold)+' calls left ↗',()=>openProspectList());
- const prospectTile=grid.lastElementChild,prospectHint=document.createElement('small');prospectHint.textContent=offNow?'No daily target':!loaded||sourceWarnings.includes('Logged activities')?'Refresh shared activity':cold+' / 25 logged · Open call list';prospectHint.style.cssText='display:block;grid-column:1/-1;font-weight:600';prospectTile.append(prospectHint);
+ const prospectTile=grid.lastElementChild,prospectHint=document.createElement('small');prospectHint.textContent=offNow?'No daily target':!loaded||sourceWarnings.includes('Logged activities')?'Refresh shared activity':'60 min prospecting block';prospectHint.style.cssText='display:block;grid-column:1/-1;font-weight:600';prospectTile.append(prospectHint);
  addWorkTile('Meetings held today',!loaded||sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openMeetingPlan());
- const meetingTile=grid.lastElementChild,meetingHint=document.createElement('small');meetingHint.textContent='Who to invite · meeting plans & bookings';meetingHint.style.cssText='display:block;grid-column:1/-1;font-weight:600';meetingTile.append(meetingHint);
+ const meetingTile=grid.lastElementChild,meetingHint=document.createElement('small');meetingHint.textContent='Invites and bookings';meetingHint.style.cssText='display:block;grid-column:1/-1;font-weight:600';meetingTile.append(meetingHint);
  addWorkTile('Growth opportunities','Checking ↗',()=>executionRoute('grow'));grid.lastElementChild.querySelector('strong').id='execGrowthCount';
  addWorkTile('Relationship protection','Checking ↗',()=>executionRoute('protect'));grid.lastElementChild.querySelector('strong').id='execProtectCount';
  updateGrowthTileCounts();

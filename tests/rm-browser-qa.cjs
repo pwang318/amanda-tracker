@@ -46,7 +46,7 @@ async function setup(page){
 }
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1280,height:900},timezoneId:'America/New_York'});await setup(page);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -122,6 +122,20 @@ async function setup(page){
   assert.equal(await page.locator('#rmDeskGenerate,#execInlineProspects,#execProspecting').count(),0,'No duplicate prospecting panels');
   assert.equal(await page.locator('#execCategoryGrid button').filter({hasText:'Daily prospecting'}).count(),1,'Exactly one Today prospecting tile');
   assert(await page.locator('#execConversationMix').isVisible());
+  assert.equal(await page.locator('#execOutcomeMetrics .execMetric').count(),4,'Four daily goals remain available');
+  assert.equal(await page.locator('#execGoalDefinitions').evaluate(el=>el.open),false,'Counting rules collapsed by default');
+  assert.equal(await page.locator('#execCategoryGrid .execGuideHeading small').count(),0,'Worklist headings remain concise');
+  const goalBounds=await page.locator('#execOutcomeMetrics').evaluate(el=>({rows:new Set([...el.children].map(x=>Math.round(x.getBoundingClientRect().top))).size,height:el.getBoundingClientRect().height}));
+  assert.equal(goalBounds.rows,1,'All four daily goals fit in one desktop row');
+  assert(goalBounds.height<=85,'Daily goals remain compact');
+  await page.locator('#execGoalDefinitions summary').click();
+  assert(await page.locator('#execGoalDefinitions').evaluate(el=>el.open),'Counting rules remain available');
+  await page.locator('#execGoalDefinitions summary').click();
+  await mobile.evaluate(()=>window.switchTab('week'));
+  await mobile.locator('#execOutcomeMetrics .execMetric').first().waitFor({state:'visible'});
+  assert(await mobile.locator('#rmDailyDesk').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Today fits mobile without horizontal overflow');
+  assert.equal(await mobile.locator('#execOutcomeMetrics').evaluate(el=>new Set([...el.children].map(x=>Math.round(x.getBoundingClientRect().top))).size),2,'Mobile goals fit in two rows');
+
   const nextProtect=await page.locator('#execProtectCount').locator('..').locator('.execNextPartner').textContent();
   const nextGrow=await page.locator('#execGrowthCount').locator('..').locator('.execNextPartner').textContent();
   assert(!nextProtect.startsWith('Next:')||nextProtect!==nextGrow,'A contact must not be next in both queues');

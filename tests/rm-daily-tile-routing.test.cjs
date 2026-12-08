@@ -19,7 +19,7 @@ assert(code.includes('!resolvedSupplementKeys.has(rmSupplementKey(r))'),'Complet
 assert(code.includes("if(!q.id){\n    status.textContent='Activity saved."),'Supplemental completion must be verified after saving');
 assert(!code.includes('cannot be cleared automatically. Opening Activity Log'),'No supplemental assignment should dead-end in the log screen');
 for(const label of [
- 'Cold calls today','Meetings logged','Overdue before today',
+ 'Cold calls','Meetings logged','Overdue before today',
  'Due today','Weekly calls remaining','Open 4-week follow-ups',
  'Missing growth plans','Activity logged today'
 ]){
@@ -46,7 +46,7 @@ assert(code.includes('showDetail(\'category:\''), 'Category buttons open focused
 assert(code.includes('execBack'), 'Focused work list needs Back to Today');
 assert(code.includes('execDetailArea') && code.includes('detail.hidden=true'), 'Detailed task list is hidden on home');
 
-assert(code.includes("['Cold calls today',offNow?'PTO':cold+' / 25+','cold']"),'Cold-call tile must open logged cold-call records');
+assert(code.includes("['Cold calls',offNow?'PTO':cold+' / 25+','cold']"),'Cold-call tile must open logged cold-call records');
 assert(code.includes("['Meetings logged',meetingFor(d),'meetings']"),'Meeting tile must open logged meeting records');
 assert(code.includes("if(kind==='cold')return showDetail('activity:cold')"),'Cold-call detail click must be wired');
 assert(code.includes("if(kind==='meetings')return showDetail('activity:meetings')"),'Meeting detail click must be wired');
@@ -67,8 +67,8 @@ assert(code.includes('const newMeetingFor=d=>'),'New meetings must be counted se
 assert(code.includes('const breadFor=d=>'),'Break Breads must be counted separately');
 assert(code.includes('heldMeeting(a)'),'Only held meetings count toward new targets');
 assert(code.includes('Math.ceil(wg.target*.85)'),'85% weekly benchmark must round to a whole held meeting');
-assert(code.includes("['New meetings today'"),'Daily new meeting tile visible');
-assert(code.includes("['Break Breads today'"),'Daily Break Bread tile visible');
+assert(code.includes("['New meetings held'"),'Daily new meeting tile visible');
+assert(code.includes("['Break Breads held'"),'Daily Break Bread tile visible');
 assert(code.includes("['New meetings this week'"),'Weekly new meeting tile visible');
 assert(code.includes("['Break Breads this week'"),'Weekly Break Bread tile visible');
 assert(code.includes("if(kind==='newmeet'||kind==='weeknew')"),'New meeting tiles must open their matching records');
@@ -123,7 +123,7 @@ assert(code.includes('historicalCatchupUnverified'), 'All historical catch-up re
 assert(code.includes('sourceWarnings.length===0&&fullVerified'), 'Last verified refresh requires every source to succeed');
 assert(code.includes('observe(root,{childList:true,subtree:false})'), 'Daily dashboard must not observe all document subtree changes');
 
-assert(code.includes(' / 25 logged · Open call list'),'The single prospecting tile clearly names the call list and shows progress');
+assert(code.includes('60 min prospecting block'),'The single prospecting tile clearly names the call list and shows progress');
 assert(code.includes("addWorkTile('Daily prospecting'")&&code.includes('()=>openProspectList()'),'Single prospecting tile opens the authoritative call list');
 assert(!code.includes('New Realtor prospect list <small>Assigned outreach</small>'),'No misleading zero-review prospect tile');
 assert(!code.includes('showInlineProspects'),'Do not clone the authoritative Realtor call list');
