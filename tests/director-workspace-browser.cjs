@@ -128,7 +128,7 @@ const accounts=[
    await hub.getByText('Shared assignment saved and refreshed.',{exact:true}).waitFor();
    assert.equal(await hub.getByLabel('Show').inputValue(),'Missing assignment');
    assert.equal(await hub.getByLabel('Find agent').inputValue(),'Other');
-   assert.equal(await hub.getByText('No accounts match this view.',{exact:true}).count(),1);
+   assert.equal(await hub.getByText('No partners match this view.',{exact:true}).count(),1);
    assert.equal(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'No horizontal overflow');
    // Director's core daily workflow: import a positive interaction with no fictional action,
    // persist it in the authorized record store and reopen the matching profile.
