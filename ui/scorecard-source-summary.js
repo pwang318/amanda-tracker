@@ -222,7 +222,7 @@ function mount(){
   const roadmap=document.createElement('section');roadmap.id='rm85RoadmapScorecard';roadmap.className='rm85Roadmap';roadmap.setAttribute('aria-label','Plan for an 80 percent scorecard');panel.querySelector('#rmCompactScoreParts')?.insertAdjacentElement('afterend',roadmap);
  }
  arrangeScorecard(score,panel);
- if(Date.now()-lastFetch>60000&&!busy)load(false);
+ if(score.classList.contains("active")&&Date.now()-lastFetch>120000&&!busy)load(false);
  tidy();
 }
 // Reuse existing live panels and keep secondary details closed by default.
@@ -278,11 +278,12 @@ function init(){
  const root=document.getElementById('view-scorecard');
  if(root){let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;mount()})}).observe(root,{childList:true,subtree:true})}
  window.addEventListener('rm-scorecard-updated',renderLiveScore);
- window.addEventListener('focus',()=>{if(!document.hidden)load(true)});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(true)});
- // Refresh the visible scorecard each minute; the native calculation uses current source records.
- setInterval(()=>{if(!document.hidden&&((root&&root.getClientRects().length)||(document.getElementById('rmTodayWeighted')?.getClientRects().length)))load(true)},60000);
- setInterval(()=>{if(!document.hidden){mountTodayScore();refreshTodayImportedCounts(true)}},60000);
+ const refreshVisible=()=>{if(document.hidden)return;if(root?.classList.contains('active')){if(Date.now()-lastFetch>15000)load(false)}else if(document.getElementById('view-week')?.classList.contains('active'))refreshTodayImportedCounts(false)};
+ if(root)new MutationObserver(refreshVisible).observe(root,{attributes:true,attributeFilter:['class']});
+ window.addEventListener('focus',refreshVisible);
+ document.addEventListener('visibilitychange',refreshVisible);
+ // Refresh only the visible workspace; manual refresh still bypasses this timer.
+ setInterval(refreshVisible,120000);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

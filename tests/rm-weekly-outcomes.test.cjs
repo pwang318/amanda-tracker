@@ -53,6 +53,6 @@ const tuesday=refreshHtml.slice(refreshHtml.indexOf('let rmV319RenderSeq=0,'),re
  await run();assert.equal(paints,1);
  next={rows:[{id:2}]};dirty=true;await run();assert.equal(paints,1);
  dirty=false;await run();assert.equal(paints,2);
- assert(refreshHtml.includes('setInterval(()=>refresh(false),60000)'));
+ assert(refreshHtml.includes('setInterval(()=>refresh(false),120000)'));
  console.log('PASS RM quiet refresh and Tuesday draft preservation');
 })().catch(err=>{console.error(err);process.exitCode=1});
