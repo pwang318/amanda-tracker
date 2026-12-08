@@ -191,8 +191,8 @@
   const list=(arr,f)=>arr.length?'<ul>'+arr.map(f).join('')+'</ul>':'<p>None</p>';
   return (o.check.errors.length?'<p style="color:#b0452c"><b>Not run:</b> '+o.check.errors.map(esc).join('<br>')+'</p>':'')+(p.blocked?'<p style="color:#b0452c">'+esc(p.blocked)+'</p>':'')+
   '<div style="font-size:12px">Report: '+o.report.size+' named agents'+(o.report.asOf?' · activity through '+fmt(o.report.asOf):'')+'</div>'+
-  '<table><tr><th>Portfolio</th><th>Before</th><th>After</th></tr>'+rows+'<tr><td><b>Total LP</b></td><td><b>'+p.lpTotal+'</b></td><td><b>'+(o.verifiedTotal!=null?o.verifiedTotal:p.lpTotalAfter)+'</b></td></tr><tr><td>Amanda · Reactivation (this run)</td><td></td><td>'+(o.result?o.result.moved.length:p.moves.length)+'</td></tr></table>'+
-  '<details open><summary>'+(o.result?'Transferred':'Will transfer')+' ('+(o.result?o.result.moved.length:p.moves.length)+')</summary>'+list(o.result?o.result.moved:p.moves,m=>'<li>'+esc(m.name)+' · '+esc(m.previous_lp||m.lp)+' → Unassigned · RM '+esc(m.previous_rm||m.rm||'—')+' → Amanda · outreach '+fmt(m.task_date)+'</li>')+'</details>'+
+  '<table><tr><th>Portfolio</th><th>Before</th><th>After</th></tr>'+rows+'<tr><td><b>Total LP</b></td><td><b>'+p.lpTotal+'</b></td><td><b>'+(o.verifiedTotal!=null?o.verifiedTotal:p.lpTotalAfter)+'</b></td></tr><tr><td>Amanda · Reactivation (this run)</td><td></td><td>'+(o.result?o.result.moved:p.moves).filter(m=>m.route!=='director').length+'</td></tr><tr><td>Nyny · strategic (this run)</td><td></td><td>'+(o.result?o.result.moved:p.moves).filter(m=>m.route==='director').length+'</td></tr></table>'+
+  '<details open><summary>'+(o.result?'Transferred':'Will transfer')+' ('+(o.result?o.result.moved.length:p.moves.length)+')</summary>'+list(o.result?o.result.moved:p.moves,m=>'<li>'+esc(m.name)+' · '+esc(m.previous_lp||m.lp)+' → Unassigned · RM '+esc(m.previous_rm||m.rm||'—')+' → '+esc(m.new_rm||m.newRm)+(m.route==='director'?' (strategic)':' · outreach '+fmt(m.task_date))+(m.archived?' · archived':'')+'</li>')+'</details>'+
   '<details><summary>Protected ('+p.protected.length+')</summary>'+list(p.protected,m=>'<li>'+esc(m.name)+' ('+esc(m.lp)+'): '+esc(m.reasons.join('; '))+'</li>')+'</details>'+
   '<details><summary>Name matches to confirm ('+p.uncertain.length+')</summary>'+list(p.uncertain,m=>'<li>'+esc(m.name)+' ('+esc(m.lp)+'): '+esc(m.note)+'</li>')+'</details>'+
   (o.result&&(o.result.errors.length||o.result.skipped.length)?'<details open><summary>Issues ('+(o.result.errors.length+o.result.skipped.length)+')</summary>'+list(o.result.errors.concat(o.result.skipped),m=>'<li>'+esc(m.name)+': '+esc(m.error||m.why)+'</li>')+'</details>':'');
@@ -204,7 +204,7 @@
   try{
    const o=await R.reconcile(api,{dryRun:dry,strategicCheck});
    out.innerHTML=table(o);
-   if(dry){lastPreview=o;exe.disabled=!(o.check.ok&&!o.plan.blocked&&o.plan.moves.length);exe.textContent='Run reconciliation ('+o.plan.moves.length+' to Amanda)';}
+   if(dry){lastPreview=o;exe.disabled=!(o.check.ok&&!o.plan.blocked&&o.plan.moves.length);const toA=o.plan.moves.filter(m=>m.route!=='director').length;exe.textContent='Run reconciliation ('+toA+' to Amanda, '+(o.plan.moves.length-toA)+' to Nyny)';}
    else{exe.textContent='Done';await load(true);paint();}
   }catch(e){out.innerHTML='<p style="color:#b0452c">'+esc(e.message||String(e))+'</p>';}
  }
