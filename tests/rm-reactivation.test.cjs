@@ -1,0 +1,21 @@
+'use strict';
+// Reactivation portfolio wiring and shared reconciliation rules.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const R=require('../ui/powerbi-reactivation.js');
+const html=fs.readFileSync('index.html','utf8'),ui=fs.readFileSync('ui/reactivation-portfolio.js','utf8');
+new vm.Script(ui);
+assert.ok(html.indexOf('ui/powerbi-reactivation.js')>0&&html.indexOf('ui/powerbi-reactivation.js')<html.indexOf('ui/reactivation-portfolio.js'),'module loads before the dashboard');
+// Stage rules: unanswered outreach is not reactivation.
+const led={status:'reactivation',created_at:'2026-12-08T10:00:00Z'},entry={reassigned_at:'2026-12-08T10:00:00Z'};
+assert.equal(R.stageFor(entry,led,[{act_date:'2026-12-09',_meaningful:false}],[]).stage,'Not yet reached');
+assert.equal(R.stageFor(entry,led,[{act_date:'2026-12-09',_meaningful:true}],[]).stage,'Meaningful conversation');
+assert.equal(R.stageFor(entry,led,[{act_date:'2026-12-01',_meaningful:true}],[]).stage,'Not yet reached','conversations before the move do not count');
+assert.equal(R.stageFor(entry,led,[{act_date:'2026-12-09',_meaningful:true},{act_date:'2026-12-12',_meaningful:true}],[{date_added:'2026-12-15'}]).referrals,1);
+assert.equal(R.stageFor(entry,{status:'ready_for_lp'},[],[]).stage,'Ready for LP introduction');
+// Nine dashboard measures exist and every tile is clickable.
+['Reactivation accounts','Newly reassigned','Outreach due today','Overdue follow-ups','Meaningful conversations','Being rebuilt','Ready for LP introduction','Successfully reactivated','Verified new referrals'].forEach(t=>assert.ok(ui.includes("'"+t+"'"),t));
+assert.ok(/class="rx-tile[^]*data-rx=/.test(ui));
+// LP reintroduction requires readiness, and readiness requires a meaningful conversation.
+assert.ok(ui.includes("canReady=r.ledger.status==='reactivation'&&r.stage.meaningful>0"));
+assert.ok(ui.includes("&lp=eq.Unassigned'"),'reintroduction is conditional on the agent still being unassigned');
+console.log('rm reactivation tests passed');
