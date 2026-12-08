@@ -235,6 +235,7 @@ styles.textContent=[
 let blocks=[],activities=[],queue=[],completedQueue=[],fullWork=[],fullVerified=false,loaded=false,working=false,selected=iso();
 let activeDetail=null,detailGroups=[];
 let sourceWarnings=[];
+let supplementVerified={followups:false,campaigns:false,portfolio:false,weekly:false},supplementDay=null;
 let lastVerifiedRefresh=null;
 let businessResults={loading:false,error:'Not loaded',data:null};
 const off=b=>/^(out of office|pto|vacation|time off)$/i.test(String(b.block_type||'').trim());
@@ -455,27 +456,38 @@ function refresh(force=false){
    [blocks,activities,queue,completedQueue]=result;
    activities=activities.filter(a=>{try{return typeof window.isAmandaDailyActivity==='function'?window.isAmandaDailyActivity(a):(typeof window.activityCreditsPerson==='function'?window.activityCreditsPerson(a,'Amanda'):true)}catch(e){return true}});
    // The core dashboard is useful now, even when supplemental sources are delayed.
-   loaded=true;fullVerified=false;fullWork=[];
+   loaded=true;fullVerified=false;if(supplementDay!==iso()){fullWork=[];supplementDay=iso();}supplementVerified={followups:false,campaigns:false,portfolio:false,weekly:false};
    render();
-   if($('execSourceStatus'))$('execSourceStatus').textContent=sourceWarnings.length?'Some live data unavailable · checking other worklists':'Daily goals and assignments loaded · checking other worklists';
-   // Do not block core progress on this independent, potentially expensive lookup.
+   if($('execSourceStatus'))$('execSourceStatus').textContent=sourceWarnings.length?'Live sync delayed · some lists updating':'Updating worklists…';
+   // Worklists have separate dependencies; one missing source cannot erase another list.
    if(typeof window.rmV462LoadMorningRows==='function'){
-    try{
-     if(typeof window.rmV440GetPortfolioData==='function'){
-      const data=await readWithin(()=>window.rmV440GetPortfolioData(),15000,'Portfolio worklist');
-      if(!Array.isArray(data?.rows)||data.partnerSignalSource?.verified!==true)throw Error('Portfolio sources unverified');
-      window.rmV440RenderedPortfolioData=data;
-     }
-     const overview=await readWithin(()=>window.rmV462LoadMorningRows(iso()),15000,'Additional worklists');
-     if(Array.isArray(overview?.rows)){
-      const portfolio=window.rmV440RenderedPortfolioData;
-      const missingPlans=(Array.isArray(portfolio?.rows)?portfolio.rows:[]).filter(r=>!String(r.next_growth_opportunity||'').trim()).map(r=>({
-       'Agent / Item':r.name||r.agent_name||'',Category:'Missing Growth Plan','Due Date':'',
-       'Next Action':'Document the next growth opportunity and a follow-up commitment.'
-      })).filter(r=>r['Agent / Item']);
-      fullWork=overview.rows.concat(missingPlans);fullVerified=true;
-     }
-    }catch(err){console.warn('Full RM work list not verified',err)}
+    const morning=readWithin(()=>window.rmV462LoadMorningRows(iso(),{partial:true,skipWeekly:true,skipPortfolio:true,todayActivities:sourceWarnings.includes('Logged activities')?undefined:activeFor(iso())}),25000,'Additional worklists').then(overview=>{
+     if(!Array.isArray(overview?.rows))return;
+     const verified=overview.verified||{followups:true,campaigns:true,weekly:true};
+     supplementVerified.followups=verified.followups===true;supplementVerified.campaigns=verified.campaigns===true;
+     supplementVerified.weekly=verified.weekly===true;
+     const kinds=new Set([...(supplementVerified.followups?['Follow-up']:[]),...(supplementVerified.campaigns?['4-Week Campaign']:[]),...(verified.owners?['Missing Contact Info']:[]),'Transaction Call']);
+     fullWork=fullWork.filter(r=>!kinds.has(r.Category)).concat(overview.rows.filter(r=>kinds.has(r.Category)));render();
+    }).catch(err=>console.warn('Additional RM lists unavailable',err));
+    const portfolio=typeof window.rmV440GetPortfolioData==='function'?readWithin(()=>window.rmV440GetPortfolioData(),25000,'Portfolio worklist').then(data=>{
+     if(!Array.isArray(data?.rows)||data.partnerSignalSource?.verified!==true)return;
+     window.rmV440RenderedPortfolioData=data;supplementVerified.portfolio=true;
+     const rows=[];
+     const add=(list,cat,next)=>(list||[]).forEach(r=>rows.push({'Agent / Item':r.name||r.agent_name||'',Category:cat,'Due Date':r.followUpDate||'','Next Action':next,Notes:r.next_growth_opportunity||''}));
+     add(data.attention,'Portfolio · Needs Attention','Review the relationship risk and complete the next move.');
+     add(data.meetings,'Portfolio · Meeting Due','Schedule the relationship meeting.');
+     add(data.growth,'Portfolio · Growth Next Step','Complete or advance the documented growth opportunity.');
+     add(data.touches,'Portfolio · Partner Touch Due','Complete a meaningful partner touch.');
+     add(data.rows.filter(r=>!String(r.next_growth_opportunity||'').trim()),'Missing Growth Plan','Document the next growth opportunity and a follow-up commitment.');
+     fullWork=fullWork.filter(r=>!String(r.Category||'').startsWith('Portfolio · ')&&r.Category!=='Missing Growth Plan').concat(rows.filter(r=>r['Agent / Item']));render();
+    }).catch(err=>console.warn('Portfolio list unavailable',err)):Promise.resolve();
+    const weekly=typeof window.rmV267GetWeeklyCallState==='function'?readWithin(()=>window.rmV267GetWeeklyCallState(),45000,'Weekly Realtor calls').then(data=>{
+     if(!Array.isArray(data?.rows))return;
+     const week=weekStart(iso());supplementVerified.weekly=true;
+     fullWork=fullWork.filter(r=>r.Category!=='Weekly Realtor Call').concat(data.rows.filter(r=>r?.owner==='Amanda'&&(r.due||week!==data.week)).map(r=>({'Agent / Item':r.name,Category:'Weekly Realtor Call','Due Date':'','Next Action':'Call this C agent about the weekly sales topic, then log the outcome.',Notes:'Week of '+week})));render();
+    }).catch(err=>console.warn('Weekly calls unavailable',err)):Promise.resolve();
+    await Promise.all([morning,portfolio,weekly]);
+    fullVerified=supplementVerified.followups&&supplementVerified.campaigns&&supplementVerified.portfolio&&(typeof window.rmV267GetWeeklyCallState!=='function'||supplementVerified.weekly);
    }
    if(sourceWarnings.length===0&&fullVerified){lastVerifiedRefresh=new Date();retryDelay=30000;}
    render();
@@ -590,6 +602,15 @@ function paintTuesdayCompletion(){
  button.classList.toggle('execTransactionComplete',done);
  button.setAttribute('aria-label','Tuesday transaction updates · '+(count===null?'Unable to verify; open Tuesday Updates':done?'Complete; view completed Tuesday updates':count+' calls outstanding'));
 }
+let nextPriorityContext={late:0,due:0,undated:0,additional:0};
+function paintNextPriority(late,due,undated,additional){
+ if(late!==undefined)nextPriorityContext={late,due,undated,additional};
+ else ({late,due,undated,additional}=nextPriorityContext);
+ const title=$('execNextBestTitle'),hint=$('execNextBestHint'),go=$('execNextBestGo');if(!title||!hint||!go||!loaded)return;
+ const tuesday=readTuesdayOutstanding(),contract=rmImportSummary.contract?.outstanding||0,ctc=rmImportSummary.ctc?.outstanding||0;
+ const focus=late?['Clear overdue commitments',late+' saved commitments',()=>showDetail('section:6')]:due?['Complete today’s commitments',due+' due today',()=>showDetail('section:1')]:tuesday>0?['Complete Tuesday updates',tuesday+' calls outstanding',()=>window.switchTab?.('tuesday')]:contract>0?['Complete new contract calls',contract+' calls outstanding',()=>openManagementTemplate('contract')]:ctc>0?['Complete CTC calls',ctc+' calls outstanding',()=>openManagementTemplate('ctc')]:undated?['Set follow-up dates',undated+' undated commitments',()=>showDetail('section:5')]:additional?['Review additional follow-ups',additional+' follow-ups to review',()=>showDetail('section:7')]:['Protect referral relationships','Open your prioritized partner list.',()=>executionRoute('protect')];
+ title.textContent=focus[0];hint.textContent=focus[1];go.textContent='Start ↗';go.onclick=focus[2];
+}
 function paintImportedCallCounters(){
  paintTuesdayCompletion();
  const grid=$('execCategoryGrid');if(!grid)return;
@@ -599,11 +620,12 @@ function paintImportedCallCounters(){
   if(!kind)continue;
   const text=button.querySelector('strong');if(!text)continue;
   const data=rmImportSummary[kind];
-  const done=Boolean(data&&data.count>0&&data.outstanding===0);
-  text.textContent=done?'✓ Complete':data?(data.count===0?'No files imported':data.outstanding+' calls outstanding ↗'):(rmImportSummary.error?'Unable to verify · Retry ↗':'Checking call outcomes…');
+  const done=Boolean(!rmImportSummary.error&&data&&data.count>0&&data.outstanding===0);
+  text.textContent=done?'✓ Complete':data&&data.outstanding>0?data.outstanding+' calls outstanding ↗':rmImportSummary.error?'View worklist ↗':data?'No files imported':'Checking call outcomes…';
   button.setAttribute('aria-label',label+' · '+(done?'Complete; open transaction history':data?data.outstanding+' outstanding calls':rmImportSummary.error?'Call outcomes unavailable':'Loading call outcomes'));
   button.classList.toggle('execTransactionComplete',done);
  }
+ paintNextPriority();
  window.dispatchEvent(new Event('rm-outstanding-changed'));
 }
 async function openManagementTemplate(kind,assignment){
@@ -1212,7 +1234,7 @@ function updateGrowthTileCounts(){
  const p=$('execProtectCount'),g=$('execGrowthCount');
  const label=plan=>plan===null?'Open call list':plan.completed+'/'+plan.goal+' live suggested pace · '+plan.recommended.length+' next calls';
  if(p)p.textContent=label(protection);
- if(g)g.textContent=label(growth)+(w?.contact==null?' · Live unverified':' · '+w.contact.length+'/5 live');
+ if(g)g.textContent=label(growth)+(w?.contact==null?'':' · '+w.contact.length+'/5 live');
  for(const [el,plan] of [[p,protection],[g,growth]]){
   const rows=plan?.recommended??null;
   if(!el)continue;
@@ -1299,7 +1321,7 @@ function render(){
  // unfinished queue assignment simply because an agent appears elsewhere with the same category.
  const queueKeys=new Set(queue.map(q=>[String(q.agent_name||'').trim().toLowerCase(),String(q.activity_type||'').trim().toLowerCase(),String(q.work_date||'').slice(0,10)].join('|')));
  const resolvedSupplementKeys=rmCompletedSupplementKeys();
- const supplements=fullVerified?canonical.filter(r=>!queueKeys.has([String(r.agent_name||'').trim().toLowerCase(),String(r.activity_type||'').toLowerCase(),String(r.work_date||'').slice(0,10)].join('|'))&&!resolvedSupplementKeys.has(rmSupplementKey(r))):[];
+ const supplements=canonical.filter(r=>!queueKeys.has([String(r.agent_name||'').trim().toLowerCase(),String(r.activity_type||'').toLowerCase(),String(r.work_date||'').slice(0,10)].join('|'))&&!resolvedSupplementKeys.has(rmSupplementKey(r)));
  // Collapse only duplicate catch-up tasks that describe the same agent, action, and date.
  // Retain distinct records when the action or substantive saved reason differs.
  const seenCatchup=new Set();
@@ -1428,7 +1450,7 @@ function render(){
  // Keep the dashboard concise: category tiles and due/overdue buttons contain normal
  // campaign and relationship details. Never repeat the normal campaign names beneath catch-up.
  const regularDue=need.filter(q=>!/\bCatch-up from\b/i.test(String(q.reason||''))).length;
- const refreshStatus=$('execSourceStatus');if(refreshStatus){refreshStatus.textContent=sourceWarnings.length||!fullVerified?'Refresh needed · some data unverified':lastVerifiedRefresh?'Updated '+lastVerifiedRefresh.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'Updated';}
+ const refreshStatus=$('execSourceStatus');if(refreshStatus){refreshStatus.textContent=sourceWarnings.length||!fullVerified?'Live sync delayed · some lists updating':lastVerifiedRefresh?'Updated '+lastVerifiedRefresh.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'Updated';}
  priorityBox.innerHTML='<div class="execPriorityIntro"><strong>'+all.length+' open assignments</strong><span>Choose a worklist below to see the Realtors and actions.</span></div><div class="execPriorityActions"><button type="button" id="execOverdueList"><span>Overdue</span><strong>'+late.length+'</strong></button><button type="button" id="execDueList"><span>Due today</span><strong>'+need.length+'</strong></button><button type="button" id="execNextList"><span>Next workday</span><strong>'+tmrw.length+'</strong></button></div>'+
  '<div class="execCompactLinks"><button type="button" id="execCatchupList">Catch-up: '+catchupOpen+' remaining ↗</button>'+ (undated.length?'<div class="execNeedsScheduling"><button type="button" id="execUndatedList">Needs dates: '+undated.length+' ↗</button></div>':'')+'</div><details class="execPriorityAudit"><summary>Assignment details &amp; exceptions'+(historicalCatchupUnverified||catchupSkipped?' · reconciliation needed':'')+'</summary><p>'+dueCatchup+' catch-up due or overdue · '+nextCatchup+' next workday</p>'+
  (historicalCatchupUnverified?'<p class="execNotice execWarn">Historical catch-up reconciliation required: '+catchupTotal+' records found versus 77 originally assigned.</p>':'')+
@@ -1472,14 +1494,14 @@ function render(){
  const campaignShortcutStatus=$('execCampaignShortcutStatus');
  if(campaignShortcut&&campaignShortcutStatus){
   const campaignOpen=categoryRows[0][1].length;
-  campaignShortcutStatus.textContent=campaignOpen?campaignOpen+' open ↗':fullVerified&&sourceWarnings.length===0?'✓ Complete':'Unable to verify · View ↗';
+  campaignShortcutStatus.textContent=campaignOpen?campaignOpen+' open ↗':supplementVerified.campaigns&&!sourceWarnings.includes('Outstanding assignments')?'✓ Complete':'View worklist ↗';
   campaignShortcut.setAttribute('aria-label','4-Week Campaign · '+campaignShortcutStatus.textContent+' · Open worklist');
   campaignShortcut.onclick=()=>showDetail('category:0');
  }
  const grid=$('execCategoryGrid');
- const nextTitle=$('execNextBestTitle'),nextHint=$('execNextBestHint'),nextGo=$('execNextBestGo');if(nextTitle&&nextHint&&nextGo){const verified=fullVerified&&!sourceWarnings.length;const focus=persistedLate?['Clear overdue commitments',persistedLate+' saved commitments · complete or record next action first.',()=>showDetail('section:6')]:need.length?['Complete today’s commitments',need.length+' due today · protect promised follow-ups.',()=>showDetail('section:1')]:!verified?['Verify today’s work','Some worklists could not be verified. Refresh before assuming work is complete.',()=>refresh(true)]:undated.length?['Set follow-up dates',undated.length+' undated commitments · agree on a specific next step.',()=>showDetail('section:5')]:supplementalLate?['Review additional follow-ups',supplementalLate+' follow-ups from the portfolio worklists · verify the next action.',()=>showDetail('section:7')]:['Protect referral relationships','Review contact gaps, competitor concerns and the next referral opportunity.',()=>executionRoute('protect')];nextTitle.textContent=focus[0];nextHint.textContent=focus[1];nextGo.textContent=!verified&&!persistedLate&&!need.length?'Retry ↗':'Start ↗';nextGo.onclick=focus[2];}
+ paintNextPriority(persistedLate,need.length,undated.length,supplementalLate);
  const visibleWorklists=new Set(['4-week campaigns','Relationship follow-ups','Weekly Realtor calls','New contract calls','CTC calls','Tuesday transaction updates','Meetings and growth plans','Portfolio attention reviews','Other assigned tasks']);
- grid.innerHTML=categoryRows.map((group,i)=>({group,i})).sort((a,b)=>{const order=['New contract calls','CTC calls','Tuesday transaction updates','Portfolio attention reviews','Relationship follow-ups','Weekly Realtor calls','Meetings and growth plans','4-week campaigns'];const rank=x=>{const n=order.indexOf(x.group[0]);return n<0?99:n};return rank(a)-rank(b)}).filter(({group})=>visibleWorklists.has(group[0])||group[1].length>0&&!['Catch-up assignments','New Realtor outreach assignments'].includes(group[0])).map(({group,i})=>'<button type="button" class="execCategoryBtn" data-category="'+i+'" aria-label="Open '+safe(group[0])+': '+group[1].length+' assignments"><span>'+safe(group[0])+'</span><strong>'+(['CTC calls','New contract calls'].includes(group[0])?'Checking latest import…':group[0]==='Tuesday transaction updates'?'Open Tuesday Updates ↗':group[1].length?group[1].length+' open ↗':fullVerified&&sourceWarnings.length===0?'✓ Complete':'Unable to verify · View ↗')+'</strong></button>').join('');
+ grid.innerHTML=categoryRows.map((group,i)=>({group,i})).sort((a,b)=>{const order=['New contract calls','CTC calls','Tuesday transaction updates','Portfolio attention reviews','Relationship follow-ups','Weekly Realtor calls','Meetings and growth plans','4-week campaigns'];const rank=x=>{const n=order.indexOf(x.group[0]);return n<0?99:n};return rank(a)-rank(b)}).filter(({group})=>visibleWorklists.has(group[0])||group[1].length>0&&!['Catch-up assignments','New Realtor outreach assignments'].includes(group[0])).map(({group,i})=>'<button type="button" class="execCategoryBtn" data-category="'+i+'" aria-label="Open '+safe(group[0])+': '+group[1].length+' assignments"><span>'+safe(group[0])+'</span><strong>'+(['CTC calls','New contract calls'].includes(group[0])?'Checking latest import…':group[0]==='Tuesday transaction updates'?'Open Tuesday Updates ↗':group[1].length?group[1].length+' open ↗':(group[0]==='4-week campaigns'?supplementVerified.campaigns&&!sourceWarnings.includes('Outstanding assignments'):fullVerified&&sourceWarnings.length===0)?'✓ Complete':'View worklist ↗')+'</strong></button>').join('');
  grid.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{const category=categoryRows[Number(b.dataset.category)]?.[0];if(category==='CTC calls')return openManagementTemplate('ctc');if(category==='New contract calls')return openManagementTemplate('contract');if(category==='Tuesday transaction updates')return typeof window.switchTab==='function'?window.switchTab('tuesday'):showDetail('category:'+b.dataset.category);return showDetail('category:'+b.dataset.category)});
  // Only show a completed state for queue-backed categories when the current
  // shared source was successfully verified. Completed tiles remain clickable.
@@ -1495,8 +1517,8 @@ function render(){
  }
  // Direct links to existing live worklists, without introducing duplicate saved records.
  const addWorkTile=(label,value,action)=>{const b=document.createElement('button');b.type='button';b.className='execCategoryBtn';const name=document.createElement('span');name.textContent=label;const count=document.createElement('strong');count.textContent=value.replace(/\s*↗/g,'');b.append(name,count);b.onclick=action;grid.append(b)};
- addWorkTile('Overdue commitments',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':persistedLate?persistedLate+' open ↗':'✓ Complete',()=>showDetail('section:6'));
- addWorkTile('Additional follow-ups to review',!loaded||!fullVerified||sourceWarnings.length?'Check source ↗':supplementalLate?supplementalLate+' to review ↗':'0 to review ↗',()=>showDetail('section:7'));
+ addWorkTile('Overdue commitments',!loaded||sourceWarnings.includes('Outstanding assignments')?'View worklist ↗':persistedLate?persistedLate+' open ↗':'✓ Complete',()=>showDetail('section:6'));
+ addWorkTile('Additional follow-ups to review',!loaded||!supplementVerified.followups||sourceWarnings.includes('Outstanding assignments')?'View worklist ↗':supplementalLate?supplementalLate+' to review ↗':'0 to review ↗',()=>showDetail('section:7'));
  addWorkTile('Daily prospecting',offNow?'PTO':!loaded||sourceWarnings.includes('Logged activities')?'Not verified ↗':Math.max(0,25-cold)+' calls left ↗',()=>openProspectList());
  const prospectTile=grid.lastElementChild,prospectHint=document.createElement('small');prospectHint.textContent=offNow?'No daily target':!loaded||sourceWarnings.includes('Logged activities')?'Refresh shared activity':'60 min prospecting block';prospectHint.style.cssText='display:block;grid-column:1/-1;font-weight:600';prospectTile.append(prospectHint);
  addWorkTile('Meetings held today',!loaded||sourceWarnings.includes('Logged activities')?'Unavailable':(Math.max(0,1-newMeetingFor(d))+Math.max(0,1-breadFor(d)))+' still needed ↗',()=>openMeetingPlan());

@@ -1,12 +1,12 @@
 const assert=require('node:assert/strict'),test=require('node:test'),vm=require('node:vm'),fs=require('node:fs');
 const src=fs.readFileSync(require.resolve('../ui/daily-execution-coaching.js'),'utf8');
 const start=src.indexOf("const coreNames="),end=src.indexOf('\nlet rmImportSummary',start);
-function setup({read,portfolio}){
+function setup({read,portfolio,morning=async()=>({rows:[{Category:'Follow-up','Agent / Item':'Verified partner'}]})}){
  const paints=[],status={textContent:''},els={execSourceStatus:status,rm350Workboard:{classList:{add(){},remove(){}}},execCategoryGrid:{children:[1]}};
  const ctx={console:{warn(){}},AbortController,setTimeout:(fn,ms)=>{const id=setTimeout(fn,ms>=30000?5000:ms/1000);id.unref();return id},clearTimeout,document:{hidden:true},
-  $:id=>els[id],window:{rmV440GetPortfolioData:portfolio,rmV462LoadMorningRows:async()=>({rows:[{'Agent / Item':'Verified partner'}]})},
-  sbFetch:read,COACHING_START:'2026-11-09',iso:()=> '2026-12-08',addDays:()=> '2026-12-29',mount(){},render(){paints.push({activities:[...ctx.activities],queue:[...ctx.queue],fullVerified:ctx.fullVerified})},
-  paintWaiting(){},refreshBusinessResults:async()=>{},blocks:[],activities:[],queue:[],completedQueue:[],sourceWarnings:[],fullWork:[],fullVerified:false,loaded:false,working:false,lastVerifiedRefresh:null};
+  $:id=>els[id],window:{rmV440GetPortfolioData:portfolio,rmV462LoadMorningRows:morning},
+  sbFetch:read,COACHING_START:'2026-11-09',iso:()=> '2026-12-08',addDays:()=> '2026-12-29',mount(){},activeFor(){return []},render(){paints.push({activities:[...ctx.activities],queue:[...ctx.queue],fullVerified:ctx.fullVerified,work:[...ctx.fullWork]})},
+  paintWaiting(){},refreshBusinessResults:async()=>{},blocks:[],activities:[],queue:[],completedQueue:[],sourceWarnings:[],supplementVerified:{},supplementDay:null,fullWork:[],fullVerified:false,loaded:false,working:false,lastVerifiedRefresh:null};
  vm.createContext(ctx);
  // Use a controlled substitute for the DOM painter; test the same actual refresh orchestration.
  const block=src.slice(start,end).replace(/function paintWaiting\([\s\S]*?\nfunction refresh\(/,'function refresh(');
@@ -17,7 +17,7 @@ test('verified primary activity renders without waiting for slow portfolio work'
  const {ctx,paints}=setup({read:async p=>p.startsWith('amanda_activities')?[{id:42,agent_name:'Test'}]:[],portfolio:()=>pending});
  const refresh=ctx.refresh(true);
  await new Promise(r=>setImmediate(r));
- assert.equal(paints.length,1);assert.equal(paints[0].activities[0].id,42);assert.equal(paints[0].fullVerified,false);
+ assert.ok(paints.length>=1);assert.equal(paints[0].activities[0].id,42);assert.equal(paints[0].fullVerified,false);
  release({rows:[],partnerSignalSource:{verified:true}});await refresh;
  assert.equal(paints.at(-1).fullVerified,true);
 });
@@ -44,4 +44,22 @@ test('shared GETs coalesce, isolate result objects, and never reuse pre-write re
  const old=ctx.read('activity');const write=ctx.read('activity',{method:'PATCH'});const fresh=ctx.read('activity');assert.equal(calls,4);
  pending[1].resolve([]);pending[2].resolve({});pending[3].resolve([{id:2}]);await Promise.all([old,write]);assert.equal((await fresh)[0].id,2);
  const custom=ctx.read('activity',{headers:{Authorization:'custom'}});assert.equal(calls,5);pending[4].resolve([]);await custom;
+});
+test('campaigns and follow-ups survive portfolio failure independently',async()=>{
+ const {ctx,paints}=setup({read:async()=>[],portfolio:async()=>{throw Error('slow portfolio')},morning:async()=>({verified:{followups:true,campaigns:true},rows:[{Category:'4-Week Campaign','Agent / Item':'Agent'},{Category:'Follow-up','Agent / Item':'Partner'}]})});
+ await ctx.refresh(true);
+ assert.equal(ctx.supplementVerified.campaigns,true);
+ assert.equal(ctx.supplementVerified.followups,true);
+ assert.equal(ctx.fullVerified,false);
+ assert.equal(paints.at(-1).work.length,2);
+});
+test('verified transaction calls remain the next action during a partial refresh',()=>{
+ const source=src.slice(src.indexOf('let nextPriorityContext='),src.indexOf('function paintImportedCallCounters()'));
+ const nodes=Object.fromEntries(['execNextBestTitle','execNextBestHint','execNextBestGo'].map(x=>[x,{}]));
+ let route='';
+ const ctx={loaded:true,$:id=>nodes[id],readTuesdayOutstanding:()=>0,rmImportSummary:{contract:{outstanding:8}},openManagementTemplate:k=>route=k};
+ vm.createContext(ctx);vm.runInContext(source+';this.paint=paintNextPriority;',ctx);ctx.paint(0,0,0,0);
+ assert.equal(nodes.execNextBestTitle.textContent,'Complete new contract calls');
+ assert.equal(nodes.execNextBestHint.textContent,'8 calls outstanding');
+ nodes.execNextBestGo.onclick();assert.equal(route,'contract');
 });

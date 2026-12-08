@@ -98,6 +98,7 @@ sbFetch('agent_assignments?select=agent_name,rm,lp&limit=2000'),
 sbFetch('tier_migrations?select=agent_name,from_tier,to_tier,migration_date&order=migration_date.desc&limit=300')
 ]);
 if(!Array.isArray(profiles)||!Array.isArray(owners)||!Array.isArray(migrations))throw Error('The shared source returned incomplete data.');
+state.profiles=profiles;state.ownerMap=Object.fromEntries(owners.filter(x=>x.agent_name).map(o=>[key(o.agent_name),o]));state.migrations=migrations;normalize();state.loaded=true;setStatus('');render();window.dispatchEvent(new Event('rm-growth-updated'));void refreshWeekly();
 state.importLog=null;try{const imports=await sbFetch('powerbi_import_log?select=imported_at,source_app,rows_processed,errors&order=imported_at.desc&limit=1');if(Array.isArray(imports)&&imports.length)state.importLog=imports[0];}catch(e){console.warn('Import reconciliation ledger unavailable',e)}
 try { const [breads,events,logged]=await Promise.all([
  sbFetch('break_breads?select=agent_name,date,logged_by&order=date.desc&limit=2000'),
@@ -105,7 +106,7 @@ try { const [breads,events,logged]=await Promise.all([
  sbFetch('amanda_activities?select=agent_name,follow_up_date,created_at&follow_up_date=not.is.null&order=created_at.desc&limit=3000')
  ]);state.breadHistory=Array.isArray(breads)?breads:[];state.faceEvents=Array.isArray(events)?events:[];state.loggedFollowups=Array.isArray(logged)?logged:[];}
  catch(e){state.breadHistory=[];state.faceEvents=[];state.loggedFollowups=[];console.warn('Meeting and follow-up history unavailable',e)}
- state.profiles=profiles;state.ownerMap=Object.fromEntries(owners.filter(x=>x.agent_name).map(o=>[key(o.agent_name),o]));state.migrations=migrations;normalize();state.loaded=true;setStatus('');render();window.dispatchEvent(new Event('rm-growth-updated'));void refreshWeekly();void loadReferralTrend().then(()=>{renderRecoveryCases();window.dispatchEvent(new Event('rm-growth-updated'))});
+ render();window.dispatchEvent(new Event('rm-growth-updated'));void loadReferralTrend().then(()=>{renderRecoveryCases();window.dispatchEvent(new Event('rm-growth-updated'))});
 }catch(e){state.loaded=false;state.rows=[];state.profiles=[];state.lastSeen=null;state.importLog=null;setStatus('Could not verify live shared data. No saved totals are being shown. '+(e.message||'Retry refresh.'));render();}
 finally{state.loading=false;if(!state.loaded)window.dispatchEvent(new Event('rm-growth-updated'));}
 }
@@ -254,6 +255,8 @@ async function refreshWeekly(){
  ]);
  if(weeklyState.week!==week)return;
  const good=x=>x.status==='fulfilled'&&Array.isArray(x.value);
+ rotationHistory=good(act)?amandaOnly(act.value).filter(a=>date(a.act_date)<=today):null;
+ window.dispatchEvent(new Event('rm-weekly-results-updated'));
  if(!good(records))throw Error('Weekly selection unavailable; no changes can be saved');
  // Create the current week's selection once, on the first verified load. The database
  // primary key arbitrates concurrent devices; never overwrite an existing selection.
@@ -275,7 +278,7 @@ async function refreshWeekly(){
   const [a,l]=await Promise.allSettled([paged('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date&act_date=gte.'+first+'&order=id.asc'),paged('velocify_leads?select=lead_key,referral_partner_name,date_added&date_added=gte.'+first+'&order=id.asc')]);
   weeklyState.caseActivity=good(a)?amandaOnly(a.value):null;weeklyState.caseLeads=good(l)?keyedLeads(l.value):null;
  }else if(weeklyState.cases){weeklyState.caseActivity=[];weeklyState.caseLeads=[]}
- }catch(e){rotationHistory=null;weeklyState.error=e.message||'Shared weekly data unavailable';weeklyState.loaded=false;weeklyState.record=null;weeklyState.draft=null}
+ }catch(e){weeklyState.error=e.message||'Shared weekly data unavailable';weeklyState.loaded=false;weeklyState.record=null;weeklyState.draft=null}
  finally{weeklyState.busy=false;renderPrioritySuggestions();renderRecoveryCases();window.dispatchEvent(new Event('rm-weekly-results-updated'));if(weeklyState.refreshPending){weeklyState.refreshPending=false;void refreshWeekly()}}
 }
 function selectWeek(value){if(!validDay(value))return;const week=weekMonday(value);if(week!==weeklyState.week){weeklyState.week=week;weeklyState.record=null;weeklyState.loaded=false;weeklyState.draft=null;}renderPrioritySuggestions();void refreshWeekly()}

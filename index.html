@@ -20908,21 +20908,26 @@ function actionRows(rows,day){
     return{'When to work':group,'Agent / Item':r['Agent / Item'],'Work type':r.Category,'Due date':due,'Next action':r['Next Action'],'Context':r.Notes||''};
   }).sort((a,b)=>order[a['When to work']]-order[b['When to work']]||String(a['Due date']||'9999').localeCompare(String(b['Due date']||'9999'))||String(a['Agent / Item']).localeCompare(String(b['Agent / Item'])));
 }
-async function loadMorningRows(day=todayIso()){
+async function loadMorningRows(day=todayIso(),options={}){
   const cut=plusDays(day,-365);
-  const result=await Promise.all([
+  const reads=await Promise.allSettled([
     sbFetch('agent_profiles?select=*&limit=5000'),
     sbFetch('agent_assignments?select=agent_name,rm,lp&limit=5000'),
     sbFetch('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&follow_up_date=not.is.null&follow_up_date=lte.'+day+'&order=follow_up_date.asc&limit=3000'),
     sbFetch('amanda_activities?select=agent_name,act_date,created_at,notes&act_type=eq.New%20Realtor%20Meeting&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=1500'),
     sbFetch('amanda_activities?select=agent_name,act_date,act_type,outcome,notes,follow_up_date,created_at&act_type=eq.New%20Agent%20Follow-up&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=5000'),
-    typeof rmV425FetchAll==='function'
+    Array.isArray(options.todayActivities)?Promise.resolve(options.todayActivities):typeof rmV425FetchAll==='function'
       ?rmV425FetchAll('amanda_activities?act_date=eq.'+encodeURIComponent(day)+'&select=*&order=created_at.desc',500,5000)
       :sbFetch('amanda_activities?act_date=eq.'+encodeURIComponent(day)+'&select=*&order=created_at.desc&limit=5000'),
-    window.rmV267GetWeeklyCallState()
+    options.skipWeekly?Promise.resolve(null):window.rmV267GetWeeklyCallState()
   ]);
+  const result=reads.map(x=>x.status==='fulfilled'?x.value:null);
+  const verified={owners:Array.isArray(result[0])&&Array.isArray(result[1]),followups:false,campaigns:false,weekly:Boolean(result[6]&&Array.isArray(result[6].rows)),activity:Array.isArray(result[5])};
+  verified.followups=verified.owners&&Array.isArray(result[2]);
+  verified.campaigns=verified.owners&&Array.isArray(result[3])&&Array.isArray(result[4]);
+  if(!options.partial&&Object.values(verified).some(v=>!v))throw Error('Some worklists could not be read. Refresh and retry.');
   const profiles=result[0]||[],owners=ownerMap(result[1]),pmap=profileMap(profiles),rows=[];
-  (result[2]||[]).forEach(f=>{
+  (verified.followups?result[2]:[]).forEach(f=>{
     if(dateOnly(f.follow_up_date)<'2026-09-15'||/^(Cold Calls?|New Agent Prospect|New Agent Outreach)$/i.test(String(f.act_type||'').trim()))return;
     const p=pmap[key(f.agent_name)]||{};if(!rmV462AmandaAllowed(f.agent_name,p,owners))return;
     try{if(typeof rmV324IsSystemFeedActivity==='function'&&rmV324IsSystemFeedActivity(f))return}catch(e){}
@@ -20930,10 +20935,10 @@ async function loadMorningRows(day=todayIso()){
     const overdue=f.follow_up_date<day;
     rows.push(row(overdue?'1 - Overdue':'2 - Due Today','Follow-up',f.agent_name,f.follow_up_date,overdue?'Overdue':'Due today','Complete the promised follow-up and log the outcome.',cleanNotes(f.notes)));
   });
-  const weekly=result[6];if(!weekly||!Array.isArray(weekly.rows))throw new Error('Weekly Realtor Calls could not be read. Refresh the tracker and retry.');
+  const weekly=result[6]||{rows:[],week:''};
   const monday=plusDays(day,-(new Date(day+'T12:00:00').getDay()+6)%7),newWeek=monday!==weekly.week;
-  weekly.rows.filter(r=>r&&r.owner==='Amanda'&&(r.due||newWeek)).forEach(r=>rows.push(row('2 - Weekly Calls','Weekly Realtor Call',r.name,'','Call needed this week','Call this C agent about the weekly sales topic, then log the outcome.','Week of '+monday+(r.phone?' · '+r.phone:''))));
-  const newest={};(result[3]||[]).forEach(m=>{const k=key(m.agent_name);if(k&&!newest[k])newest[k]=m});
+  (verified.weekly?weekly.rows:[]).filter(r=>r&&r.owner==='Amanda'&&(r.due||newWeek)).forEach(r=>rows.push(row('2 - Weekly Calls','Weekly Realtor Call',r.name,'','Call needed this week','Call this C agent about the weekly sales topic, then log the outcome.','Week of '+monday+(r.phone?' · '+r.phone:''))));
+  const newest={};(verified.campaigns?result[3]:[]).forEach(m=>{const k=key(m.agent_name);if(k&&!newest[k])newest[k]=m});
   Object.values(newest).forEach(m=>{
     const name=m.agent_name,p=pmap[key(name)]||{},meet=dateOnly(m.act_date);if(!rmV462AmandaAllowed(name,p,owners))return;
     const age=Math.floor((new Date(day+'T12:00:00')-new Date(meet+'T12:00:00'))/86400000);if(age<0)return;
@@ -20942,7 +20947,7 @@ async function loadMorningRows(day=todayIso()){
     if(due<'2026-09-15')return;
     rows.push(row(due<day?'1 - Overdue':'2 - Due Today','4-Week Campaign',name,due,due<day?'Overdue':'Due today','Complete Week '+w+' required relationship touch.','New Realtor Meeting '+meet));
   });
-  profiles.forEach(p=>{
+  (verified.owners?profiles:[]).forEach(p=>{
     if(!rmV462AmandaAllowed(p.agent_name,p,owners))return;const missing=[];
     if(!String(p.phone||'').trim())missing.push('phone');if(!String(p.email||'').trim())missing.push('email');
     if(missing.length)rows.push(row('3 - Data Cleanup','Missing Contact Info',p.agent_name,'','Open','Add '+missing.join(' and ')+'.','Amanda-owned relationship'));
@@ -20953,7 +20958,7 @@ async function loadMorningRows(day=todayIso()){
     (tasks||[]).forEach(t=>{const x=t.txn||{};rows.push(row('1 - Must Do','Transaction Call',t.name,x.triggerDate||day,'Outstanding',x.callType||'Complete transaction call',t.why||x.ref||''))});
   }catch(e){console.warn('Morning export transaction tasks',e)}
   try{
-    const data=window.rmV440RenderedPortfolioData||{};
+    const data=verified.owners&&!options.skipPortfolio?window.rmV440RenderedPortfolioData||{}:{};
     const add=(list,cat,next)=>(list||[]).forEach(x=>{const name=x.name||x.agent_name||'';if(rmV462AmandaAllowed(name,pmap[key(name)]||{},owners))rows.push(row('2 - Relationship','Portfolio · '+cat,name,x.followUpDate||'','Open',next,x.next_growth_opportunity||''))});
     add(data.attention,'Needs Attention','Review the relationship risk and complete the next move.');
     add(data.meetings,'Meeting Due','Schedule the relationship meeting.');
@@ -20962,7 +20967,7 @@ async function loadMorningRows(day=todayIso()){
   }catch(e){console.warn('Morning export portfolio tasks',e)}
   const seen=new Set(),unique=rows.filter(r=>{const k=[r.Category,key(r['Agent / Item']),r['Due Date'],r['Next Action']].join('|');if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>String(a.Priority).localeCompare(String(b.Priority))||String(a['Due Date']||'9999').localeCompare(String(b['Due Date']||'9999'))||String(a.Category).localeCompare(String(b.Category))||String(a['Agent / Item']).localeCompare(String(b['Agent / Item'])));
   const todayActs=typeof rm411Amanda==='function'?rm411Amanda(result[5]||[]):(result[5]||[]).filter(a=>{try{return typeof isAmandaDailyActivity==='function'?isAmandaDailyActivity(a):(typeof activityCreditsPerson==='function'?activityCreditsPerson(a,'Amanda'):true)}catch(e){return true}}),coldDone=todayActs.filter(a=>String(a.act_type||'')==='Cold Calls').length;
-  return{rows:unique,activities:todayActs,rawActivityCount:(result[5]||[]).length,daily:{coldDone:coldDone,coldTarget:25,coldRemaining:Math.max(0,25-coldDone)}};
+  return{rows:unique,verified,activities:todayActs,rawActivityCount:(result[5]||[]).length,daily:{coldDone:coldDone,coldTarget:25,coldRemaining:Math.max(0,25-coldDone)}};
 }
 window.rmV462LoadMorningRows=loadMorningRows;
 async function ensureXlsx(){if(window.XLSX)return window.XLSX;await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=resolve;s.onerror=()=>reject(new Error('Excel export library unavailable'));document.head.appendChild(s)});return window.XLSX}
@@ -22038,7 +22043,7 @@ function init(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
-<script src="./rm-growth-command.js?v=20261208-strategic-mix&copy=partners-20261208"></script>
+<script src="./rm-growth-command.js?v=20261208-independent-growth&copy=partners-20261208"></script>
 <script src="./rm-growth-deep-dive.js?v=20261109b"></script>
 <script src="./rm-daily-relationship-audit.js?v=20261109c"></script>
 <style id="rm507-end-of-day-wrapup">
@@ -22065,7 +22070,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts&copy=partners-20261208"></script><script defer src="./ui/daily-execution-coaching.js?v=20261208-stable-reads"></script><script defer src="./ui/fast-activity-workflow.js?v=20261208-simple-log"></script><script defer src="./ui/relationship-funnel.js?v=20261208-compact-score"></script><script defer src="./ui/scorecard-source-summary.js?v=20261208-compact-score3"></script>
+<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts&copy=partners-20261208"></script><script defer src="./ui/daily-execution-coaching.js?v=20261208-independent-lists"></script><script defer src="./ui/fast-activity-workflow.js?v=20261208-simple-log"></script><script defer src="./ui/relationship-funnel.js?v=20261208-compact-score"></script><script defer src="./ui/scorecard-source-summary.js?v=20261208-compact-score3"></script>
 
 
 
