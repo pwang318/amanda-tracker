@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261208-dailyresults'));
+assert(html.includes('./ui/director-hub.js?v=20261208-outcome-goals'));
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
@@ -201,9 +201,33 @@ assert.match(n.directorPrepModel(fixture[1]).question,/goals/);
 assert(src.includes('Prepare & log'));
 console.log('PASS next outreach excludes existing actions and future meetings, supports direct prep and logging');
 
-const dailyResults=n.amandaDailySummary([{id:1,act_type:'Cold Calls',outcome:'No answer'},{id:2,act_type:'New Realtor Meeting',outcome:'Meeting scheduled'},{id:3,act_type:'Break Breads',outcome:'Positive'},{id:4,act_type:'Agent Talk-to',outcome:'Positive'},{id:4,act_type:'Agent Talk-to',outcome:'Positive'}],[]);
+// Reuse the production call classifier and shared daily-outcome implementation.
+const signal=html.slice(html.indexOf('function rmActivitySignals(a)'),html.indexOf('window.rmActivitySignals=rmActivitySignals;')+'window.rmActivitySignals=rmActivitySignals;'.length);
+const helpers=daily.slice(daily.indexOf('const dailyOutcomeRows='),daily.indexOf('window.rmDailyOutcomeRows=dailyOutcomeRows;')+'window.rmDailyOutcomeRows=dailyOutcomeRows;'.length);
+vm.runInContext('const MEETING_ACT_TYPES=["New Realtor Meeting","Business Planning","Break Bread","Break Breads"];function rmConfirmedHeldOutcome(x){return /^(meeting held|positive|held|completed meeting)$/i.test(x)};'+signal+'\n'+helpers,noteContext);
+const dailyResults=n.amandaDailySummary([{id:1,agent_name:'Prospect',act_type:'Cold Calls',outcome:'No answer'},{id:2,agent_name:'New Agent',act_type:'New Realtor Meeting',outcome:'Meeting scheduled'},{id:3,agent_name:'Partner',act_type:'Break Breads',outcome:'Positive'},{id:4,agent_name:'Live Agent',act_type:'Agent Talk-to',outcome:'Positive'},{id:4,agent_name:'Live Agent',act_type:'Agent Talk-to',outcome:'Positive'}],[]);
 assert.equal(dailyResults.records.length,4);
 const counts=Object.fromEntries(Array.from(dailyResults.groups,x=>[x[0],x[1].length]));
-assert.equal(counts['Cold-call attempts'],1);assert.equal(counts['Meaningful conversations'],1);assert.equal(counts['Meetings held'],1);assert.equal(counts['Meetings booked'],1);assert.equal(dailyResults.minutes,null);
+assert.equal(counts['Cold-call attempts'],1);assert.equal(counts['Live relationship conversations'],1);assert.equal(counts['Meetings held'],1);assert.equal(counts['Meetings booked'],1);assert.equal(dailyResults.minutes,null);
 assert.equal(n.amandaDailySummary([],[{block_type:'Daily Closeout',title:'Execution closeout',notes:'{"prospecting_minutes":60}'}]).minutes,60);
 console.log('PASS daily results use saved unique activities, distinguish held from booked, no inferred time');
+
+const outcomeFixtures=[
+ {agent_name:'Agent A',act_type:'Cold Calls',outcome:'Positive'},
+ {agent_name:'Agent A',act_type:'Agent Talk-to',outcome:'Connected'},
+ {agent_name:'Agent B',act_type:'Agent Talk-to',outcome:'Positive',notes:'📱 text'},
+ {agent_name:'Agent C',act_type:'Cold Calls',outcome:'Left voicemail'},
+ {agent_name:'Agent D',act_type:'CTC Call',outcome:'Positive'},
+ {agent_name:'Agent E',act_type:'New Realtor Meeting',outcome:'Meeting Scheduled'},
+ {agent_name:'Agent F',act_type:'New Realtor Meeting',outcome:'Meeting Held'},
+ {agent_name:'Agent G',act_type:'Break Breads',outcome:'Positive'},
+ {agent_name:'Agent G',act_type:'Break Bread',outcome:'Held'}
+];
+const get=noteContext.window.rmDailyOutcomeRows;
+assert.equal(get(outcomeFixtures,'live').length,1);
+assert.equal(get(outcomeFixtures,'new').length,1);
+assert.equal(get(outcomeFixtures,'bread').length,1);
+assert.equal(get(outcomeFixtures,'held').length,2);
+assert(daily.includes('liveFor(d)<8'));
+assert(daily.includes('execOutcomeMetrics'));
+console.log('PASS daily goals exclude voicemail, texts, transaction calls, booked meetings, and duplicate agent contacts');

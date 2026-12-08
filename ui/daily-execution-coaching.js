@@ -2,6 +2,29 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const COACHING_START='2026-11-09';
+// One outcome definition for Amanda's Today and Director daily review.
+const dailyOutcomeRows=(rows,kind)=>{
+ const seen=new Set();
+ return (rows||[]).filter(a=>{
+  if(!a)return false;
+  const type=String(a.act_type||'').trim(),outcome=String(a.outcome||'').trim(),notes=String(a.notes||'');
+  const name=String(a.agent_name||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'');
+  if(!name||/^__/.test(String(a.agent_name||'')))return false;
+  if(kind==='live'){
+   if(/^(CTC Call|Under Contract Call|Loan Client Contact|Listing Agent Update|Buyer Agent Update|Transaction Update|New Contract|Clear to Close|Tuesday.*Update|New Contract Call)$/i.test(type))return false;
+   if(/no answer|no response|voicemail|left vm|not reached|attempted|scheduled|booked/i.test(outcome))return false;
+   if(/📱|✉/.test(notes.slice(0,8)))return false;
+   if(typeof window.rmActivitySignals!=='function'||!window.rmActivitySignals(a).liveCall)return false;
+  }else if(kind==='new'||kind==='bread'||kind==='held'){
+   if(!(kind==='new'?/^New Realtor Meeting$/i:kind==='bread'?/^Break Breads?$/i:/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting|Channel Meeting|Team \/ Office Presentation)$/i).test(type))return false;
+   if(!/^(meeting held|positive|held|completed meeting)$/i.test(outcome))return false;
+  }else return false;
+  const key=[String(a.act_date||'').slice(0,10),name,kind==='held'?type.toLowerCase().replace(/^break breads$/,'break bread'):kind].join('|');
+  if(seen.has(key))return false;seen.add(key);return true;
+ });
+};
+window.rmDailyOutcomeRows=dailyOutcomeRows;
+
 const iso=(d=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const addDays=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const fmt=s=>new Date(s+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -225,14 +248,14 @@ const coldFor=d=>activeFor(d).filter(x=>String(x.act_type||'').trim()==='Cold Ca
 const meetingFor=d=>activeFor(d).filter(x=>/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting)$/i.test(x.act_type||'')).length;
 // Only genuinely held meetings count; booked or cancelled items do not.
 const heldMeeting=a=>/\bheld\b|\bcompleted\b|^positive$/i.test(String(a.outcome||''))&&!/not held|cancel|no.show|reschedul|scheduled|booked/i.test(String(a.outcome||''));
-const newMeetingFor=d=>activeFor(d).filter(a=>/^New Realtor Meeting$/i.test(String(a.act_type||'').trim())&&heldMeeting(a)).length;
-const breadFor=d=>activeFor(d).filter(a=>/^Break Breads?$/i.test(String(a.act_type||'').trim())&&heldMeeting(a)).length;
+const newMeetingFor=d=>dailyOutcomeRows(activeFor(d),'new').length;
+const breadFor=d=>dailyOutcomeRows(activeFor(d),'bread').length;
+const liveFor=d=>dailyOutcomeRows(activeFor(d),'live').length;
 const weekStart=d=>{const day=new Date(d+'T12:00:00Z').getUTCDay();return addDays(d,-((day+6)%7))};
 function weeklyGoals(d){
  const start=weekStart(d),days=Array.from({length:5},(_,i)=>addDays(start,i)).filter(x=>x>=COACHING_START&&workday(x));
  const target=days.length,through=days.filter(x=>x<=d),weekRows=days.flatMap(x=>activeFor(x));
- const unique=(rx)=>weekRows.filter(a=>rx.test(String(a.act_type||'').trim())&&heldMeeting(a)).length;
- const newHeld=unique(/^New Realtor Meeting$/i),breads=unique(/^Break Breads?$/i);
+ const newHeld=dailyOutcomeRows(weekRows,'new').length,breads=dailyOutcomeRows(weekRows,'bread').length;
  const calls=days.reduce((n,x)=>n+coldFor(x),0);
  const minutes=days.reduce((acc,x)=>{const m=dataOf(closeRecord(x))?.prospecting_minutes;if(m!=null&&Number.isFinite(Number(m))){acc.total+=Number(m);acc.known++}return acc},{total:0,known:0});
  const goalCalls=target*25,goalMinutes=target*60;
@@ -286,7 +309,8 @@ function mount(){
  dashboard.append(left);
  lead.before(dashboard);
  const admin=document.createElement('details');admin.id='rmDeskAssignmentDetails';admin.innerHTML='<summary>Assignment details &amp; scheduling</summary>';admin.append(priority);compact.before(admin);
- left.append(lead,score,work);
+ const outcomes=document.createElement('section');outcomes.id='execDailyOutcomes';outcomes.innerHTML='<h3>Daily outcome goals</h3><p>8 live relationship conversations minimum · 10 stretch · 1 new meeting and 1 Break Bread held.</p><div id="execOutcomeMetrics" class="execMetrics"></div><small>One live phone conversation per distinct Realtor; voicemails, texts, emails, booked meetings and transaction calls do not count toward the relationship goal.</small>';
+ left.append(lead,outcomes,score,work);
  const focusStyle=document.createElement('style');focusStyle.textContent='#rmExecutionPlan #rmDailyDesk{display:flex!important;flex-direction:column!important;gap:12px!important;max-width:840px!important}#rmExecutionPlan #rmDailyDesk[hidden]{display:none!important}#rmExecutionPlan #rmDeskWork{display:block!important;width:100%!important;min-width:0!important;padding:12px 16px!important;border:1px solid #e4dfea!important;border-radius:10px!important;background:#fff!important;box-sizing:border-box!important}#rmExecutionPlan #rmDeskRelationships{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important}#rmExecutionPlan #rmDeskRelationships>h3{grid-column:1/-1;margin:0!important}#rmExecutionPlan #rmDeskProtect,#rmExecutionPlan #rmDeskGrow{padding:10px!important;border:1px solid #e4dfea!important;border-radius:8px!important;margin:0!important}#rmExecutionPlan #rmDeskRiskRows .rmDeskMeta,#rmExecutionPlan #rmDeskGrowthRows .rmDeskMeta{font-size:13px!important;display:block!important;margin:5px 0!important}#rmExecutionPlan #execHomeWork{border:0!important;padding:0!important;margin:6px 0!important}#rmExecutionPlan #execCategoryGrid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:5px!important}#rmExecutionPlan #execCategoryGrid .execCategoryBtn{min-height:42px!important;padding:8px 10px!important}#rmExecutionPlan #execNextBest{margin:8px 0!important;padding:9px 12px!important}#rmExecutionPlan #rmDeskAssignmentDetails{max-width:840px;margin:12px 0}#rmExecutionPlan #rmDeskGrow .execGrowthLinks{display:none!important}@media(max-width:600px){#rmExecutionPlan #execCategoryGrid{grid-template-columns:1fr!important}}';div.append(focusStyle);
  const detailPanel=div.querySelector('#execDetailArea');dashboard.before(detailPanel);
  div.querySelectorAll('.execSectionTitle').forEach(el=>{if(!compact.contains(el))el.remove()});
@@ -839,12 +863,12 @@ function openActivityDetail(kind,scroll=true){
  const d=iso();
  const week=weeklyGoals(d);
  const base=kind==='weeknew'||kind==='weekbread'?week.days.flatMap(x=>activeFor(x)):activeFor(d);
- const rows=base.filter(a=>kind==='cold'?String(a.act_type||'').trim()==='Cold Calls':kind==='meetings'?/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting)$/i.test(a.act_type||''):kind==='newmeet'||kind==='weeknew'?/^New Realtor Meeting$/i.test(String(a.act_type||''))&&heldMeeting(a):kind==='bread'||kind==='weekbread'?/^Break Breads?$/i.test(String(a.act_type||''))&&heldMeeting(a):true);
+ const rows=kind==='live'?dailyOutcomeRows(base,'live'):kind==='newmeet'||kind==='weeknew'?dailyOutcomeRows(base,'new'):kind==='bread'||kind==='weekbread'?dailyOutcomeRows(base,'bread'):base.filter(a=>kind==='cold'?String(a.act_type||'').trim()==='Cold Calls':kind==='meetings'?/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting)$/i.test(a.act_type||''):kind==='newmeet'||kind==='weeknew'?/^New Realtor Meeting$/i.test(String(a.act_type||''))&&heldMeeting(a):kind==='bread'||kind==='weekbread'?/^Break Breads?$/i.test(String(a.act_type||''))&&heldMeeting(a):true);
  activeDetail='activity:'+kind;
  const home=$('execHomeWork'),detail=$('execDetailArea'),list=$('execTaskSummary');
  if(!home||!detail||!list)return;
  home.hidden=true;detail.hidden=false;
- const title=kind==='cold'?'Cold calls logged today':kind==='meetings'?'Meetings logged today':kind==='newmeet'?'New Realtor meetings held today':kind==='bread'?'Break Breads held today':kind==='weeknew'?'New Realtor meetings held this week':kind==='weekbread'?'Break Breads held this week':'Activity logged today';
+ const title=kind==='live'?'Live relationship conversations today':kind==='cold'?'Cold calls logged today':kind==='meetings'?'Meetings logged today':kind==='newmeet'?'New Realtor meetings held today':kind==='bread'?'Break Breads held today':kind==='weeknew'?'New Realtor meetings held this week':kind==='weekbread'?'Break Breads held this week':'Activity logged today';
  $('execDetailTitle').textContent=title+' · '+rows.length;
  const escapeDate=x=>String(x||'').slice(0,10);
  list.innerHTML='<section><p>These are the saved activity records counted in this tile. Select an agent to review their relationship, or log another activity below.</p>'+
@@ -1235,17 +1259,20 @@ function render(){
   const shortCalls=Math.max(0,25-cold);
   const shortMinutes=minutesReported==null?null:Math.max(0,60-Number(minutesReported)||0);
   const urgent=late.length+need.length;
-  const pending=shortCalls>0||urgent>0||undated.length>0;
+  const liveGap=Math.max(0,8-liveFor(d)),meetingGap=newMeetingFor(d)<1||breadFor(d)<1;
+  const pending=shortCalls>0||urgent>0||undated.length>0||liveGap>0||meetingGap;
   const dismissed=slot&&sessionStorage.getItem('rm-nudge-dismissed-'+d+'-'+slot)==='1';
   nudge.classList.toggle('isVisible',Boolean(slot&&pending&&!offNow&&loaded&&!sourceWarnings.length&&fullVerified&&!dismissed));
   if(nudge.classList.contains('isVisible')){
    const topics=[];
+   if(liveGap)topics.push(liveGap+' more live relationship conversations');
+   if(meetingGap)topics.push('New meeting / Break Bread still needed');
    if(shortCalls)topics.push(shortCalls+' more cold calls to reach the 25-call minimum');
 
    if(urgent)topics.push(urgent+' due or overdue assignments');
    if(undated.length)topics.push(undated.length+' undated follow-ups to review');
    nudge.innerHTML='<div><strong>'+slot+' check-in · Here’s what is still open</strong><p>'+safe(topics.slice(0,3).join(' · '))+'.</p></div><div class="execRow"><button type="button" id="execNudgeOpen">View next actions</button><button type="button" id="execNudgeDismiss">Got it</button></div>';
-   $('execNudgeOpen').onclick=()=>{if(urgent)showDetail(late.length?'section:0':'section:1');else if(shortCalls)showDetail('activity:cold');else if(undated.length)showDetail('section:5');else{$('execCloseout').open=true;$('execCloseout').scrollIntoView({behavior:'smooth',block:'center'})}};
+   $('execNudgeOpen').onclick=()=>{if(urgent)showDetail(late.length?'section:0':'section:1');else if(liveGap)executionRoute('protect');else if(meetingGap)openMeetingPlan();else if(shortCalls)showDetail('activity:cold');else if(undated.length)showDetail('section:5');else{$('execCloseout').open=true;$('execCloseout').scrollIntoView({behavior:'smooth',block:'center'})}};
    $('execNudgeDismiss').onclick=()=>{sessionStorage.setItem('rm-nudge-dismissed-'+d+'-'+slot,'1');nudge.classList.remove('isVisible')};
   }else nudge.innerHTML='';
  }
@@ -1283,6 +1310,7 @@ function render(){
  '<p>85% coaching benchmark: at least '+Math.ceil(wg.target*.85)+' held new meetings and '+Math.ceil(wg.target*.85)+' held Break Breads · Activity pace: <b>'+(wg.pct==null?'—':wg.pct+'%')+'</b>. This is separate from the weighted scorecard.</p>';
  const metricRows=[
   ['Cold calls today',offNow?'PTO':cold+' / 25+','cold'],
+  ['Live relationship conversations',offNow?'PTO':liveFor(d)+' / 8–10','live'],
   ['Meetings logged',meetingFor(d),'meetings'],
   ['New meetings today',offNow?'PTO':newMeetingFor(d)+' / 1','newmeet'],
   ['Break Breads today',offNow?'PTO':breadFor(d)+' / 1','bread'],
@@ -1296,9 +1324,11 @@ function render(){
   ['Activity logged today',activeFor(d).length,'feed']
  ];
  const mainMetricKeys=new Set(['weeknew','weekbread']);
+ const outcomeKeys=new Set(['cold','live','newmeet','bread']);
  const metricMarkup=x=>'<div class="execMetric" role="button" tabindex="0" data-exec-target="'+safe(x[2])+'" aria-label="Open '+safe(x[0])+'"><strong>'+safe(x[1])+'</strong><span>'+safe(x[0])+' ↗</span></div>';
+ $('execOutcomeMetrics').innerHTML=metricRows.filter(x=>outcomeKeys.has(x[2])).map(x=>metricMarkup(!loaded||sourceWarnings.includes('Logged activities')?[x[0],'Unverified',x[2]]:!workday(d)?[x[0],offNow?'PTO':'No target',x[2]]:x)).join('');
  $('execMetrics').innerHTML=metricRows.filter(x=>mainMetricKeys.has(x[2])).map(metricMarkup).join('');
- $('execSecondaryMetrics').innerHTML=metricRows.filter(x=>!mainMetricKeys.has(x[2])).map(metricMarkup).join('');
+ $('execSecondaryMetrics').innerHTML=metricRows.filter(x=>!mainMetricKeys.has(x[2])&&!outcomeKeys.has(x[2])).map(metricMarkup).join('');
  detailGroups=sections.concat(categoryRows);
  detailGroups.push(exactPlans);
  const campaignShortcut=$('execCampaignShortcut');
@@ -1351,6 +1381,7 @@ function render(){
   const action=()=>{
    const kind=tile.dataset.execTarget;
    if(kind==='cold')return showDetail('activity:cold');
+   if(kind==='live')return showDetail('activity:live');
    if(kind==='meetings')return showDetail('activity:meetings');
    if(kind==='newmeet'||kind==='weeknew')return showDetail('activity:'+kind);
    if(kind==='bread'||kind==='weekbread')return showDetail('activity:'+kind);
@@ -1494,8 +1525,8 @@ function renderBusinessResults(){
 
 function renderMissedSummary(d){
  const el=$('execMissedSummary');if(!el)return;
- if(!loaded){el.textContent='Daily results are not yet verified. Refresh live activity before reviewing missed goals.';return}
- if(isOff(d)){el.innerHTML='<strong>Approved day off.</strong> No daily cold-call or prospecting goal applies. Open relationship commitments still require coverage.';return}
+ if(!loaded||sourceWarnings.includes('Logged activities')){el.textContent='Daily results are not yet verified. Refresh live activity before reviewing missed goals.';return}
+ if(!workday(d)){el.innerHTML='<strong>No scheduled workday.</strong> No daily outcome or prospecting goal applies. Open relationship commitments still require coverage.';return}
  const calls=coldFor(d),shortfall=Math.max(0,25-calls),record=dataOf(closeRecord(d));
  const mins=record?.prospecting_minutes;
  const minsKnown=Number.isFinite(Number(mins))&&mins!==null&&mins!==undefined&&mins!=='';
@@ -1512,6 +1543,7 @@ function renderMissedSummary(d){
  const metric=(label,value,note,good)=>'<div class="execEodMetric'+(good?' good':'')+'"><span>'+safe(label)+'</span><strong>'+safe(value)+'</strong><small>'+safe(note)+'</small></div>';
  const goals=[
   metric('Cold calls:',calls+' / 25',shortfall?shortfall+' below minimum':'Minimum met',!shortfall),
+  metric('Live relationship conversations:',liveFor(d)+' / 8–10',liveFor(d)<8?(8-liveFor(d))+' below minimum':liveFor(d)>=10?'Stretch goal met':'Minimum met',liveFor(d)>=8),
   metric('New Realtor meetings held:',newMeetingFor(d)+' / 1','Daily pacing target',newMeetingFor(d)>=1),
   metric('Break Breads held:',breadFor(d)+' / 1','Daily pacing target',breadFor(d)>=1),
   metric('Weekly meetings:',weekly.newHeld+' / '+weekly.target+' new',weekly.breads+' / '+weekly.target+' Break Breads',weekly.newHeld>=weekly.target&&weekly.breads>=weekly.target)
@@ -1525,7 +1557,7 @@ function renderMissedSummary(d){
   '<div class="execEodWorkTitle"><strong>Open work still needing attention</strong><span>'+due.length+' due · '+past.length+' carried forward</span></div>'+
   (groups.length?'<div class="execEodTasks">'+groups.map(taskLine).join('')+'</div>':'<p>No work due on this date.</p>')+
   (!fullVerified?'<p><strong>Partial worklist:</strong> some relationship sources could not be verified. Do not interpret an empty list as no outstanding work.</p>':'')+
-  '<small>Open tasks are current, not a historical record of missed work. Meeting goals are weekly; daily goals show pace.</small>';
+  '<small>Open tasks are current, not a historical record of missed work. Daily outcome goals are coaching expectations, separate from the weighted scorecard.</small>';
  el.querySelectorAll('[data-eod-task]').forEach(button=>{
   const group=groups[Number(button.dataset.eodTask)];
   button.onclick=()=>{
@@ -1562,10 +1594,11 @@ function populateCloseout(){
 }
 async function saveCloseout(){
  const d=$('execReviewDate').value,reason=$('execReason').value,note=$('execNote').value.trim(),status=$('execSaveStatus');
- if(isOff(d)){status.textContent='Days off do not require a missed-goal closeout.';return}
- const shortDay=coldFor(d)<25||newMeetingFor(d)<1||breadFor(d)<1;
+ if(!workday(d)){status.textContent='Non-workdays do not require a missed-goal closeout.';return}
+ if(!loaded||sourceWarnings.includes('Logged activities')){status.textContent='Refresh activity before saving a closeout.';return}
+ const shortDay=coldFor(d)<25||liveFor(d)<8||newMeetingFor(d)<1||breadFor(d)<1;
  if(shortDay&&(!reason||!note)){status.textContent='A daily pacing goal was missed. Select a reason and add a next-workday plan.';return}
- const obj={reason,note,...(dataOf(closeRecord(d))?.prospecting_minutes!=null?{prospecting_minutes:dataOf(closeRecord(d)).prospecting_minutes}:{}),logged_cold_calls:coldFor(d),target:25,logged_meetings:meetingFor(d),saved_at:new Date().toISOString()};
+ const obj={reason,note,...(dataOf(closeRecord(d))?.prospecting_minutes!=null?{prospecting_minutes:dataOf(closeRecord(d)).prospecting_minutes}:{}),logged_cold_calls:coldFor(d),target:25,logged_meetings:meetingFor(d),logged_live_conversations:liveFor(d),live_minimum:8,live_stretch:10,logged_new_meetings:newMeetingFor(d),logged_break_breads:breadFor(d),saved_at:new Date().toISOString()};
  const prev=closeRecord(d),record={work_date:d,owner:'Amanda',title:'Execution closeout · daily coaching',start_time:'17:58:00',end_time:'17:59:00',block_type:'Daily Closeout',notes:JSON.stringify(obj)};
  $('execSaveCloseout').disabled=true;status.textContent='Saving to shared tracker…';
  try{

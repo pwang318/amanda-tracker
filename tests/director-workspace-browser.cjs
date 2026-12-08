@@ -1,6 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium}=require('playwright');
 const source=fs.readFileSync('ui/director-hub.js','utf8');
+const daily=fs.readFileSync('ui/daily-execution-coaching.js','utf8'),html=fs.readFileSync('index.html','utf8');
+const sharedOutcome=daily.slice(daily.indexOf('const dailyOutcomeRows='),daily.indexOf('window.rmDailyOutcomeRows=dailyOutcomeRows;')+'window.rmDailyOutcomeRows=dailyOutcomeRows;'.length);
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const items=[
  {id:'1',kind:'account',title:'Call back today',agent_name:'First Agent',status:'Action Required',due_date:today,notes:'Discuss buyer introduction'},
@@ -32,7 +34,7 @@ const accounts=[
     if(req.op==='profile'){const a=testAccounts.find(a=>a.agent_name===req.agent_name);assert(a);Object.assign(a,req.values);data={ok:true}}
     return route.fulfill({status:200,headers,body:JSON.stringify(data)});
    });
-   await page.goto('https://fixture.test/');await page.addScriptTag({content:`window.rm411Amanda=rows=>rows.filter(a=>a.owner==='Amanda');window.sbFetch=async path=>path.startsWith('amanda_activities?')?[{id:1,owner:'Amanda',agent_name:'Fixture Prospect',act_type:'Cold Calls',outcome:'No answer'},{id:2,owner:'Amanda',agent_name:'Fixture Partner',act_type:'Business Planning',outcome:'Positive'},{id:3,owner:'Nyny',agent_name:'Director only',act_type:'Agent Talk-to',outcome:'Positive'}]:[{id:1,block_type:'Daily Closeout',title:'Execution closeout',notes:'{"prospecting_minutes":45,"reason":"Meeting","note":"Resume tomorrow"}'}];`});await page.addScriptTag({content:source});
+   await page.goto('https://fixture.test/');await page.addScriptTag({content:`window.rm411Amanda=rows=>rows.filter(a=>a.owner==='Amanda');window.sbFetch=async path=>path.startsWith('amanda_activities?')?[{id:1,owner:'Amanda',agent_name:'Fixture Prospect',act_type:'Cold Calls',outcome:'No answer'},{id:2,owner:'Amanda',agent_name:'Fixture Partner',act_type:'Business Planning',outcome:'Positive'},{id:3,owner:'Nyny',agent_name:'Director only',act_type:'Agent Talk-to',outcome:'Positive'}]:[{id:1,block_type:'Daily Closeout',title:'Execution closeout',notes:'{"prospecting_minutes":45,"reason":"Meeting","note":"Resume tomorrow"}'}];`});await page.addScriptTag({content:sharedOutcome});await page.addScriptTag({content:source});
    await page.locator('#directorHubNav').click();await page.locator('#dhPairCode').fill('a'.repeat(64));await page.locator('#dhPin').fill('1234');
    await page.getByRole('button',{name:'Authorize device and unlock'}).click();
    await page.getByRole('heading',{name:'Today',exact:true}).waitFor();
@@ -41,6 +43,9 @@ const accounts=[
    const daily=hub.locator('#dhWorkEditor');
    await daily.getByText('2 saved Amanda activities', {exact:false}).waitFor();
    assert.match(await daily.textContent(),/45 minutes/);
+   assert.match(await daily.textContent(),/Live relationship conversations/);
+   assert.match(await daily.textContent(),/New Realtor meetings held/);
+   assert.match(await daily.textContent(),/Break breads held/);
    await daily.getByRole('button',{name:/Cold-call attempts/}).click();
    assert.equal(await daily.getByText('Fixture Prospect',{exact:true}).count(),1);
    assert.equal(await daily.getByText('Director only',{exact:true}).count(),0);

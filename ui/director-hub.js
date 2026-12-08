@@ -455,19 +455,17 @@ function relationshipProfile(a,host){
 function amandaDailySummary(rows,blocks){
  const records=Array.from(new Map((rows||[]).filter(x=>x&&x.id!=null).map(x=>[x.id,x])).values());
  const type=a=>String(a.act_type||'').trim(),outcome=a=>String(a.outcome||'').trim();
- const meeting=a=>/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting)$/i.test(type(a));
- const held=a=>meeting(a)&&/\bheld\b|\bcompleted\b|^positive$/i.test(outcome(a))&&!/not held|cancel|no.show|reschedul|scheduled|booked/i.test(outcome(a));
- const noAnswer=a=>/no answer|voicemail|left vm|not reached/i.test(outcome(a));
- const meaningful=a=>!meeting(a)&&!noAnswer(a)&&!/meeting scheduled|no further contact|not interested|do not contact/i.test(outcome(a))&&/positive|connected|meaningful conversation|talked|spoke|needs manager attention|requires follow-up/i.test(outcome(a));
+ const noAnswer=a=>/no answer|no response|voicemail|left vm|not reached|attempted/i.test(outcome(a));
+ const outcomes=(kind)=>window.rmDailyOutcomeRows(records,kind);
  const groups=[
+ ['Live relationship conversations',outcomes('live')],
+ ['New Realtor meetings held',outcomes('new')],
+ ['Break breads held',outcomes('bread')],
  ['Cold-call attempts',records.filter(a=>type(a)==='Cold Calls')],
- ['Meaningful conversations',records.filter(meaningful)],
  ['No answer / voicemail',records.filter(noAnswer)],
- ['Meetings held',records.filter(held)],
+ ['Meetings held',outcomes('held')],
  ['Meetings booked',records.filter(a=>/meeting (scheduled|booked)/i.test(outcome(a)))],
- ['Transaction update activity',records.filter(a=>/^(CTC Call|Under Contract Call|Tuesday.*Update|Listing Agent Update|New Contract Call)$/i.test(type(a)))],
- ['New Realtor meetings held',records.filter(a=>type(a)==='New Realtor Meeting'&&held(a))],
- ['Break breads held',records.filter(a=>/^Break Breads?$/i.test(type(a))&&held(a))]
+ ['Transaction update activity',records.filter(a=>/^(CTC Call|Under Contract Call|Tuesday.*Update|Listing Agent Update|New Contract Call)$/i.test(type(a)))]
  ];
  const close=(blocks||[]).filter(b=>b.block_type==='Daily Closeout'&&String(b.title||'').startsWith('Execution closeout')).sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||'')))[0];
  let report=null;try{if(close)report=JSON.parse(close.notes||'{}')}catch(_){}
@@ -482,7 +480,7 @@ function amandaDailyReview(){
  async function load(){
   const seq=++generation,d=date.value;if(!dateValid(d)||d>today())return;results.replaceChildren(E('small','Checking saved activity and closeout…'));refresh.disabled=true;
   try{
-   if(typeof sbFetch!=='function'||typeof rm411Amanda!=='function')throw Error('RM activity source unavailable');
+   if(typeof sbFetch!=='function'||typeof rm411Amanda!=='function'||typeof window.rmDailyOutcomeRows!=='function')throw Error('RM activity source unavailable');
    const query='amanda_activities?act_date=eq.'+encodeURIComponent(d)+'&select=*&order=created_at.desc';
    const [raw,blocks]=await Promise.all([typeof rmV425FetchAll==='function'?rmV425FetchAll(query,500,5000):sbFetch(query+'&limit=5000'),sbFetch('rm_day_blocks?select=id,block_type,title,notes,updated_at&owner=eq.Amanda&work_date=eq.'+encodeURIComponent(d)+'&limit=100')]);
    if(seq!==generation||!p.isConnected||!sessionToken||root.hidden)return;
@@ -491,11 +489,16 @@ function amandaDailyReview(){
    results.append(E('small','Activity date: '+prepDate(d)+' · '+m.records.length+' saved Amanda activities · '+(m.off?'Approved day off':m.report?'Closeout saved':'No closeout saved')));
    const tiles=E('div');tiles.className='dhOverview';const drill=E('div');
    const show=(label,records)=>{drill.replaceChildren(E('h3',label+' · '+records.length));if(!records.length)drill.append(E('small','No matching saved activity.'));for(const a of records){const row=E('div');row.className='dhRow';const info=E('div');info.append(E('strong',accountName(a.agent_name||'General')),E('small',[a.act_type,a.outcome,a.follow_up_date?'Follow-up '+prepDate(a.follow_up_date):null].filter(Boolean).join(' · ')));if(a.notes){const details=E('details');details.append(E('summary','Note'),E('p',typeof v301CleanVisibleActivityNote==='function'?v301CleanVisibleActivityNote(a.notes):a.notes));info.append(details)}row.append(info);drill.append(row)}};
-   for(const [label,records] of m.groups){const target=label==='Cold-call attempts'&&!m.off&&![0,6].includes(new Date(d+'T12:00:00Z').getUTCDay())?' / 25':'';tiles.append(metric(label,records.length+target,'View saved records',()=>show(label,records)))}
+   const workday=!m.off&&![0,6].includes(new Date(d+'T12:00:00Z').getUTCDay());
+   const goals={'Live relationship conversations':[8,'8–10'],'New Realtor meetings held':[1,'1'],'Break breads held':[1,'1'],'Cold-call attempts':[25,'25']};
+   for(const [label,records] of m.groups){const goal=workday?goals[label]:null;const progress=goal?(records.length<goal[0]?(goal[0]-records.length)+' remaining':label==='Live relationship conversations'&&records.length>=10?'Stretch goal met':'Minimum met'):'View saved records';tiles.append(metric(label,records.length+(goal?' / '+goal[1]:''),progress+' · View records',()=>show(label,records)))}
+   if(!workday)results.append(E('small','No daily goals apply on weekends or approved days off.'));
+   else {const gaps=m.groups.filter(([label,rows])=>goals[label]&&rows.length<goals[label][0]).map(([label,rows])=>label+': '+(goals[label][0]-rows.length)+' remaining');results.append(E('p',gaps.length?'Daily outcome gaps · '+gaps.join(' · '):'All daily minimums met.'))}
+
    results.append(tiles,btn('Show all logged activity',()=>show('All logged activity',m.records)),drill);
    const coaching=E('div');coaching.className='dhQuiet';coaching.append(E('strong','Time & follow-through'),E('p',m.minutes==null?'Prospecting time not recorded. Do not infer hours worked from call counts or log timestamps.':'Prospecting time reported: '+m.minutes+' minutes (self-reported; expected 60 minutes on workdays).'));
    if(m.report){coaching.append(E('p','Closeout reason: '+(m.report.reason||'None recorded')),E('p','Next workday plan: '+(m.report.note||'None recorded')))}else if(!m.off)coaching.append(E('small','No saved closeout explanation for this date.'));
-   coaching.append(E('small','Meetings held are separate from meetings booked; calls with no answer are attempts, not live conversations. Counts are activity outcomes, not proof that a separate commitment was closed.'));
+   coaching.append(E('small','Live goal counts distinct Realtors reached by phone for relationship conversations; voicemail, texts, emails, booked meetings and transaction calls do not count toward that goal. Meetings must actually be held. Counts are activity outcomes, not proof that a separate commitment was closed.'));
    results.append(coaching);
    if(d===today()){const open=shared?.amanda_overdue;results.append(E('h3','Current outstanding follow-through'));if(Array.isArray(open)){results.append(E('p',open.length+' saved overdue commitments in the Director team queue.'),btn('Review overdue commitments',()=>goTeam('dhTeamOverdue')))}else results.append(note('Current overdue queue unavailable. Refresh Director Hub.'))}
    else results.append(E('small','Historical activity is shown for the selected date. Current open commitments are not a historical end-of-day snapshot.'));
