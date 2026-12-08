@@ -1,0 +1,11 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const code=fs.readFileSync('ui/daily-execution-coaching.js','utf8');
+const impl=code.slice(code.indexOf('const rotationNoteCache='),code.indexOf('function executionRoute('));
+class El{constructor(tag){this.tag=tag;this.children=[];this.textContent='';this.isConnected=true;this.style={};this.hidden=false}append(...nodes){this.children.push(...nodes)}replaceChildren(...nodes){this.children=nodes}scrollIntoView(){}get text(){return this.textContent+this.children.map(x=>typeof x==='string'?x:x.text).join(' ')}}
+const nodes={execHomeWork:new El('div'),execDetailArea:new El('div'),execTaskSummary:new El('div'),execDetailTitle:new El('div')};
+const row={name:'Erika Brunner',sourceName:'Erika Brunner',tier:'C',lp:'Osgood',leads:4,closings:1,latestLead:'2026-09-12',latestClose:'2026-12-14',sourceDate:'2026-12-08',lastLive:'2026-08-26',nextDate:'2026-09-02',reason:'Promised follow-up due 2026-09-02',action:'Reconnect',conversation:'Ask about buyers',outcome:'Buyer intro',latestNote:'Saved RM note',latestNoteDate:'2026-11-07',growthPlan:'Ask about upcoming referrals',partnerGoals:'Repeat business'};
+const result={tiers:[],rows:[row]};
+const ctx={activeDetail:null,$:id=>nodes[id],iso:()=> '2026-12-08',dailyRotationPlan:()=>({rows:[row],recommended:[row]}),document:{createElement:t=>new El(t),createTextNode:t=>t},window:{rmGrowthCommand:{rotationResult:()=>result},SharedRelationshipHistory:{load:async()=>({agent_name:'Erika Brunner',events:[{date:'2026-12-07',role:'Director',summary:'Great builder partner'}]}),visible:x=>x,cleanNote:s=>s}},openTask:()=>{},showDetail:()=>{}};
+vm.createContext(ctx);vm.runInContext(impl+'\nthis.show=showRotation;this.latest=latestSharedRotationNote;',ctx);
+(async()=>{ctx.show('protect',false);await ctx.latest('Erika Brunner');await Promise.resolve();const t=nodes.execTaskSummary.text;for(const v of ['Erika Brunner','4','Closings · 12 mo','9/12/26','Reported close date','12/14/26','Power BI: 12/8/26','Check-in: 9/2/26','Great builder partner','Growth plan:','Shared history ↗','Log contact ↗'])assert(t.includes(v),v);assert(!t.includes('Checklist incomplete'));console.log('PASS live production, date formatting, shared notes, growth plan, and call actions');})().catch(e=>{console.error(e);process.exitCode=1});
