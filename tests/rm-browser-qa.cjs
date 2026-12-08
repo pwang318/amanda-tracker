@@ -188,6 +188,17 @@ async function setup(page){
   await page.getByText('Outgoing RM → LP handoffs',{exact:true}).waitFor({state:'visible',timeout:15000});
   await page.getByRole('button',{name:'New handoff / introduction'}).waitFor({state:'visible'});
   console.log('PASS all ten primary worklist tiles navigate to their respective destinations');
+  await page.evaluate(()=>window.switchTab('scorecard'));
+  await page.locator('#rmActualScorecard').waitFor({state:'visible'});
+  await page.locator('#rmScoreActivity').waitFor({state:'visible'});
+  assert(await page.locator('#rmActualScorecard').evaluate(e=>e.nextElementSibling?.id==='rmScoreActivity'||e.compareDocumentPosition(document.getElementById('rmScoreActivity'))&Node.DOCUMENT_POSITION_FOLLOWING),'Score is first');
+  for(const id of ['rmScoreActivity','rmScoreBreakdown','rmScoreExecution','rmScorePortfolio'])assert.equal(await page.locator('#'+id).evaluate(e=>e.open),false,'Secondary scorecard panels start closed');
+  await page.locator('#rmScoreActivity>summary').click();assert(await page.locator('#rmOutcomeFunnel').isVisible(),'Activity report still accessible');
+  await page.locator('#rmScoreActivity>summary').click();
+  await mobile.evaluate(()=>window.switchTab('scorecard'));
+  await mobile.locator('#rmActualScorecard').waitFor({state:'visible'});
+  assert(await mobile.locator('#view-scorecard .v254-scorecard-shell').evaluate(e=>e.scrollWidth<=e.clientWidth+2),'Compact scorecard fits mobile');
+  console.log('PASS compact score first, optional reports accessible, mobile scorecard');
   await page.evaluate(()=>window.switchTab('log'));
   await page.locator('#rmSimpleLog').waitFor({state:'visible'});
   assert.equal(await page.locator('#rmAeLearning,#rmRelFields,#rmAeStaticLog').count(),0,'No duplicate logging form or coaching panel');

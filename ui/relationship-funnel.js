@@ -57,7 +57,7 @@ function root(){
 function mount(){
  const host=root();if(!host||host.querySelector('#rmOutcomeFunnel'))return;
  const section=document.createElement('section');section.id='rmOutcomeFunnel';
- section.innerHTML='<h3>Relationship activity → business outcomes</h3><p class="rmFunnelIntro">This month: see whether outreach is producing live conversations and meetings—not just dial counts.</p><div id="rmFunnelBody" role="status">Checking shared activity records…</div><div class="rmFunnelActions"><small id="rmFunnelUpdated"></small><button type="button" id="rmFunnelRefresh">Refresh performance</button></div>';
+ section.innerHTML='<h3>Activity this month</h3><div id="rmFunnelBody" role="status">Checking shared activity records…</div><div class="rmFunnelActions"><small id="rmFunnelUpdated"></small><button type="button" id="rmFunnelRefresh">Refresh performance</button></div>';
  const heading=host.querySelector('h1,h2,h3');
  if(heading&&heading.parentElement&&heading.parentElement!==host){heading.parentElement.after(section)}
  else host.prepend(section);
@@ -71,33 +71,23 @@ async function refresh(){
  try{
   if(typeof sbFetch!=='function')throw Error('Shared activity connection not available');
   const month=dayStart();
-  const [rows,receipts]=await Promise.all([
-   sbFetch('amanda_activities?select=id,agent_name,act_type,outcome,act_date&act_date=gte.'+month+'&order=act_date.desc&limit=10000'),
-   sbFetch('powerbi_import_log?select=imported_at,source_app,rows_processed,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1').catch(()=>[])
-  ]);
+  const rows=await sbFetch('amanda_activities?select=id,agent_name,act_type,outcome,act_date&act_date=gte.'+month+'&order=act_date.desc&limit=10000');
   if(!Array.isArray(rows))throw Error('Activity feed did not return records');
   const unique=[...new Map(rows.filter(r=>r.id!=null).map(r=>[r.id,r])).values()];
   const s=classify(unique);
-  const raw=Array.isArray(receipts)&&receipts.length?receipts[0]:null;
-  let receipt='';
-  if(raw){
-   const tiers=Object.fromEntries([...String(raw.source_app||'').matchAll(/(?:^|;)(Channel|A|B|C)=(\d+)/g)].map(m=>[m[1],Number(m[2])]));
-   receipt='<div class="rmDataIssue"><b>Latest reported Power BI source figures (pending verification):</b> '+esc(raw.rows_processed)+' imported rows · '+['Channel','A','B','C'].filter(t=>tiers[t]!==undefined).map(t=>t+' '+tiers[t]).join(' · ')+'. Source figures are not the weighted score.</div>';
-  }
-  body.innerHTML='<p class="rmFunnelIntro"><b>'+fmt(s.transaction)+' transaction-related activity records</b> · shown separately from relationship development. '+fmt(s.excluded)+' other records excluded.</p><div class="rmFunnelGrid">'+
-   card('Outreach attempts',fmt(s.attempts),'Prospecting + relationship development')+
-   card('No answer / voicemail',fmt(s.voicemail),'Did not reach an agent')+
-   card('Live conversations',fmt(s.connected),'Connected or positive outcome')+
-   card('Meetings scheduled',fmt(s.scheduled),'Explicit booked outcome')+
-   card('Meetings held',fmt(s.held),'Logged meeting event')+
+  body.innerHTML='<div class="rmFunnelGrid">'+
+   card('Outreach attempts',fmt(s.attempts),'')+
+   card('No answer / voicemail',fmt(s.voicemail),'')+
+   card('Live conversations',fmt(s.connected),'')+
+   card('Meetings booked',fmt(s.scheduled),'')+
+   card('Meetings held',fmt(s.held),'')+
    '</div><div class="rmFunnelRates">'+
-   '<div class="rmRate"><b>'+pct(s.connected,s.attempts)+'</b>Live connection rate · connected ÷ outreach attempts</div>'+
-   '<div class="rmRate"><b>'+pct(s.scheduled,s.connected)+'</b>Meetings scheduled ÷ live conversations (same-period activity ratio)</div>'+
-   '<div class="rmRate"><b>'+(s.scheduled>0&&s.held<=s.scheduled?pct(s.held,s.scheduled):'Not verified')+'</b>Meeting-held rate · only meaningful when bookings and held meetings are logged consistently</div>'+
-   '</div>'+receipt+
-   '<div class="rmFunnelNotes">Retained relationship rate: <b>not reliably measurable yet</b>. A meeting or positive conversation does not prove the agent retained or sent business. This section excludes LP transaction updates and system snapshots. A scheduled meeting and held meeting may be recorded in different months. If held meetings outnumber logged bookings, held-to-booked conversion is withheld as unreliable. The other ratios are same-period activity indicators, not cohort conversion. '+s.other+' outreach records have outcomes that cannot be classified as connected or missed. Check actual agent records before making coaching decisions.</div>';
-  document.getElementById('rmFunnelUpdated').textContent='Activity period: '+month+' to today · '+unique.length+' records examined';
- }catch(e){body.innerHTML='<p class="rmDataIssue">Shared activity could not be verified. '+esc(e.message||e)+' Try Refresh performance. No zero values are substituted.</p>'}
+   '<div class="rmRate"><b>'+pct(s.connected,s.attempts)+'</b>Connection rate</div>'+
+   '<div class="rmRate"><b>'+pct(s.scheduled,s.connected)+'</b>Booking rate</div>'+
+   '<div class="rmRate"><b>'+(s.scheduled>0&&s.held<=s.scheduled?pct(s.held,s.scheduled):'—')+'</b>Held / booked</div>'+
+   '</div><details class="rmFunnelNotes"><summary>Activity definitions</summary>Counts exclude '+s.transaction+' transaction records and '+s.excluded+' other records. '+s.other+' outreach records have unclassified outcomes. Rates compare activity logged this month, not matched bookings; held/booked is unavailable when held exceeds booked. Retention requires verified subsequent business.</details>';
+  document.getElementById('rmFunnelUpdated').textContent='Month to date';
+ }catch(e){body.innerHTML='<p class="rmDataIssue">Activity unavailable. Refresh to retry.</p>'}
  finally{loading=false}
 }
 function start(){mount();const observer=new MutationObserver(()=>{if(!document.getElementById('rmOutcomeFunnel'))mount()});observer.observe(document.body,{childList:true,subtree:true});}

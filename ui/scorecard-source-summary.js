@@ -2,17 +2,45 @@
 'use strict';
 const css=document.createElement('style');css.id='rmSourceScorecardStyle';
 css.textContent=[
-'#rmActualScorecard{margin:8px 0 18px;padding:16px;border:1px solid #e6dfef;border-radius:12px;background:#fff;color:#241d3a}',
+'#rmActualScorecard{margin:0 0 12px;padding:14px;border:1px solid #e6dfef;border-radius:12px;background:#fff;color:#241d3a}',
 // The daily page is a work queue, not a second scorecard. Hide native scorecard duplicate.
 '#view-week #rm490Score,#rm350Workboard #rm490Score,body[data-rm-tab="week"] #rm490Score{display:none!important}',
+'#view-scorecard .v254-scorecard-shell{max-width:920px;margin:0 auto;padding:12px!important;min-width:0}',
+'#view-scorecard .v254-scorecard-head{margin:0 0 12px!important;padding:0!important}',
+'#view-scorecard .v254-eyebrow,#view-scorecard .rm-playbook-kicker,#view-scorecard .rm-execution-kicker,#view-scorecard .rm-playbook-head>span,#view-scorecard .rm-execution-head p{display:none!important}',
+'body:not([data-rm-tab="director"]) #rm-v503-sync-indicator{display:none!important}',
+'#view-scorecard .rmScoreDisclosure{margin:8px 0;border:1px solid #e5dfeb;border-radius:9px;background:#fff;overflow:hidden}',
+'#view-scorecard .rmScoreDisclosure>summary{padding:12px 14px;font-size:14px;font-weight:700;color:#46365c;cursor:pointer;list-style-position:inside}',
+'#view-scorecard .rmScoreDisclosure[open]>summary{border-bottom:1px solid #eee9f1}',
+'#view-scorecard .rmScoreDisclosure>section,#view-scorecard .rmScoreDisclosure>#rmFinalWeightedScore,#view-scorecard .rmScoreDisclosure>#amandaRmScorecardBody{margin:0!important;box-shadow:none!important;border:0!important;border-radius:0!important}',
+'#view-scorecard .rmScoreDisclosure .rm-execution-head{margin:10px 14px!important}',
+'#view-scorecard .rmScoreDisclosure #amandaTierScorecardInline{display:none!important}',
+'#view-scorecard #amandaRmScorecardBody button small{display:none!important}',
+'#view-scorecard .rmScoreDisclosure .rm-playbook-head{display:none!important}',
+'#view-scorecard .rmScoreDisclosure .rm-playbook-grid button small,#view-scorecard .rmScoreDisclosure .rm-playbook-grid button em{display:none!important}',
+'#rmActualScorecard .rmCompactScoreLine{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}',
+'#rmActualScorecard .rmCompactScoreLine strong{font-size:28px!important;margin:0!important}',
+'#rmActualScorecard .rmCompactScoreLine span{font-size:12px;font-weight:600}',
+'#rmActualScorecard .rmCompactScoreBar{height:7px;border-radius:8px;background:#e8e0ef;position:relative;margin:9px 0}',
+'#rmActualScorecard .rmCompactScoreBar i{height:100%;display:block;border-radius:8px;background:#72569e}',
+'#rmActualScorecard .rmCompactScoreBar:after{content:"";position:absolute;left:80%;top:-2px;bottom:-2px;border-left:2px solid #46365c}',
+'#rmActualScorecard .rmCompactScoreParts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:none;margin:8px 0 12px}',
+'#rmActualScorecard .rmCompactScoreParts button{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;padding:9px;min-height:54px;font-size:12px}',
+'#rmActualScorecard .rmCompactScoreParts b{font-size:16px;color:#432e68}',
+'#rmActualScorecard .rmCompactActions{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 6px}',
+'#rmActualScorecard .rmCompactActions button{flex:1 1 135px;font-size:12px;font-weight:650;text-align:left;min-height:38px}',
+'#rmActualScorecard #rmActualFooter{margin:7px 0 0!important}',
+'@media(max-width:550px){#view-scorecard .v254-scorecard-shell{padding:5px!important}#rmActualScorecard .rmCompactScoreParts{grid-template-columns:1fr}#rmActualScorecard .rmCompactScoreParts button{flex-direction:row;justify-content:space-between;align-items:center;min-height:38px}}',
+'#rmActualScorecard #rm85RoadmapScorecard{border:0;background:transparent;margin:6px 0 10px}',
+'#rmActualScorecard .rm85Disclosure{border:1px solid #e5dfeb;border-radius:8px}',
 '#rmActualScorecard h2{font-size:18px;margin:0 0 4px;color:#201734}',
 '#rmActualScorecard .rmActualSubtitle{font-size:12px;color:#6e637b;line-height:1.5;margin:0 0 12px}',
 '#rmActualScorecard .rmActualGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}',
-'#rmActualScorecard .rmActualTile{padding:13px;border:1px solid #eee7f3;border-radius:9px;background:#faf9fc;text-align:left;width:100%;cursor:pointer}',
-'#rmActualScorecard .rmActualTile strong{display:block;color:#523286;font-size:25px;line-height:1.3}',
+'#rmActualScorecard .rmActualTile{padding:8px 10px;border:1px solid #eee7f3;border-radius:9px;background:#faf9fc;text-align:left;width:100%;cursor:pointer}',
+'#rmActualScorecard .rmActualTile strong{display:block;color:#523286;font-size:19px;line-height:1.3}',
 '#rmActualScorecard .rmActualTile span{font-size:11px;color:#665b76}',
 '#rmActualScorecard .rmActualFooter{font-size:11px;color:#6e647d;margin:12px 0 0}',
-'#rmActualScorecard .rmCurrentWeighted{padding:14px 16px;margin:12px 0;background:#f7f2fb;border:1px solid #e7ddee;border-radius:10px;font-size:15px;font-weight:650;color:#402465}',
+'#rmActualScorecard .rmCurrentWeighted{padding:12px 14px;margin:8px 0;background:#f7f2fb;border:1px solid #e7ddee;border-radius:10px;font-size:15px;font-weight:650;color:#402465}',
  '#rmTodayWeighted{padding:14px 16px;margin:12px 0;background:#f7f2fb;border:1px solid #e7ddee;border-radius:10px;font-size:15px;font-weight:650;color:#402465}',
  '#rmTodayWeighted strong{display:block;font-size:30px;color:#462776;margin:4px 0}',
  '#rmTodayWeighted small{display:block;font-size:12px;color:#665777;line-height:1.4}',
@@ -86,11 +114,11 @@ function renderPathTo85(live){
  for(const host of hosts){
  const data=window.rmV429ScoreData;
  if(!live||!data||!data.counts||!data.target){
-  host.innerHTML='<details class="rm85Disclosure"><summary>Why the weighted score is pending</summary><div class="rm85DetailBody"><p>Power BI import totals must match the current stamped agent roster, and referred leads must be verified. A score will appear after reconciliation; no provisional points have been invented.</p></div></details>';
+  host.innerHTML='<div class="rmCompactActions"><button type="button" data-rm85-action="growth">Grow C → B ↗</button><button type="button" data-rm85-action="prospects">New agent outreach ↗</button><button type="button" data-rm85-action="leads">Review referrals ↗</button></div>';bindActions(host);
+
   continue;
  }
- const t=data.target,k=data.counts,percent=live.total;
- const deficit=Math.max(0,80-percent);
+ const t=data.target,k=data.counts;
  const channelNow=Math.max(0,num(k.Channel)),aNow=Math.max(0,num(k.A)),bNow=Math.max(0,num(k.B));
  const channelGoal=num(t.Channel),aGoal=num(t.A),bGoal=num(t.B);
  const active=num(data.activePartnerCount),denom=num(data.total),ratio=num(data.ratioTarget),projected=num(data.projectedLeadCount);
@@ -101,22 +129,16 @@ function renderPathTo85(live){
  const neededLeadPoints=Math.max(0,80-tierGoal-activePts);
  const requiredProjection=Math.ceil(neededLeadPoints/30*ratio*denom);
  const possible=neededLeadPoints<=30;
- const referralsNeeded=Math.max(0,requiredProjection-Math.round(projected));
  const leadGoal=Math.ceil(ratio*denom);
- const gapText=deficit>0?deficit.toFixed(1)+' points to reach 80%+':'Target reached — protect the result and keep growing';
  const wasOpen=!!host.querySelector('details.rm85Disclosure[open]');
- const summary=deficit>0?'Scorecard plan · '+deficit.toFixed(1)+' points to 80%+':'Scorecard plan · Target reached';
- const overview='<span class="rm85SummaryText">'+esc(summary)+'</span><span class="rm85SummaryHint">View action plan</span>';
- host.innerHTML='<details class="rm85Disclosure"'+(wasOpen?' open':'')+'><summary>'+overview+'</summary><div class="rm85DetailBody">'+ '<h3>Path to 80%+</h3>'+
- '<div class="rm85Gap">'+esc(gapText)+'</div>'+
- '<p><strong>Amanda’s focus:</strong> Move C agents toward B, earn more agent referrals, protect active relationships, and complete scheduled follow-ups. Daily calls and meetings create opportunities; they do not earn points directly.</p>'+
- '<p><strong>Daily:</strong> Complete due and overdue commitments first; protect a full 60-minute prospecting block with at least 25 new-agent calls. <strong>Weekly:</strong> Hold one new Realtor meeting and one Break Bread each workday, review every C agent near B, and confirm which meetings produced referrals or next steps.</p>'+
- '<p><strong>Current milestones:</strong> B '+esc(bNow)+' / '+esc(bGoal)+' ('+Math.max(0,bGoal-bNow)+' to go); A '+esc(aNow)+' / '+esc(aGoal)+'; Channel '+esc(channelNow)+' / '+esc(channelGoal)+'; active agents '+esc(active)+' / 200.</p>'+
- (possible?'<p class="rm85Scenario"><strong>Illustrative team path:</strong> If Channel, A and B reach their current milestones, and active agents remain at '+esc(active)+', projected month-end referrals must reach approximately <strong>'+esc(requiredProjection)+'</strong> to reach 80%. Current projection: '+esc(Math.round(projected))+'. This is '+esc(referralsNeeded)+' more projected referrals than today. The full referral-ratio target is '+esc(leadGoal)+' projected leads. These are planning scenarios, not guaranteed outcomes.</p>':
- '<p class="rm85Scenario">Even full tier and referral points would not reach 80% at this active-agent count. Growing the active roster must be part of the plan.</p>')+
- '<p><strong>Friday scorecard review:</strong> Compare the actual weighted score with 80, verify newly referred leads, C-to-B conversions and active-agent growth, then set next week’s priority agent list. A call or meeting only counts as scorecard progress when it leads to a measurable result.</p>'+
- '<p><strong>Ownership:</strong> Amanda drives C-to-B opportunities and C-agent referrals. Director-led Channel, A and existing B partner results contribute to the same team scorecard.</p>'+
- '<div class="rm85Actions"><button type="button" data-rm85-action="growth">Open C-to-B opportunities</button><button type="button" data-rm85-action="prospects">Open prospect list</button><button type="button" data-rm85-action="leads">Review referred leads</button></div></div></details>';
+ host.innerHTML='<div class="rmCompactActions"><button type="button" data-rm85-action="growth">Grow C → B · '+Math.max(0,bGoal-bNow)+' to goal ↗</button><button type="button" data-rm85-action="leads">Referrals · '+(Number.isFinite(num(data.monthlyLeadCount))?esc(num(data.monthlyLeadCount))+' / '+esc(leadGoal):'View leads')+' ↗</button><button type="button" data-rm85-action="prospects">Active partners · '+esc(active)+' / 200 ↗</button></div>'+
+ '<details class="rm85Disclosure"'+(wasOpen?' open':'')+'><summary>Plan to reach 80%</summary><div class="rm85DetailBody"><p><strong>Tier goals:</strong> B '+esc(bNow)+' / '+esc(bGoal)+' · A '+esc(aNow)+' / '+esc(aGoal)+' · Channel '+esc(channelNow)+' / '+esc(channelGoal)+' · Active '+esc(active)+' / 200</p>'+
+ (possible?'<p>With all tier goals met and '+esc(active)+' active partners, a projected '+esc(requiredProjection)+' referrals would reach 80% (current projection '+esc(Math.round(projected))+').</p>':'<p>Grow the active roster as well as tier and referral results.</p>')+
+ '<p>Monthly referral minimum: 100. Full ratio goal: '+esc(leadGoal)+'.</p><p>Prioritize due commitments, 25 prospecting calls, 8–10 live relationship conversations, one new meeting and one Break Bread per workday.</p></div></details>';
+ bindActions(host);
+ }
+}
+function bindActions(host){
  host.querySelector('[data-rm85-action="growth"]').onclick=()=>{if(typeof window.rmOpenCWork==='function')window.rmOpenCWork('near');else if(typeof window.v350OpenLane==='function')window.v350OpenLane('growth');else if(typeof window.switchTab==='function')window.switchTab('growth')};
  host.querySelector('[data-rm85-action="prospects"]').onclick=()=>{
   if(typeof window.rmOpenProspectList==='function')return window.rmOpenProspectList();
@@ -124,18 +146,21 @@ function renderPathTo85(live){
  };
 
  host.querySelector('[data-rm85-action="leads"]').onclick=()=>{if(typeof window.rmV429OpenScoreDetail==='function')window.rmV429OpenScoreDetail('leads');else if(typeof window.switchTab==='function')window.switchTab('scorecard')};
- }
 }
 function renderLiveScore(){
  const targets=[document.getElementById('rmCurrentWeighted')].filter(Boolean);if(!targets.length)return;
  const live=liveScoreFromNative();
  if(live){
-  for(const el of targets)el.innerHTML='Estimated weighted score · referral verification pending<strong>'+live.total.toFixed(1)+' / 100</strong><small>Tier growth '+live.tierPts.toFixed(1)+'/50 · Lead pace '+live.ratioPts.toFixed(1)+'/30 · Active growth '+live.activePts.toFixed(1)+'/20 · Updates automatically</small>';
+  for(const el of targets)el.innerHTML='<div class="rmCompactScoreLine"><strong>'+live.total.toFixed(1)+' / 100</strong><span>Goal 80% · '+(live.total>=80?'Goal met':(80-live.total).toFixed(1)+' points to go')+'</span></div><div class="rmCompactScoreBar" aria-label="Score progress toward 80%"><i style="width:'+Math.min(100,Math.max(0,live.total))+'%"></i></div><small>Estimate</small>';
+  const parts=document.getElementById('rmCompactScoreParts');
+  if(parts){parts.innerHTML=[['Tier growth',live.tierPts,50,'tier'],['Referral pace',live.ratioPts,30,'leads'],['Active partners',live.activePts,20,'active']].map(([label,value,max,key])=>'<button type="button" data-score-detail="'+key+'"><span>'+label+' ↗</span><b>'+value.toFixed(1)+' / '+max+'</b></button>').join('');parts.querySelectorAll('button').forEach(button=>button.onclick=()=>window.rmV429OpenScoreDetail?.(button.dataset.scoreDetail));}
+
   renderPathTo85(live);
   return;
  }
- const audit=window.rmScoreReconciliation;
- for(const el of targets)el.innerHTML='Weighted score · verification pending<strong>Not yet reconciled</strong><small>'+(audit?'Power BI '+esc(audit.date)+': '+esc(audit.reported)+' active A/B/C agents · '+esc(audit.matched)+' linked profiles. Reported vs linked: A '+esc(audit.levels.A)+' / '+esc(audit.matchedLevels.A)+', B '+esc(audit.levels.B)+' / '+esc(audit.matchedLevels.B)+', C '+esc(audit.levels.C)+' / '+esc(audit.matchedLevels.C)+'.':'The latest import and matched Realtor roster must agree.')+' No weighted score can be certified yet.</small>';
+ for(const el of targets)el.innerHTML='<div class="rmCompactScoreLine"><strong>Score pending</strong><span>Goal 80%</span></div><small>Data unavailable</small>';
+ const parts=document.getElementById('rmCompactScoreParts');if(parts)parts.innerHTML='';
+
  renderPathTo85(null);
 }
 let receiptBusy=false,receiptStamp='',lastReceiptCheck=0;
@@ -186,16 +211,33 @@ function mount(){
  let panel=document.getElementById('rmActualScorecard');
  if(!panel){
   panel=document.createElement('section');panel.id='rmActualScorecard';
-  panel.innerHTML='<div class="rmActualHead"><h2>Scorecard</h2><button id="rmActualRefresh" type="button">Refresh</button></div><div id="rmCurrentWeighted" class="rmCurrentWeighted" role="status">Loading weighted score…</div><div class="rmActualGrid" id="rmActualGrid"><div class="rmActualTile">Loading totals…</div></div><p id="rmActualFooter" class="rmActualFooter"></p>';
+  panel.innerHTML='<div class="rmActualHead"><h2>Performance this month</h2><button id="rmActualRefresh" type="button">Refresh</button></div><div id="rmCurrentWeighted" class="rmCurrentWeighted" role="status">Loading weighted score…</div><div id="rmCompactScoreParts" class="rmCompactScoreParts"></div><div class="rmActualGrid" id="rmActualGrid"><div class="rmActualTile">Loading totals…</div></div><p id="rmActualFooter" class="rmActualFooter"></p>';
   const official=document.getElementById('rmFinalWeightedScore');
   if(official)official.before(panel);else score.prepend(panel);
   panel.querySelector('#rmActualRefresh').onclick=()=>load(true);
  }
  if(!document.getElementById('rm85RoadmapScorecard')){
-  const roadmap=document.createElement('section');roadmap.id='rm85RoadmapScorecard';roadmap.className='rm85Roadmap';roadmap.setAttribute('aria-label','Plan for an 80 percent scorecard');panel.querySelector('#rmCurrentWeighted')?.insertAdjacentElement('afterend',roadmap);
+  const roadmap=document.createElement('section');roadmap.id='rm85RoadmapScorecard';roadmap.className='rm85Roadmap';roadmap.setAttribute('aria-label','Plan for an 80 percent scorecard');panel.querySelector('#rmCompactScoreParts')?.insertAdjacentElement('afterend',roadmap);
  }
+ arrangeScorecard(score,panel);
  if(Date.now()-lastFetch>60000&&!busy)load(false);
  tidy();
+}
+// Reuse existing live panels and keep secondary details closed by default.
+function arrangeScorecard(score,panel){
+ const shell=score.querySelector('.v254-scorecard-shell');if(!shell)return;
+ const heading=shell.querySelector('.v254-scorecard-head');
+ if(heading&&panel.previousElementSibling!==heading)heading.after(panel);
+ function disclosure(id,label,nodes){
+  nodes=nodes.filter(Boolean);if(!nodes.length)return;
+  let d=document.getElementById(id);
+  if(!d){d=document.createElement('details');d.id=id;d.className='rmScoreDisclosure';const sum=document.createElement('summary');sum.textContent=label;d.append(sum);shell.append(d)}
+  for(const node of nodes)if(node.parentElement!==d)d.append(node);
+ }
+ disclosure('rmScoreActivity','Relationship activity · month to date',[document.getElementById('rmOutcomeFunnel')]);
+ disclosure('rmScoreBreakdown','Scorecard calculations & source details',[document.getElementById('rmFinalWeightedScore')]);
+ disclosure('rmScoreExecution','Detailed activity · week / month / year',[shell.querySelector('.rm-execution-head'),document.getElementById('amandaRmScorecardBody')]);
+ disclosure('rmScorePortfolio','Portfolio actions',[shell.querySelector('.rm-playbook-review')]);
 }
 function tidy(){
  // Keep historical validation guidance away from Amanda's operational scorecard.
@@ -219,9 +261,10 @@ async function load(force){
   const log=imports[0],{tiers,total,raw}=officialReceipt(log);
   const vals=[['Active agents',total],['Channel',tiers.Channel],['A tier',tiers.A],['B tier',tiers.B],['C tier',tiers.C]];
   await refreshNativeScore();
-  grid.innerHTML=vals.map(([label,value])=>'<button type="button" class="rmActualTile" data-score-detail="'+esc(label==='Active agents'?'active':label==='Channel'?'Channel':label==='A tier'?'A':label==='B tier'?'B':'C')+'"><strong>'+esc(value)+'</strong><span>'+esc(label)+' · View agents ↗</span></button>').join('');
+  grid.innerHTML=vals.map(([label,value])=>'<button type="button" class="rmActualTile" data-score-detail="'+esc(label==='Active agents'?'active':label==='Channel'?'Channel':label==='A tier'?'A':label==='B tier'?'B':'C')+'"><strong>'+esc(value)+'</strong><span>'+esc(label)+' ↗</span></button>').join('');
   grid.querySelectorAll('[data-score-detail]').forEach(button=>button.onclick=()=>{const key=button.dataset.scoreDetail;if(typeof window.rmV429OpenScoreDetail==='function')window.rmV429OpenScoreDetail(key)});
-  footer.textContent='Latest Power BI import: '+new Date(log.imported_at).toLocaleString()+'. '+total+' official A/B/C agents; '+raw+' source rows, including '+(raw-total)+' blank/other. Channel is included in A. The official totals are independent of the managed roster. Monthly referral minimum: 100; full ratio target: '+Math.ceil(total*1.15)+' leads (1.15 per active agent). Weighted result requires verified referral reconciliation.';
+  footer.textContent='Power BI · '+new Date(log.imported_at).toLocaleDateString('en-US',{month:'numeric',day:'numeric',year:'2-digit'})+' · Channel included in A';
+
   lastFetch=Date.now();
  }catch(e){grid.innerHTML='<div class="rmActualTile" style="grid-column:1/-1">Current totals could not be refreshed.</div>';footer.textContent='Select Refresh to try again.';renderLiveScore();}
  finally{busy=false;tidy()}
@@ -232,6 +275,7 @@ function init(){
  [1200,3800,8000].forEach(ms=>setTimeout(()=>{mountTodayScore();renderLiveScore();refreshTodayImportedCounts(true)},ms));
  const root=document.getElementById('view-scorecard');
  if(root){let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;mount()})}).observe(root,{childList:true,subtree:true})}
+ window.addEventListener('rm-scorecard-updated',renderLiveScore);
  window.addEventListener('focus',()=>{if(!document.hidden)load(true)});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(true)});
  // Refresh the visible scorecard each minute; the native calculation uses current source records.
