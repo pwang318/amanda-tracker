@@ -37,7 +37,7 @@
     const lookback=R.isoDay(new Date(Date.now()-400*86400000));
     [assignments,profiles,acts,leads]=await Promise.all([
      api.get('agent_assignments?select=agent_name,lp,rm,level,closed_past_year&lp=neq.__REMOVED__&limit=5000'),
-     api.get('agent_profiles?select=agent_name,email,phone,brokerage,personal_notes,powerbi_level,closes_past_year,total_leads_past_year,latest_lead_date,latest_close_date,last_meaningful_contact_date,next_growth_opportunity,high_potential_flag,satisfaction_rating&limit=5000'),
+     api.get('agent_profiles?select=agent_name,lp_outreach_status,do_not_contact,relationship_status,email,phone,brokerage,personal_notes,powerbi_level,closes_past_year,total_leads_past_year,latest_lead_date,latest_close_date,last_meaningful_contact_date,next_growth_opportunity,high_potential_flag,satisfaction_rating&limit=5000'),
      api.get('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&act_date=gte.'+lookback+'&order=act_date.desc&limit=10000'),
      api.get('velocify_leads?select=referral_partner_name,status,date_added,buyer_name&date_added=gte.'+lookback+'&order=date_added.desc&limit=5000').catch(()=>[])
     ]);
@@ -48,12 +48,13 @@
    ledger.forEach(l=>{
     const k=R.canonicalKey(l.agent_name);if(seen.has(k))return;seen.add(k);
     const entry=R.parseLedger(l),asg=(aBy.get(k)||[])[0]||{},p=(pBy.get(k)||[])[0]||{};
+    if(l.status!=='reactivated'&&(p.do_not_contact||p.relationship_status==='inactive'||p.lp_outreach_status==='nurture'))return;
     if(l.status!=='reactivated'&&asg.rm&&asg.rm!=='Amanda')return; // ownership changed elsewhere
     const since=String(entry.reassigned_at||l.created_at||'').slice(0,10);
     const history=(actBy.get(k)||[]).map(a=>Object.assign({},a,{_meaningful:meaningful(a)}));
     const allLeads=leadBy.get(k)||[];
     const st=R.stageFor(entry,l,history,allLeads);
-    const t=taskBy.get(k)||[],open=t.filter(x=>x.status==='open').sort((a,b)=>String(a.work_date).localeCompare(String(b.work_date)));
+    const t=taskBy.get(k)||[],open=t.filter(x=>x.status==='open'&&(!x.work_date||x.work_date>='2026-12-07')).sort((a,b)=>String(a.work_date).localeCompare(String(b.work_date)));
     const last=R.lastOutcome(history,since),lastRule=last&&R.outcomeFor(last.key);
     const followUp=history.filter(a=>a.act_date>=since&&a.follow_up_date).map(a=>a.follow_up_date).sort().pop()||'';
     const pendingReferral=!!(last&&last.key==='referral'&&!allLeads.some(x=>String(x.date_added||'').slice(0,10)>=last.act.act_date));
