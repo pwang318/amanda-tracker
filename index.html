@@ -18931,14 +18931,13 @@ function v391PrepareAmandaPortfolio(data,ownerRows,todayStr,activityRows){
     if(!r||!r.name)return false;
     const p=r.agent||{}, tier=String(r.tier||(p.tier||p.powerbi_level)||'').toUpperCase();
     if(p.lp_outreach_status==='nurture'||p.do_not_contact||p.relationship_status==='inactive')return false;
-    try{if(typeof rmIsDirectorOwned==='function'&&rmIsDirectorOwned(r.name,p.brokerage,p.team,p.company))return false}catch(e){}
+    // An explicit RM assignment takes precedence over brokerage defaults.
     try{if(typeof rmIsStrategicPartner==='function'&&rmIsStrategicPartner(r.name,p))return false}catch(e){}
     if(String(p.relationship_type||'').toLowerCase()==='strategic_partner')return false;
     if(['CHANNEL','A','B'].includes(tier))return false;
     const rms=(by[v391Norm(r.name)]||[]).map(x=>v391Norm(x&&x.rm));
     if(rms.includes('nyny'))return false;
-    if(rms.includes('amanda'))return true;
-    return tier==='C'||tier==='';
+    return rms.includes('amanda');
   };
   const thresholds={CHANNEL:[14,21],A:[14,21],B:[30,45],C:[30,45]};
   const rows=(Array.isArray(d.rows)?d.rows:[]).filter(allowed).map(function(r){
@@ -18978,21 +18977,44 @@ function v391LegacyReportingHtml(){
 }
 function v391PatchAmandaLabels(prepared){
   const title=document.querySelector('#view-portfolio .pf390-title');if(title)title.textContent="Amanda's Portfolio";
-  const tag=document.querySelector('#view-portfolio .pf390-tagline');if(tag)tag.textContent='Your C partners · protect and grow.';
+  const tag=document.querySelector('#view-portfolio .pf390-tagline');if(tag)tag.textContent='Work List for active C partners · All partners for your full roster.';
   const statNotes=document.querySelectorAll('#portfolioReviewBody .pf390-stat-note');if(statNotes[0])statNotes[0].textContent='View partners';
   const workTitle=document.querySelector('[data-pf390-panel="work"] .pf390-section-title');if(workTitle)workTitle.textContent="Work Amanda's Portfolio";
   const workSub=document.querySelector('[data-pf390-panel="work"] .pf390-section-sub');if(workSub)workSub.textContent='Prioritized outreach and next steps.';
-  const dirSub=document.querySelector('[data-pf390-panel="directory"] .pf390-section-sub');if(dirSub){const count=document.getElementById('pf390DirectoryCount');dirSub.innerHTML=(count?count.outerHTML:(prepared.rows.length+' partners'))+' · Amanda-owned relationships only.'}
+  const dirSub=document.querySelector('[data-pf390-panel="directory"] .pf390-section-sub');if(dirSub){const count=document.getElementById('pf390DirectoryCount');dirSub.innerHTML=(count?count.outerHTML:(prepared.rows.length+' partners'))+(prepared.directoryPending?' · Some records could not load. Refresh to retry.':' · Includes nurture and other assignments. Work List covers active C partners.')}
 }
 window.loadPortfolioReview=async function(){
   const todayStr=(typeof today==='function'?today():new Date().toISOString().slice(0,10));
   const cutoffDate=new Date(todayStr+'T12:00:00');cutoffDate.setDate(cutoffDate.getDate()-7);const cutoff=cutoffDate.getFullYear()+'-'+String(cutoffDate.getMonth()+1).padStart(2,'0')+'-'+String(cutoffDate.getDate()).padStart(2,'0');
   const ownerPromise=(typeof sbFetch==='function'?sbFetch('agent_assignments?select=agent_name,rm,lp&limit=5000').catch(()=>[]):Promise.resolve([]));
   const attemptPromise=(typeof sbFetch==='function'?sbFetch('amanda_activities?select=agent_name,act_date,outcome,act_type,created_at&act_date=gte.'+cutoff+'&order=act_date.desc&limit=3000').catch(()=>[]):Promise.resolve([]));
+  const rosterPromise=rm470LoadAllProfiles().catch(()=>null);
   await v391BasePortfolioLoader.apply(this,arguments);
   const [owners,attempts]=await Promise.all([ownerPromise,attemptPromise]);
   let current={};try{current=(typeof pfDrillData!=='undefined'&&pfDrillData)||{}}catch(e){}
   const prepared=v391PrepareAmandaPortfolio(current,owners,todayStr,attempts);
+  const roster=await rosterPromise;
+  prepared.directoryPending=!Array.isArray(roster)||!owners.length;
+  const lookup=new Map((roster||[]).map(p=>[v391Norm(p.agent_name),p]));
+  const managed=new Map(prepared.rows.map(r=>[v391Norm(r.name),r]));
+  const extra=[];
+  const seen=new Set();
+  for(const o of owners){
+    const k=v391Norm(o.agent_name);
+    if(v391Norm(o.rm)!=='amanda'||!k||seen.has(k)||k.startsWith('__'))continue;
+    seen.add(k);
+    const profile=lookup.get(k);
+    const lp=!o.lp||['Unassigned','__REMOVED__'].includes(o.lp)?'LP open':'LP · '+o.lp;
+    if(managed.has(k)){managed.get(k).lpLabel=lp;continue}
+    if(!roster||(!profile&&o.lp==='__REMOVED__'))continue;
+    if(profile&&(profile.display_name==='__HIDDEN__'||profile.do_not_contact||/^(inactive|archived|removed|deleted)$/i.test(profile.relationship_status)))continue;
+    const nurture=profile?.lp_outreach_status==='nurture';
+    const due=String(profile?.next_rm_followup||'').slice(0,10);
+    const status=nurture?'Nurture':!profile?'Verify profile':['A','B'].includes(profile.powerbi_level)?'Other tier':'Other assigned';
+    extra.push({name:profile?.agent_name||o.agent_name,tier:profile?.powerbi_level||profile?.tier||o.level||'No Tier',health:status,lpLabel:lp,
+      directoryOnly:true,info:nurture?(due?'RM check-in · '+due:'Review nurture date'):!profile?'Verify contact before outreach':'Check history and next steps',profile:!!profile});
+  }
+  prepared.directoryExtra=extra;
   const reportingWasOpen=!!document.getElementById('pf390ReportingAdmin')?.open;
   const legacy=v391LegacyReportingHtml();
   try{pfDrillData=prepared}catch(e){}
@@ -19184,12 +19206,16 @@ function v390MeetingDueRow(r){
   return '<div class="pf390-person-row"><div class="pf390-person-name"><span class="pf390-dot yellow"></span><div><b>'+escHtml(properCase(r.name||''))+'</b><small>'+escHtml(tierLabel(r.tier||''))+' · Meeting cadence due</small></div></div><div class="pf390-person-next">'+escHtml(detail)+(typeof window.rm494CallBrief==='function'?'<details><summary style="cursor:pointer;color:#654191;font-size:13px;padding:5px 0">Call guide</summary>'+window.rm494CallBrief(r,typeof kind==='undefined'?'meetings':kind)+'</details>':'')+'</div><div class="pf390-person-actions"><button class="btn-sm" data-agent="'+encoded+'" data-action="call" onclick="v390OpenPartner(this.dataset.agent,this.dataset.action)">Call</button><button class="btn-sm" data-agent="'+encoded+'" data-action="open" onclick="v390OpenPartner(this.dataset.agent,this.dataset.action)">Open</button></div></div>';
 }
 function v390DirectoryRow(r){
-  const encoded=encodeURIComponent(r.name||'');
+  const encoded=encodeURIComponent(r.name||'').replace(/'/g,'%27');
   const tier=String(r.tier||'No Tier'),health=String(r.health||'');
+  if(r.directoryOnly){
+    const search=[r.name,r.lpLabel,tier,health,r.info].join(' ').toLowerCase();
+    return `<div class="pf390-directory-row" data-search="${escAttr(search)}" data-tier="${escAttr(tier)}" data-health="${escAttr(health)}"><div class="pf390-directory-name">${escHtml(properCase(r.name))}<small>${escHtml(r.lpLabel+' · '+r.info)}</small></div><div>${escHtml(tier)}</div><div>${escHtml(health)}</div><div>—</div><div>—</div><div>${escHtml(r.info)}</div><div><button class="btn-sm" onclick="switchTab('history');openHistoryAgent(decodeURIComponent('${encoded}'))">History</button></div></div>`;
+  }
   const touch=r.attemptCooling?(r.lastAttemptDays===0?'Attempted today':'Attempted '+r.lastAttemptDays+'d ago'):(r.daysAny==null?'No touch':r.daysAny===0?'Today':r.daysAny+'d ago');
   const lead=r.daysSinceLead==null?'No lead':r.daysSinceLead===0?'Today':r.daysSinceLead+'d ago';
-  const search=(String(r.name||'')+' '+tier+' '+health+' '+String(r.next_growth_opportunity||'')).toLowerCase();
-  return '<div class="pf390-directory-row" data-search="'+escAttr(search)+'" data-tier="'+escAttr(tier)+'" data-health="'+escAttr(health)+'"><div class="pf390-directory-name">'+escHtml(properCase(r.name||''))+'<small>'+escHtml(v390NextMove(r))+'</small></div><div><span class="pf390-badge">'+escHtml(tier)+'</span></div><div><span class="pf390-badge health-'+health.toLowerCase()+'">'+escHtml(health)+'</span></div><div class="pf390-dir-touch">'+touch+'</div><div class="pf390-dir-lead">'+lead+'</div><div class="pf390-dir-next">'+escHtml(r.next_growth_opportunity||v390NextMove(r))+'</div><div class="pf390-dir-actions"><button class="btn-sm" onclick="v390OpenPartner(\''+encoded+'\',\'call\')">Call</button><button class="btn-sm" onclick="v390OpenPartner(\''+encoded+'\',\'open\')">Open</button></div></div>';
+  const search=(String(r.name||'')+' '+(r.lpLabel||'')+' '+tier+' '+health+' '+String(r.next_growth_opportunity||'')).toLowerCase();
+  return '<div class="pf390-directory-row" data-search="'+escAttr(search)+'" data-tier="'+escAttr(tier)+'" data-health="'+escAttr(health)+'"><div class="pf390-directory-name">'+escHtml(properCase(r.name||''))+'<small>'+escHtml((r.lpLabel?r.lpLabel+' · ':'')+v390NextMove(r))+'</small></div><div><span class="pf390-badge">'+escHtml(tier)+'</span></div><div><span class="pf390-badge health-'+health.toLowerCase()+'">'+escHtml(health)+'</span></div><div class="pf390-dir-touch">'+touch+'</div><div class="pf390-dir-lead">'+lead+'</div><div class="pf390-dir-next">'+escHtml(r.next_growth_opportunity||v390NextMove(r))+'</div><div class="pf390-dir-actions"><button class="btn-sm" onclick="v390OpenPartner(\''+encoded+'\',\'call\')">Call</button><button class="btn-sm" onclick="v390OpenPartner(\''+encoded+'\',\'open\')">Open</button></div></div>';
 }
 window.v390OpenPartner=function(encoded,action){
   const name=decodeURIComponent(encoded||'');
@@ -19274,6 +19300,7 @@ function v390RenderSimplePortfolio(legacyHtml,reportingWasOpen){
   const tierCounts={Channel:0,A:0,B:0,C:0,None:0},healthCounts={Green:0,Yellow:0,Red:0};
   rows.forEach(r=>{const t=['Channel','A','B','C'].includes(r.tier)?r.tier:'None';tierCounts[t]++;if(healthCounts[r.health]!=null)healthCounts[r.health]++});
   const total=rows.length;
+  const directory=rows.concat(d.directoryExtra||[]);
   const rawNeedsAttention=rows.filter(r=>r.health==='Red'||r.health==='Yellow');
   const needsAttention=rawNeedsAttention.filter(r=>!r.attemptCooling).sort((a,b)=>(a.health===b.health?0:(a.health==='Red'?-1:1))||(v390TierRank(a.tier)-v390TierRank(b.tier))||((b.daysAny||0)-(a.daysAny||0)));
   const comingDue=(Array.isArray(d.proactiveWatch)?d.proactiveWatch:rows.filter(r=>r.health==='Green'&&r.daysUntilYellow!=null&&r.daysUntilYellow<=7)).filter(r=>!r.attemptCooling).slice().sort((a,b)=>(a.daysUntilYellow??99)-(b.daysUntilYellow??99));
@@ -19319,9 +19346,9 @@ function v390RenderSimplePortfolio(legacyHtml,reportingWasOpen){
       <div class="pf390-work-card"><div class="pf390-work-head"><div><strong>Agents needing a growth plan</strong><small>Open a partner profile to document the next opportunity and follow-up.</small></div><span class="pf390-count">${missingGrowthPlans.length}</span></div><div class="pf390-work-body">${missingGrowthPlans.length?missingGrowthPlans.map(r=>v390PersonRow(r,'missing-growth')).join(''):'<div class="pf390-empty">No Amanda-owned active partner is missing a documented growth plan.</div>'}</div></div>
     </section>
     <section class="pf390-panel" data-pf390-panel="directory">
-      <div class="pf390-section-head"><div><div class="pf390-section-title">All Partners</div><div class="pf390-section-sub"><span id="pf390DirectoryCount">${total} partners</span> · Search the full managed book.</div></div><button class="btn-sm" onclick="v390ShowPortfolioView('overview')">Back to Overview</button></div>
-      <div class="pf390-directory-controls"><input id="pf390DirectorySearch" oninput="v390FilterPortfolioDirectory()" placeholder="Search partner or next move..."><select id="pf390DirectoryTier" onchange="v390FilterPortfolioDirectory()"><option value="all">All tiers</option><option>Channel</option><option>A</option><option>B</option><option>C</option><option>No Tier</option></select><select id="pf390DirectoryHealth" onchange="v390FilterPortfolioDirectory()"><option value="all">All health</option><option>Red</option><option>Yellow</option><option>Green</option></select></div>
-      <div class="pf390-directory-table"><div class="pf390-directory-head"><div>Partner</div><div>Tier</div><div>Health</div><div>Last touch</div><div>Last lead</div><div>Next move</div><div></div></div><div id="pf390DirectoryRows">${rows.slice().sort((a,b)=>v390TierRank(a.tier)-v390TierRank(b.tier)||String(a.name||'').localeCompare(String(b.name||''))).map(v390DirectoryRow).join('')||workEmpty}</div></div>
+      <div class="pf390-section-head"><div><div class="pf390-section-title">All Partners</div><div class="pf390-section-sub"><span id="pf390DirectoryCount">${directory.length} partners</span> · Search the full managed book.</div></div><button class="btn-sm" onclick="v390ShowPortfolioView('overview')">Back to Overview</button></div>
+      <div class="pf390-directory-controls"><input id="pf390DirectorySearch" oninput="v390FilterPortfolioDirectory()" placeholder="Search partner or next move..."><select id="pf390DirectoryTier" onchange="v390FilterPortfolioDirectory()"><option value="all">All tiers</option><option>Channel</option><option>A</option><option>B</option><option>C</option><option>No Tier</option></select><select id="pf390DirectoryHealth" onchange="v390FilterPortfolioDirectory()"><option value="all">All statuses</option><option>Red</option><option>Yellow</option><option>Green</option><option>Nurture</option><option>Other tier</option><option>Other assigned</option><option>Verify profile</option></select></div>
+      <div class="pf390-directory-table"><div class="pf390-directory-head"><div>Partner</div><div>Tier</div><div>Health</div><div>Last touch</div><div>Last lead</div><div>Next move</div><div></div></div><div id="pf390DirectoryRows">${directory.slice().sort((a,b)=>v390TierRank(a.tier)-v390TierRank(b.tier)||String(a.name||'').localeCompare(String(b.name||''))).map(v390DirectoryRow).join('')||workEmpty}</div></div>
     </section>`;
   v390ShowPortfolioView(window._pf390PortfolioView||'overview');
   window.dispatchEvent(new Event('rm-portfolio-rendered'));
