@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amanda’s week · December 14–18</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f4ee;color:#213e39;font:16px/1.5 system-ui,sans-serif}main{max-width:720px;padding:5vh 18px;margin:auto}header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}small,footer{font-size:13px;color:#526964}b{font-size:12px;letter-spacing:1.5px;text-transform:uppercase}h1,h2{font:normal clamp(30px,6vw,43px)/1.13 Georgia,serif;letter-spacing:-1px;margin:18px 0 10px}h2{font-size:34px}p{margin:8px 0 18px}section{padding:clamp(18px,5vw,34px);background:white;border:1px solid #e2dfd6;border-radius:22px;box-shadow:0 10px 32px #15372c09;margin:14px 0}button,a{color:#17584a;font:600 14px system-ui;cursor:pointer}button{padding:12px 15px;border-radius:12px;background:transparent;border:1px solid #c9d5cf}button:hover{background:#e3eee8}button:disabled{opacity:.4;cursor:default}nav{flex-wrap:nowrap;gap:5px}nav button{flex:1;padding:10px 2px;font-size:13px}nav span{display:block;font-weight:400;font-size:12px;margin-top:4px}.on,#clear{background:#174d43;color:white;border-color:#174d43}#clear{flex:1;min-height:48px}#clear:hover{background:#216959}aside{background:#f7f4ee;border-radius:12px;padding:16px;margin:20px 0}progress{width:100%;height:7px;accent-color:#bb673f;display:block;margin:10px 0 18px}#contact a{display:inline-block;margin:0 18px 6px 0}#contact{overflow-wrap:anywhere}#status{font-size:13px}iframe{position:absolute;left:-5000px;width:1100px;height:800px;border:0}#undo{border:0;padding:8px}footer{justify-content:flex-start}#badge{color:#a34d2a}
+</style>
+<main><header><b>December 14 – 18, 2026</b><a href="./" target="_blank" rel="noopener">Open tracker ↗</a></header>
+<h1>Amanda’s week</h1><p>Let’s get four more new meetings on the calendar this week and hold them by December 31.</p>
+<nav id="days" aria-label="Workday"></nav>
+<section aria-live="polite"><div id="status">Opening your list…</div>
+<div id="deck" hidden><div class="row"><b id="badge"></b><small id="count"></small></div><progress id="bar" max="7"></progress>
+<h2 id="person"></h2><div id="contact"></div><aside id="promptText"></aside>
+<div class="row"><button id="skip">Skip for now</button><button id="clear">Clear &amp; next →</button></div></div>
+</section><footer><button id="undo">↶ Undo</button><span id="message"></span></footer>
+<small>Clear moves you to the next card on this browser. Log calls, meetings and follow-up dates in the tracker. Skip keeps the card open.</small></main>
+
+<script>
+const ids=Array.from({length:35},(_,i)=>String(i)), el=id=>document.getElementById(id), key='amanda-week-20261214-v1';
+let done=[], contacts={},day=0,pos=0;
+try{done=JSON.parse(localStorage.getItem(key)||'[]').filter(x=>ids.includes(x))}catch{}
+const days=['Mon','Tue','Wed','Thu','Fri'],group=d=>ids.slice(d*7,d*7+7).filter(x=>contacts[x]),left=d=>group(d).filter(x=>!done.includes(x));
+function save(){try{localStorage.setItem(key,JSON.stringify(done));el('message').textContent='Saved on this browser'}catch{el('message').textContent='Progress will last until this tab closes.'}draw()}
+function draw(){
+ el('undo').disabled=!done.length;
+ el('days').replaceChildren(...days.map((n,i)=>{const b=document.createElement('button');b.innerHTML=n+' '+(14+i)+'<span>'+left(i).length+' left</span>';b.className=i===day?'on':'';b.onclick=()=>{day=i;pos=0;draw()};return b}));
+ const list=left(day),total=group(day).length;pos=list.length?pos%list.length:0;
+ const id=list[pos],c=contacts[id],idx=ids.indexOf(id);
+ el('status').textContent=c?'':total?'All clear for '+days[day]+'! Choose another day above.':'No eligible cards for this day.';
+ el('deck').hidden=!c;if(!c)return;
+ el('person').textContent=c.name;el('count').textContent=(total-list.length)+' of '+total+' cleared';
+ el('bar').max=total;el('bar').value=total-list.length;
+ el('badge').textContent=idx===0?'LP introduction':idx===21?'Referral follow-up':'Reconnect';
+ el('promptText').textContent=idx===0?'Introduce this agent to the LP and confirm who will follow up next.':idx===21?'Thank this agent for the lead. Ask how the buyer is doing and offer a 15-minute catch-up.':'How are things going with your buyers? Is there anyone we can help with before the holidays? Offer two times to meet if it makes sense.';
+ 
+ el('skip').disabled=list.length<2;el('skip').onclick=()=>{pos++;draw()};
+ el('clear').onclick=()=>{done.push(id);save()};
+}
+el('undo').onclick=()=>{if(!done.length)return;const id=done.pop();day=Math.floor(ids.indexOf(id)/7);pos=Math.max(0,left(day).indexOf(id));save()};
+
+async function load(){
+ try{
+ const raw=location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/');
+ const bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0));
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+ const names=(await new Response(stream).text()).split('|');
+ if(names.length!==35)throw Error();
+ names.forEach((name,i)=>contacts[ids[i]]={name});
+ day=Math.max(0,days.findIndex((_,i)=>left(i).length));draw()
+ }catch{el('status').textContent='Open the full weekly link from your email to see your list.'}
+}
+load()
+</script></html>
