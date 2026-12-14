@@ -178,8 +178,14 @@
       var strat=strategicReason(a.agent_name,p)||(opts.strategicCheck?opts.strategicCheck(a.agent_name,p):"");
       // Strategic / Director-owned relationships leave the LP portfolio but go to the Director, not Reactivation.
       if(EXCLUDED.indexOf(nameKey(a.agent_name))>=0)reasons.push("Excluded account");
+      if(String(a.rm||"").trim().toLowerCase()==="nyny")reasons.push("Director-owned account");
+      if(strat || (p && p.relationship_type && p.relationship_type!=="realtor"))reasons.push("Protected relationship type");
       var archivedRel=!!(p&&(p.relationship_status==="inactive"||p.display_name==="__HIDDEN__"||p.display_name==="__ROSTER_DELETE_V42__"));
+      if(archivedRel)reasons.push("Archived or inactive relationship");
+      if(!p)reasons.push("Missing relationship profile");
       if(p&&p.do_not_contact)reasons.push("Do not contact");
+      if(p && [p.latest_lead_date,p.latest_close_date].some(function(d){var t=Date.parse(d||"");return isFinite(t)&&now-t<90*DAY;}))reasons.push("Recent qualifying activity");
+      if((ctx.directory||[]).some(function(d){return canonicalKey(d.name)===k&&(d.archived||String(d.rm||"").trim().toLowerCase()==="nyny");}))reasons.push("Protected directory relationship");
       (ledgerBy.get(k)||[]).forEach(function(r){if(r.status==="exception")reasons.push("Approved manual exception"+(parseLedger(r).note?": "+parseLedger(r).note:""));});
       var leads=leadsBy.get(k)||[];
       var txn=leads.filter(function(l){var t=Date.parse(l.last_update||l.date_added||"");return TRANSACTION_LEAD.test(l.status||"")&&isFinite(t)&&now-t<90*DAY;});
