@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Amanda’s relationship plan • December 2026</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f4ee;color:#193c37;font:16px/1.5 system-ui;margin:0}main{max-width:920px;margin:auto;padding:28px 16px}header,nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}h1,h2{font:normal 36px/1.1 Georgia;margin:16px 0}h2{font-size:29px}b,small{font-size:13px;color:#586f68}a{color:#175749}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #c6d3cd;border-radius:12px;padding:10px;max-width:100%}button{cursor:pointer;font-size:14px}#next,button:hover{background:#155549;color:white}article,section{border-radius:18px;background:white;padding:20px;margin:16px 0}article{border-top:5px solid #cc8452}blockquote{margin:15px 0;background:#f4f6ef;border-radius:10px;padding:18px;font:21px/1.45 Georgia}input{flex:1;min-width:140px}#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:6px}#list button{text-align:left}#list button.selected{border:2px solid #237260;background:#e3f4ea;color:#184b3e}p{margin:10px 0}summary{cursor:pointer}footer{font-size:13px} @media print{button{break-inside:avoid}nav,header button{display:none}}
+</style>
+<main><header><b>AMANDA &nbsp; / &nbsp; DECEMBER 14–18, 2026</b><button id="save">Download HTML</button></header>
+<h1>Relationship plan</h1>
+<p>8 of 12 new meetings as of Monday. Let’s schedule four more this week and meet by December 31.</p>
+<details><summary>What to tackle each day</summary><p>Mon · Review Protect accounts and five overdue commitments.<br>Tue · Transaction updates, LP check-ins and five more commitments.<br>Wed · Finish overdue outreach and review Grow accounts.<br>Thu · Reconnect and offer two meeting times.<br>Fri · Check next steps and confirm January plans.</p></details>
+<p id="stats"></p>
+<nav><input id="search" placeholder="Search agent or LP" aria-label="Search agent or LP"><select id="filter" aria-label="Relationship focus"></select><a href="https://pwang318.github.io/amanda-tracker/" target="_blank" rel="noopener">Open tracker ↗</a></nav>
+<article id="card"><small id="meta"></small><h2 id="name"></h2><p id="prep"></p><blockquote id="talk"></blockquote><nav><button id="prev">← Previous</button><small id="count"></small><button id="next">Next agent →</button></nav></article>
+<section><h2 id="heading">Portfolio</h2><div id="list"></div></section>
+<footer>Internal reference • December 14 snapshot. Check the latest activity before calling. Log outcomes and next steps only in the tracker. Next changes the view without recording a call.</footer></main>
+<script id="payload" type="application/json">""</script>
+<script>
+const $=id=>document.getElementById(id),raw=JSON.parse($('payload').textContent)||location.hash.slice(1);
+const lp={K:'Karen',J:'Jordan',S:'Said',O:'Osgood',G:'Gavin',U:'Unassigned'};
+const tips={
+Protect:['Review the last conversation with the LP. Check for unfinished commitments before calling.','How did the last transaction go for you? What could we do differently to make the next one easier?'],
+Grow:['Review buyers who are still looking. Offer a concrete way to help one of them.','Who’s close to buying but still on the fence? Would it help if we walked through payment options together?'],
+Reengage:['Check the last attempt. If a follow-up is already scheduled, honor that date.','What are you hoping to grow in January? I’d love to hear where you could use an extra hand.'],
+Maintain:['Follow up on something specific from the last conversation.','What’s coming up for you in the next few weeks? Is there a buyer or listing we can help you prepare for?'],
+Review:['Confirm the relationship and any open opportunities with the LP first.','What part of getting your buyers ready takes the most time? Could we work on that together?'],
+Nurture:['No routine outreach this week. Next RM check-in • January 13, 2027.','Review the latest notes in January before deciding how to follow up.']};
+const groups=Object.keys(tips),rows=raw?raw.split('~').flatMap((g,i)=>g.split(',').map(v=>({name:v.slice(1).replaceAll('_',' '),lp:lp[v[0]],focus:groups[i]}))):[];
+let pos=0,subset=[];
+function show(){
+ $('card').hidden=!subset.length;
+ $('heading').textContent=subset.length?'Matching relationships · '+subset.length:'No matches';
+ $('list').replaceChildren(...subset.map((r,i)=>{const b=document.createElement('button');b.textContent=r.name+' · '+r.lp;b.className=i===pos?'selected':'';b.onclick=()=>{pos=i;show();$('card').scrollIntoView({block:'center'})};return b}));
+ if(!subset.length)return;
+ const r=subset[pos],t=tips[r.focus];$('name').textContent=r.name;$('meta').textContent=r.focus+'   /   LP · '+r.lp;
+ $('prep').textContent=(r.lp==='Unassigned'&&r.focus!=='Nurture'?'Confirm LP coverage first. ':'')+t[0];$('talk').textContent=t[1];
+ $('count').textContent=(pos+1)+' of '+subset.length;
+}
+function filter(){pos=0;const f=$('filter').value;subset=rows.filter(r=>(f==='All'||(f==='Active'?r.focus!=='Nurture':r.focus===f))&&(r.name+' '+r.lp).toLowerCase().includes($('search').value.trim().toLowerCase()));show()}
+for(const g of ['Active',...groups,'All'])$('filter').add(new Option(g,g));
+$('stats').textContent=rows.length?'52 active relationships · 5 in nurture · Select Nurture to review January check-ins.':'Open the complete link from your message to load the names.';
+$('filter').onchange=$('search').oninput=filter;
+$('next').onclick=()=>{pos=(pos+1)%subset.length;show()};
+$('prev').onclick=()=>{pos=(pos+subset.length-1)%subset.length;show()};
+$('save').disabled=!rows.length;
+$('save').onclick=()=>{const doc=document.documentElement.cloneNode(true);doc.querySelector('#payload').textContent=JSON.stringify(raw).replaceAll('<','\\u003c');for(const id of ['filter','list','name','prep','meta','talk'])doc.querySelector('#'+id).replaceChildren();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['<!doctype html>'+doc.outerHTML],{type:'text/html'}));a.download='Amanda_Relationship_Plan_Dec14.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)};
+filter()
+</script></html>
