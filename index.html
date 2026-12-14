@@ -4513,7 +4513,7 @@ async function loadAgentGrowth(){
     };
     const subgroup=(id,label,list,color,bg,badgeText,cap)=>{
       if(!list.length)return"";
-      const visible=list.slice(0,cap),rest=list.slice(cap);
+      cap=3;const visible=list.slice(0,cap),rest=list.slice(cap);
       let html='<div style="font-size:10px;font-weight:700;color:'+color+';text-transform:uppercase;letter-spacing:.4px;margin:10px 0 4px">'+label+' ('+list.length+')</div>';
       visible.forEach(c=>{html+=rowHtml(c,color,bg,badgeText);});
       if(rest.length){
@@ -4527,7 +4527,7 @@ async function loadAgentGrowth(){
       return html;
     };
     let html='<div class="card">'
-      +'<div class="card-title" style="margin-bottom:4px">Tier Movement ('+total+')</div>'
+      +'<div class="card-title" style="margin-bottom:4px">Team tier movement ('+total+')</div>'
       +'';
     html+='<div style="border-top:2px solid var(--success-bg);padding-top:8px;margin-top:6px">'
       +'<div style="font-size:11px;font-weight:700;color:var(--success);text-transform:uppercase;letter-spacing:.4px">B &rarr; A</div>';
@@ -8083,8 +8083,15 @@ async function loadHistoryLanding(force=false){
   if(!unique.length){host.innerHTML='<div class="no-data">No recent activity loaded yet. Start typing an agent name above to search the full history.</div>';return;}
   host.innerHTML='<div style="font-size:10.5px;font-weight:750;color:var(--text-4);text-transform:uppercase;letter-spacing:.45px;margin-bottom:8px">Recently touched agents</div>'
     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px">'
-    +unique.slice(0,12).map(r=>'<button type="button" onclick="openHistoryAgent(decodeURIComponent(\''+encodeURIComponent(r.name||'')+'\'))" style="text-align:left;padding:10px 11px;border:1px solid var(--border-light);background:var(--surface-2);border-radius:8px;cursor:pointer;font-family:inherit"><div style="font-size:12.5px;font-weight:700;color:var(--text-1)">'+escHtml(properCase(r.name||''))+'</div><div style="font-size:10.5px;color:var(--text-3);margin-top:2px">'+escHtml(r.detail||'')+' · '+fmtDate(r.date)+'</div></button>').join('')
+    +unique.slice(0,12).map((r,i)=>'<button type="button" data-recent-index="'+i+'" onclick="openHistoryAgent(decodeURIComponent(\''+encodeURIComponent(r.name||'')+'\'))" style="text-align:left;padding:10px 11px;border:1px solid var(--border-light);background:var(--surface-2);border-radius:8px;cursor:pointer;font-family:inherit"><div style="font-size:12.5px;font-weight:700;color:var(--text-1)">'+escHtml(properCase(r.name||''))+'</div><div style="font-size:10.5px;color:var(--text-3);margin-top:2px">'+escHtml(r.detail||'')+' · '+fmtDate(r.date)+'</div></button>').join('')
     +'</div>';
+  const recentButtons=host.querySelectorAll('[data-recent-index]');
+  if(recentButtons.length>6){
+    const toggle=document.createElement('button');toggle.className='btn-sm';toggle.type='button';
+    let full=false;
+    const paint=()=>{recentButtons.forEach((b,i)=>{b.style.display=i>=6&&!full?'none':''});toggle.textContent=full?'Show fewer':'Show all '+recentButtons.length+' recent agents';toggle.setAttribute('aria-expanded',String(full))};
+    toggle.onclick=()=>{full=!full;paint()};paint();host.append(toggle);
+  }
 }
 function openHistoryAgent(name,selected=false){const input=document.getElementById("historySearch");if(input)input.value=window.rmFormatPartnerName?.(name)||name||"";if(name)doSearchHistory(name,selected);}
 let historyTimer;
@@ -18923,6 +18930,7 @@ function v391PrepareAmandaPortfolio(data,ownerRows,todayStr,activityRows){
   const allowed=function(r){
     if(!r||!r.name)return false;
     const p=r.agent||{}, tier=String(r.tier||(p.tier||p.powerbi_level)||'').toUpperCase();
+    if(p.lp_outreach_status==='nurture'||p.do_not_contact||p.relationship_status==='inactive')return false;
     try{if(typeof rmIsDirectorOwned==='function'&&rmIsDirectorOwned(r.name,p.brokerage,p.team,p.company))return false}catch(e){}
     try{if(typeof rmIsStrategicPartner==='function'&&rmIsStrategicPartner(r.name,p))return false}catch(e){}
     if(String(p.relationship_type||'').toLowerCase()==='strategic_partner')return false;
@@ -19166,14 +19174,14 @@ function v390PersonRow(r,kind){
   const dot=(kind==='growth'||kind==='missing-growth')?'purple':String(r.health||'').toLowerCase();
   let detail=kind==='missing-growth'?'No documented growth plan saved':v390StatusDetail(r);
   if(kind==='growth'&&r.next_growth_opportunity)detail=String(r.next_growth_opportunity)+(r.next_growth_due?' · due '+String(r.next_growth_due).slice(0,10):' · set a due date');
-  return '<div class="pf390-person-row"><div class="pf390-person-name"><span class="pf390-dot '+dot+'"></span><div><b>'+escHtml(properCase(r.name||''))+'</b><small>'+escHtml(tierLabel(r.tier||''))+' · '+escHtml(r.health||'')+'</small></div></div><div class="pf390-person-next">'+escHtml(detail)+(typeof window.rm494CallBrief==='function'?window.rm494CallBrief(r,typeof kind==='undefined'?'meetings':kind):'')+'</div><div class="pf390-person-actions"><button class="btn-sm" onclick="v390OpenPartner(\''+encoded+'\',\'call\')">Call</button><button class="btn-sm" onclick="v390OpenPartner(\''+encoded+'\',\'open\')">Open</button></div></div>';
+  return '<div class="pf390-person-row"><div class="pf390-person-name"><span class="pf390-dot '+dot+'"></span><div><b>'+escHtml(properCase(r.name||''))+'</b><small>'+escHtml(tierLabel(r.tier||''))+' · '+escHtml(r.health||'')+'</small></div></div><div class="pf390-person-next">'+escHtml(detail)+(typeof window.rm494CallBrief==='function'?'<details><summary style="cursor:pointer;color:#654191;font-size:13px;padding:5px 0">Call guide</summary>'+window.rm494CallBrief(r,typeof kind==='undefined'?'meetings':kind)+'</details>':'')+'</div><div class="pf390-person-actions"><button class="btn-sm" onclick="v390OpenPartner(\''+encoded+'\',\'call\')">Call</button><button class="btn-sm" onclick="v390OpenPartner(\''+encoded+'\',\'open\')">Open</button></div></div>';
 }
 function v390MeetingDueRow(r){
   const encoded=encodeURIComponent(r.name||'');
   const since=r.daysSince===null||r.daysSince===undefined?'No formal meeting logged':r.daysSince+' days since last meeting';
   const cadence=Number(r.cadence||0);
   const detail=since+(cadence?' · expected every '+cadence+' days':'');
-  return '<div class="pf390-person-row"><div class="pf390-person-name"><span class="pf390-dot yellow"></span><div><b>'+escHtml(properCase(r.name||''))+'</b><small>'+escHtml(tierLabel(r.tier||''))+' · Meeting cadence due</small></div></div><div class="pf390-person-next">'+escHtml(detail)+(typeof window.rm494CallBrief==='function'?window.rm494CallBrief(r,typeof kind==='undefined'?'meetings':kind):'')+'</div><div class="pf390-person-actions"><button class="btn-sm" data-agent="'+encoded+'" data-action="call" onclick="v390OpenPartner(this.dataset.agent,this.dataset.action)">Call</button><button class="btn-sm" data-agent="'+encoded+'" data-action="open" onclick="v390OpenPartner(this.dataset.agent,this.dataset.action)">Open</button></div></div>';
+  return '<div class="pf390-person-row"><div class="pf390-person-name"><span class="pf390-dot yellow"></span><div><b>'+escHtml(properCase(r.name||''))+'</b><small>'+escHtml(tierLabel(r.tier||''))+' · Meeting cadence due</small></div></div><div class="pf390-person-next">'+escHtml(detail)+(typeof window.rm494CallBrief==='function'?'<details><summary style="cursor:pointer;color:#654191;font-size:13px;padding:5px 0">Call guide</summary>'+window.rm494CallBrief(r,typeof kind==='undefined'?'meetings':kind)+'</details>':'')+'</div><div class="pf390-person-actions"><button class="btn-sm" data-agent="'+encoded+'" data-action="call" onclick="v390OpenPartner(this.dataset.agent,this.dataset.action)">Call</button><button class="btn-sm" data-agent="'+encoded+'" data-action="open" onclick="v390OpenPartner(this.dataset.agent,this.dataset.action)">Open</button></div></div>';
 }
 function v390DirectoryRow(r){
   const encoded=encodeURIComponent(r.name||'');
@@ -19208,7 +19216,7 @@ function v390OpenPortfolioPanel(which,workKey){
       window.v390ShowPortfolioView(which);
       if(workKey){
         const card=panel.querySelector('[data-pf390-work="'+workKey+'"]');
-        if(card){card.scrollIntoView({behavior:'smooth',block:'start'});return;}
+        if(card){if(card.tagName==='DETAILS')card.open=true;card.scrollIntoView({behavior:'smooth',block:'start'});return;}
         if(attempts++<40){setTimeout(reveal,100);return;}
       }
       return;
@@ -19300,10 +19308,10 @@ function v390RenderSimplePortfolio(legacyHtml,reportingWasOpen){
     <section class="pf390-panel" data-pf390-panel="work">
       <div class="pf390-section-head"><div><div class="pf390-section-title">Work My Portfolio</div><div class="pf390-section-sub">Start here. Work top to bottom, then move on.</div></div><button class="btn-sm" onclick="v390ShowPortfolioView('overview')">Back to Overview</button></div>
       <div class="pf390-work-grid">
-        <div class="pf390-work-card" data-pf390-work="attention"><div class="pf390-work-head"><div><strong>Needs Attention</strong><small>Overdue conversations and missing contact history.</small></div><span class="pf390-count">${needsAttention.length}</span></div><div class="pf390-work-body">${needsAttention.length?needsAttention.slice(0,25).map(r=>v390PersonRow(r,'attention')).join(''):workEmpty}</div></div>
-        <div class="pf390-work-card" data-pf390-work="due"><div class="pf390-work-head"><div><strong>Coming Due</strong><small>Due in the next seven days.</small></div><span class="pf390-count">${comingDue.length}</span></div><div class="pf390-work-body">${comingDue.length?comingDue.slice(0,25).map(r=>v390PersonRow(r,'due')).join(''):'<div class="pf390-empty">No green partner is within seven days of a cadence threshold.</div>'}</div></div>
-        <div class="pf390-work-card" data-pf390-work="meetings"><div class="pf390-work-head"><div><strong>Formal Meetings Due</strong><small>Partners outside their tier's meeting cadence.</small></div><span class="pf390-count">${meetingsDue.length}</span></div><div class="pf390-work-body">${meetingsDue.length?meetingsDue.slice(0,25).map(v390MeetingDueRow).join(''):'<div class="pf390-empty">No Amanda-owned partner is currently outside the formal meeting cadence.</div>'}</div></div>
-        <div class="pf390-work-card" data-pf390-work="growth"><div class="pf390-work-head"><div><strong>Growth Moves Ready Now</strong><small>Only saved moves requiring attention now. The Overview also counts plans waiting after a touch.</small></div><span class="pf390-count">${growth.length}</span></div><div class="pf390-work-body">${growth.length?growth.slice(0,25).map(r=>v390PersonRow(r,'growth')).join(''):'<div class="pf390-empty">No growth move needs action now. '+(growthAll.length-growth.length)+' documented plans are waiting or scheduled. Review them in All Partners.</div>'}</div></div>
+        <details open name="partnerWork" class="pf390-work-card" data-pf390-work="attention"><summary class="pf390-work-head"><div><strong>Needs Attention</strong><small>Overdue conversations and missing contact history.</small></div><span class="pf390-count">${needsAttention.length}</span></summary><div class="pf390-work-body">${needsAttention.length?needsAttention.slice(0,25).map(r=>v390PersonRow(r,'attention')).join(''):workEmpty}</div></details>
+        <details name="partnerWork" class="pf390-work-card" data-pf390-work="due"><summary class="pf390-work-head"><div><strong>Coming Due</strong><small>Due in the next seven days.</small></div><span class="pf390-count">${comingDue.length}</span></summary><div class="pf390-work-body">${comingDue.length?comingDue.slice(0,25).map(r=>v390PersonRow(r,'due')).join(''):'<div class="pf390-empty">No green partner is within seven days of a cadence threshold.</div>'}</div></details>
+        <details name="partnerWork" class="pf390-work-card" data-pf390-work="meetings"><summary class="pf390-work-head"><div><strong>Formal Meetings Due</strong><small>Partners outside their tier's meeting cadence.</small></div><span class="pf390-count">${meetingsDue.length}</span></summary><div class="pf390-work-body">${meetingsDue.length?meetingsDue.slice(0,25).map(v390MeetingDueRow).join(''):'<div class="pf390-empty">No Amanda-owned partner is currently outside the formal meeting cadence.</div>'}</div></details>
+        <details name="partnerWork" class="pf390-work-card" data-pf390-work="growth"><summary class="pf390-work-head"><div><strong>Growth Moves Ready Now</strong><small>Only saved moves requiring attention now. The Overview also counts plans waiting after a touch.</small></div><span class="pf390-count">${growth.length}</span></summary><div class="pf390-work-body">${growth.length?growth.slice(0,25).map(r=>v390PersonRow(r,'growth')).join(''):'<div class="pf390-empty">No growth move needs action now. '+(growthAll.length-growth.length)+' documented plans are waiting or scheduled. Review them in All Partners.</div>'}</div></details>
       </div>
     </section>
     <section class="pf390-panel" data-pf390-panel="missing-growth">
@@ -22081,7 +22089,7 @@ function init(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
-<script src="./rm-growth-command.js?v=20261208-stable-sync3&copy=partners-20261208"></script>
+<script src="./rm-growth-command.js?v=20261214-partners"></script>
 <script src="./rm-growth-deep-dive.js?v=20261109b"></script>
 <script src="./rm-daily-relationship-audit.js?v=20261109c"></script>
 <style id="rm507-end-of-day-wrapup">
