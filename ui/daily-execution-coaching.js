@@ -396,7 +396,15 @@ function mount(){
  if(loaded)render();
 }
 // Core activity and assignments must not wait for the reporting/portfolio fan-out.
-const coreNames=['Schedule','Logged activities','Outstanding assignments','Completed assignments'];
+const outreachStart='2026-12-07';
+let outreachProfiles=[];
+function pausedOutreach(p){
+ return p && (p.do_not_contact || p.relationship_status==='inactive' || p.lp_outreach_status==='nurture');
+}
+function pausedNames(){
+ return new Set(outreachProfiles.filter(pausedOutreach).map(p=>nameKey(p.agent_name)));
+}
+const coreNames=['Schedule','Logged activities','Outstanding assignments','Completed assignments','Outreach status'];
 let retryTimer=null,retryDelay=30000,activeRefresh=null;
 function readWithin(start,ms,label,abort){
  let timer;
@@ -444,13 +452,14 @@ function refresh(force=false){
  const run=async()=>{
   if(!loaded)paintWaiting('Connecting to live data…',true);
   else if($('execSourceStatus'))$('execSourceStatus').textContent='Refreshing · last available records';
-  const before=[blocks,activities,queue,completedQueue];
+  const before=[blocks,activities,queue,completedQueue,outreachProfiles];
   const from=COACHING_START,to=addDays(iso(),21);
   const paths=[
    'rm_day_blocks?select=*&owner=eq.Amanda&work_date=gte.'+from+'&work_date=lte.'+to+'&limit=1200',
    'amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&act_date=gte.'+from+'&act_date=lte.'+to+'&limit=10000',
    'rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,source,completed_at,completion_activity_id,carry_forward_reason,carry_forward_next_action,carry_forward_logged_at&owner=eq.Amanda&status=eq.open&limit=2500',
-   'rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,source,completed_at,completion_activity_id,carry_forward_reason,carry_forward_next_action,carry_forward_logged_at&owner=eq.Amanda&status=neq.open&limit=2500'
+   'rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,source,completed_at,completion_activity_id,carry_forward_reason,carry_forward_next_action,carry_forward_logged_at&owner=eq.Amanda&status=neq.open&limit=2500',
+   'agent_profiles?select=agent_name,lp_outreach_status,do_not_contact,relationship_status&limit=5000'
   ];
   let settled;
   try{
@@ -464,11 +473,11 @@ function refresh(force=false){
     if(entry.status==='fulfilled'&&Array.isArray(entry.value))return entry.value;
     sourceWarnings.push(coreNames[i]);return before[i];
    });
-   if(sourceWarnings.length===4&&!loaded){
+   if(sourceWarnings.length===coreNames.length&&!loaded){
     paintWaiting('Live data unavailable · retrying automatically');
     scheduleTodayRetry();return;
    }
-   [blocks,activities,queue,completedQueue]=result;
+   [blocks,activities,queue,completedQueue,outreachProfiles]=result;
    activities=activities.filter(a=>{try{return typeof window.isAmandaDailyActivity==='function'?window.isAmandaDailyActivity(a):(typeof window.activityCreditsPerson==='function'?window.activityCreditsPerson(a,'Amanda'):true)}catch(e){return true}});
    // The core dashboard is useful now, even when supplemental sources are delayed.
    loaded=true;fullVerified=false;if(supplementDay!==iso()){fullWork=[];supplementDay=iso();}supplementVerified={followups:false,campaigns:false,portfolio:false,weekly:false};
@@ -861,6 +870,7 @@ function execContactDetails(name){
  const validPhone=/^\+?\d{7,15}$/.test(dial),validEmail=/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email);
  const owner=typeof getAgentOwnership==='function'?getAgentOwnership(p.agent_name)||{}:{};
  return '<div class="execContactDetails" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;overflow-wrap:anywhere;font-size:12px">'+
+ (p.personal_notes?'<small>'+safe(p.personal_notes)+'</small>':'')+
  '<small>'+safe([p.powerbi_level||p.tier,owner.lp?'LP: '+owner.lp:'',p.last_meaningful_contact_date?'Last meaningful contact: '+String(p.last_meaningful_contact_date).slice(0,10):'Last meaningful contact not verified'].filter(Boolean).join(' · '))+'</small>'+
  (validPhone?'<a href="tel:'+safe(dial)+'">Call '+safe(phone)+'</a> <a href="sms:'+safe(dial)+'">Text</a>':'<small>Missing or invalid phone</small>')+
  (validEmail?'<a href="mailto:'+safe(encodeURIComponent(email))+'">Email '+safe(email)+'</a>':'<small>Missing or invalid email</small>')+'</div>';
@@ -1235,7 +1245,8 @@ function rotationRows(kind,result){
 }
 // Suggested outreach is a daily pace, not an additional mandatory scorecard metric.
 function dailyRotationPlan(kind,result,d=iso()){
- const rows=rotationRows(kind,result);if(rows===null)return null;
+ const paused=pausedNames();
+ const rows=rotationRows(kind,result)?.filter(r=>!paused.has(nameKey(r.sourceName||r.agent_name)))??null;if(rows===null)return null;
  const liveNames=new Set(dailyOutcomeRows(activeFor(d),'live').map(a=>mixKey(a.agent_name)));
  const completed=result.rows.filter(r=>liveNames.has(mixKey(r.sourceName))&&(kind==='grow'?growthLane(r):!growthLane(r))).length;
  const goal=workday(d)?(kind==='grow'?3:4):0;
@@ -1396,11 +1407,23 @@ function render(){
  });
  // Never merge distinct saved assignments just because they share an agent, type and date.
  // Only suppress a supplemental worklist row when it mirrors an authoritative queue row.
- const all=allRaw.map(q=>({...q,work_date:String(q.work_date||'').slice(0,10)}));
+ const paused=pausedNames();
+ const all=allRaw.map(q=>({...q,work_date:String(q.work_date||'').slice(0,10)})).filter(q=>{
+  if(!/follow.up|reconnect|reactivation|portfolio|campaign|conversion/i.test(q.activity_type||q.Category||''))return true;
+  return (!q.work_date||q.work_date>=outreachStart)&&!paused.has(nameKey(q.agent_name));
+ });
  const late=all.filter(q=>q.work_date&&q.work_date<d);
  const need=all.filter(q=>q.work_date===d);
  const priorities=[...late,...need];
- const savedLate=late.filter(q=>q.id),reviewLate=late.filter(q=>!q.id);
+ const savedLate=late.filter(q=>q.id);
+ const reconnect=new Map(savedLate.filter(q=>/reconnect/i.test(q.activity_type)).map(q=>[nameKey(q.agent_name),q]));
+ const reviewLate=late.filter(q=>{
+  if(q.id)return false;
+  const saved=reconnect.get(nameKey(q.agent_name));
+  if(!saved||!String(q.reason).startsWith('RM assignment: Reconnect Outreach.'))return true;
+  saved.reason+=' | Previous follow-up '+q.work_date+' · '+q.reason;
+  return false;
+ });
  const persistedLate=savedLate.length,supplementalLate=reviewLate.length;
  const overdueSummary=persistedLate+' open'+(supplementalLate?' · '+supplementalLate+' additional follow-ups to review':'');
  const undated=all.filter(q=>!q.work_date&&(q.id||String(q['Next Action']||'').trim()));
