@@ -52,8 +52,8 @@ const rmNameLabel=value=>{
 const date=s=>String(s||'').slice(0,10);
 const todayKey=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const validDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(date(v))&&Number.isFinite(Date.parse(date(v)+'T12:00:00'));
-const dueType=p=>{const candidates=[date(p.growth_opportunity_deadline),date(p.followup)].filter(validDay);if(!candidates.length)return 'none';const earliest=[...candidates].sort()[0],today=todayKey();return earliest<today?'overdue':earliest===today?'today':'future'};
-const dueDate=p=>[date(p.growth_opportunity_deadline),date(p.followup)].filter(validDay).sort()[0]||'';
+const dueType=p=>{const candidates=[date(p.growth_opportunity_deadline),date(p.followup)].filter(d=>validDay(d)&&d>='2026-12-07');if(!candidates.length)return 'none';const earliest=[...candidates].sort()[0],today=todayKey();return earliest<today?'overdue':earliest===today?'today':'future'};
+const dueDate=p=>[date(p.growth_opportunity_deadline),date(p.followup)].filter(d=>validDay(d)&&d>='2026-12-07').sort()[0]||'';
 const protectionReasons=p=>{const reasons=[];if(p.competitor_risk_flag)reasons.push('Competitor risk');if(p.daysNoLead===null)reasons.push('Last referral unknown — verify history');else if(p.daysNoLead>=90)reasons.push('90-day referral gap — review status');else if(p.daysNoLead>=60)reasons.push('Approaching 90-day referral cutoff ('+p.daysNoLead+' days)');else if(p.daysNoLead>=30)reasons.push('No lead in '+p.daysNoLead+' days');const contact=daysSince(p.last_contact);if(contact===null)reasons.push('Meaningful contact not recorded');else if(contact>=30)reasons.push('No meaningful contact in '+contact+' days');if(p.referral_leakage_notes)reasons.push('Referral leakage documented');if(p.satisfaction_rating!=null&&p.satisfaction_rating!==''&&Number.isFinite(Number(p.satisfaction_rating))&&Number(p.satisfaction_rating)<=2)reasons.push('Review low satisfaction rating');if(['overdue','today'].includes(dueType(p)))reasons.push('Follow-up or growth commitment due');if(reasons.length&&!String(p.recovery_plan||'').trim())reasons.push('Recovery plan missing');return reasons};
 const attentionReason=p=>{const reasons=[];const due=dueType(p);if(due==='overdue')reasons.push('Overdue commitment or follow-up');else if(due==='today')reasons.push('Due today');if(p.competitor_risk_flag)reasons.push('Competitor/retention risk');if(p.daysNoLead===null)reasons.push('Last lead needs verification');else if(p.daysNoLead>=30)reasons.push('No recorded lead in '+p.daysNoLead+' days');const contact=daysSince(p.last_contact);if(contact===null)reasons.push('Meaningful contact not recorded');else if(contact>=30)reasons.push('No meaningful contact in '+contact+' days');if(p.closings===1)reasons.push('One closing away from B threshold');if(!String(p.next_growth_opportunity||'').trim())reasons.push('No growth action saved');return reasons.join(' · ')||'Maintain referral relationship'};
 const todayRank=p=>{const due=dueType(p);return (due==='overdue'?10000:due==='today'?8000:0)+(p.competitor_risk_flag?4000:0)+(daysSince(p.last_contact)===null||daysSince(p.last_contact)>=30?900:0)+(p.closings===1?1200:0)+(p.daysNoLead!==null&&p.daysNoLead>=90?2400:p.daysNoLead!==null&&p.daysNoLead>=60?1900:p.daysNoLead!==null&&p.daysNoLead>=30?700:0)+(p.daysNoLead===null?300:0)+(!String(p.next_growth_opportunity||'').trim()?200:0)+p.score};
@@ -79,7 +79,7 @@ const latestStamp=state.profiles.map(p=>date(p.powerbi_last_seen_at)).filter(Boo
 for(const p of state.profiles){
 if(!latestStamp||date(p.powerbi_last_seen_at)!==latestStamp)continue;
 const k=key(p.agent_name),tier=getTier(p);
-if(!k||seen.has(k)||k.startsWith('__')||p.display_name==='__HIDDEN__'||p.do_not_contact===true||p.relationship_status==='inactive'||p.relationship_type==='strategic_partner')continue;
+if(!k||seen.has(k)||k.startsWith('__')||p.display_name==='__HIDDEN__'||p.do_not_contact===true||p.relationship_status==='inactive'||p.lp_outreach_status==='nurture'||p.relationship_type==='strategic_partner')continue;
 if(tier!=='C')continue;
 seen.add(k);
 const rm=getOwner(p),closes=safeNumber(p.closes_past_year),leads=safeNumber(p.total_leads_past_year),daysNoLead=daysSince(p.latest_lead_date);
@@ -156,7 +156,7 @@ function rmInvitePlannerRender(){
   if(k&&d<=today&&/complete|held|done/.test(s)&&(!history.has(k)||d>history.get(k)))history.set(k,d);
  }
  rmInviteRows=state.profiles.filter(p=>{
-  const k=key(p.agent_name);if(!k||seen.has(k)||date(p.powerbi_last_seen_at)!==latest||getTier(p)!=='C'||p.do_not_contact===true||p.relationship_status==='inactive'||p.display_name==='__HIDDEN__'||p.relationship_type==='strategic_partner')return false;
+  const k=key(p.agent_name);if(getOwner(p)!=='Amanda'||!k||seen.has(k)||date(p.powerbi_last_seen_at)!==latest||getTier(p)!=='C'||p.do_not_contact===true||p.relationship_status==='inactive'||p.lp_outreach_status==='nurture'||p.display_name==='__HIDDEN__'||p.relationship_type==='strategic_partner')return false;
   seen.add(k);return true;
  }).map(p=>{const k=key(p.agent_name),last=history.get(k)||'',next=scheduled.get(k)||date(p.next_meeting_date),contact=date(p.last_meaningful_contact_date);
  const nextContact=[date(p.next_rm_followup),contactDates.get(k)||''].filter(x=>validDay(x)&&x>=today).sort()[0]||'';
@@ -179,6 +179,8 @@ function rmInvitePlannerRender(){
   }
   tr.append(act);tbody.append(tr);
  }
+ for(const row of tbody.rows)Array.from(row.cells).slice(1,6).forEach((c,i)=>c.dataset.field=panel.querySelectorAll('th')[i+1].textContent);
+ partnerPages(tbody);
  if(!candidates.length)caption.textContent='No C-agent relationships match the selected filters.';
 }
 function rmInviteOpen(mode,item){
@@ -353,7 +355,7 @@ function protectionCandidates(){
  const seen=new Set(),out=[];
  for(const p of state.profiles){
   const name=String(p.agent_name||''),k=key(name);
-  if(!k||seen.has(k)||getOwner(p)!=='Amanda'||p.do_not_contact===true||p.relationship_status==='inactive'||p.display_name==='__HIDDEN__'||p.relationship_type==='strategic_partner')continue;
+  if(!k||seen.has(k)||getOwner(p)!=='Amanda'||p.do_not_contact===true||p.relationship_status==='inactive'||p.lp_outreach_status==='nurture'||p.display_name==='__HIDDEN__'||p.relationship_type==='strategic_partner')continue;
   const active=cases.find(c=>key(c.agent_name)===k&&!c.closed_at);
   if(!active&&(!latest||p.powerbi_last_seen_at!==latest||!getTier(p)))continue;
   seen.add(k);
@@ -417,6 +419,112 @@ function renderRecoveryCases(){
  }
 }
 
+function partnerPages(body){
+ const wrap=body.closest('.rmGrowTableWrap');if(!wrap)return;
+ const pager=wrap.parentNode.querySelector('.partnerPager')||document.createElement('div');
+ pager.className='partnerPager';wrap.after(pager);
+ const rows=Array.from(body.rows),size=6;
+ let index=0;
+ function paintPage(){
+  rows.forEach((r,i)=>r.classList.toggle('partnerOffPage',Math.floor(i/size)!==index));
+  pager.replaceChildren();if(rows.length<=size)return;
+  for(const step of [-1,1]){
+   const b=document.createElement('button');b.type='button';b.className='rmGrowBtn alt';
+   b.textContent=step<0?'← Previous':'Next →';b.disabled=step<0?!index:(index+1)*size>=rows.length;
+   b.onclick=()=>{index+=step;paintPage();wrap.scrollIntoView({block:'nearest'})};pager.append(b);
+   if(step<0)pager.append(document.createTextNode((index*size+1)+'–'+Math.min(rows.length,(index+1)*size)+' of '+rows.length));
+  }
+ }
+ paintPage();
+}
+function partnerLayout(page,inviteDetails,priorities){
+ const id=s=>document.getElementById(s);
+ const style=document.createElement('style');
+ style.textContent=`
+ .rmGroupSubnav[data-group="portfolio"]{flex-wrap:wrap!important;gap:5px!important}
+ .rmGroupSubnav[data-group="portfolio"] button{font-size:14px!important;min-height:38px}
+ #view-growth-command .rmGrowTop,#view-growth-command .rmGrowList{padding:16px!important;border-radius:14px!important;margin:0 0 12px!important}
+ #view-growth-command .rmGrowTop{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+ #view-growth-command .rmGrowTop h2{font-size:21px!important;margin:0}
+ #view-growth-command :is(.rmGrowSmall,.rmGrowHelp,summary,.rmGrowBtn,.rmGrowNav button,input,select,.rmGrowTable td){font-size:14px!important;line-height:1.5!important}
+ #view-growth-command :is(.rmGrowBtn,.rmGrowNav button){min-height:36px}
+ #view-growth-command .rmGrowNav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+ #view-growth-command .rmGrowNav button{border-radius:20px!important;padding:6px 14px!important}
+ #view-growth-command #rmGrowBrief{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+ #view-growth-command .partnerPick{border-radius:12px;padding:15px;background:#f7f5fd;color:#373049;display:flex;flex-direction:column;gap:6px}
+ #view-growth-command .partnerPick b{font-size:17px;color:#231e41}
+ #view-growth-command .partnerPick small{font-size:12px;color:#684495;font-weight:700}
+ #view-growth-command .partnerPick div{margin-top:auto;display:flex;gap:6px;flex-wrap:wrap;padding-top:8px}
+ #view-growth-command .partnerPager{display:flex;gap:14px;align-items:center;justify-content:center;font-size:13px}
+ #view-growth-command .partnerPager:not(:empty){margin-top:10px}
+ #view-growth-command .partnerPager button:disabled{opacity:.45}
+ #view-growth-command .partnerOffPage,#view-growth-command #rmFaceTimeJump,#view-growth-command #rmGrowPortfolio,#view-growth-command #rmGrowViewExplain,#view-growth-command #rmGrowViewCount,#view-growth-command #rmGrowCleanSummary,#view-growth-command #rmGrowStats,#view-growth-command .partnerSchedule>summary,#view-growth-command:not(.partnerFace)>.partnerSchedule,#view-growth-command.partnerFace>:not(.partnerSchedule,.rmGroupSubnav,#rmGrowStatus,.rmGrowTop):not([role=dialog]){display:none!important}
+ #view-growth-command .rmGrowTable td{padding:10px!important;vertical-align:middle!important}
+ #view-growth-command .rmGrowTable td details summary{cursor:pointer;color:#62438d}
+ #view-growth-command .rmGrowTable td:last-child{min-width:140px}
+ #view-growth-command .rmGrowTable td button{margin:3px!important}
+ #view-growth-command .rmGrowTable :is(td,th){overflow-wrap:anywhere;white-space:normal!important}
+ #view-growth-command .rmGrowFilters>*{min-width:0!important;max-width:100%}
+ #view-growth-command .partnerSchedule{padding:0!important;border:0!important}
+ #view-growth-command .partnerSchedule #rmInvitePlanner>h3{display:none}
+ #view-growth-command .rmGrowList>summary{cursor:pointer}
+ #view-growth-command .partnerTools{margin:12px 0}
+ #view-growth-command .partnerTools summary{padding:10px;color:#593687;cursor:pointer}
+ #view-portfolio :is(.pf390-tagline,.pf390-stat-label,.pf390-stat-note,.pf390-nav button,.pf390-person-row,.pf390-work-head small),#view-history #historyResult button,#view-growth #growthMovementPanel span{font-size:14px!important;line-height:1.45!important}
+ #view-portfolio .pf390-nav{display:flex;flex-wrap:wrap!important}
+ #view-portfolio .pf390-stat-grid{gap:12px!important}
+ #view-history #historyResult>div:nth-child(2){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr))!important;gap:8px;max-height:48vh;overflow:auto}
+ #view-growth #growthMovementPanel>.card>div:not(.card-title){max-height:46vh;overflow:auto}
+ #view-portfolio .pf390-work-grid{display:block!important}
+ #view-portfolio details.pf390-work-card{margin-bottom:9px}
+ #view-portfolio summary.pf390-work-head{cursor:pointer}
+ #view-portfolio summary.pf390-work-head:after{content:'+';font-size:18px}
+ #view-portfolio details[open]>summary.pf390-work-head:after{content:'−'}
+ #view-portfolio summary.pf390-work-head>div{flex:1}
+ #view-growth-command.partnerFace .rmGroupSubnav [data-route="face"]{background:white!important;box-shadow:0 1px 4px #37245526}
+ #view-growth-command.partnerFace .rmGroupSubnav [data-route="growth-command"]{background:transparent!important;box-shadow:none!important}
+ #view-portfolio .pf390-work-card{max-height:62vh;overflow:auto}
+ #view-portfolio .pf390-work-head{position:sticky;top:0;background:white;z-index:1}
+ @media(max-width:900px){
+ #view-growth-command .rmGrowTable,#view-growth-command .rmGrowTable tbody{display:block!important;min-width:0!important;width:100%!important}
+ #view-growth-command .rmGrowTable thead{display:none}
+ #view-growth-command .rmGrowTable tr:not(.partnerOffPage){display:block!important;border:1px solid #e7e1ef;border-radius:12px;margin:10px 0;padding:8px}
+ #view-growth-command .rmGrowTable tr td{display:block!important;padding:4px!important;width:auto!important;border:0!important}
+ #view-growth-command .rmGrowTable td[data-field]:before{content:attr(data-field)'  ';font-weight:600;color:#6b5b7b}
+ #view-growth-command .rmGrowFilters{display:flex!important;flex-wrap:wrap}
+ #view-growth-command .rmGrowFilters>*{width:100%!important}
+ #view-growth-command .rmGrowNav button{flex:auto}
+ #view-portfolio .pf390-work-grid{grid-template-columns:1fr!important}
+ }
+ `;document.head.append(style);
+ const head=page.querySelector('.rmGrowTop');
+ head.querySelector('p')?.remove();head.append(id('rmGrowRefresh'));id('rmGrowRefresh').textContent='Refresh';
+ const tools=document.createElement('details');tools.className='partnerTools';
+ tools.innerHTML='<summary>Reports & data checks</summary>';
+ page.append(tools);tools.append(id('rmGrowExistingGrowth'),id('rmGrowAdminAudit'));
+ const list=id('rmGrowRows').closest('section');list.querySelector('h3').textContent='Browse partners';
+ const nav=page.querySelector('.rmGrowNav');list.querySelector('h3').after(nav);
+ const labels={protect:'Protect',grow:'All C partners',convert:'Opportunities',near:'Close to B',missing:'No next step'};
+ for(const b of nav.children)b.textContent=labels[b.dataset.view];
+ priorities.querySelector('h3').textContent='Who to call first';
+ inviteDetails.classList.add('partnerSchedule');
+ id('rmInvitePlanner').querySelector('.rmGrowHelp').textContent='Choose an agent to book a visit or log a meeting.';
+ const mode=face=>{
+   page.classList.toggle('partnerFace',face);inviteDetails.open=face;
+   head.querySelector('h2').textContent=face?'Face time':'Protect & grow';
+   for(const b of page.querySelectorAll('.rmGroupSubnav button')){
+    if(b.dataset.route===(face?'face':'growth-command'))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+   }
+ };
+ mode(false);
+ page.partnerMode=mode;
+ document.addEventListener('click',e=>{
+  const b=e.target.closest?.('.rmGroupSubnav button');
+  if(b&&['face','growth-command'].includes(b.dataset.route))mode(b.dataset.route==='face');
+ },true);
+ new MutationObserver(()=>{if(page.classList.contains('partnerFace')&&!page.classList.contains('active'))mode(false)}).observe(page,{attributes:true,attributeFilter:['class'],attributeOldValue:true});
+}
+
 function render(){
 rmInvitePlannerRender();renderPrioritySuggestions();renderRecoveryCases();
 const grid=document.getElementById('rmGrowStats'),tbody=document.getElementById('rmGrowRows'),subtitle=document.getElementById('rmGrowSubtitle'),brief=document.getElementById('rmGrowBrief'),meta=document.getElementById('rmGrowMeta');
@@ -442,18 +550,30 @@ const summary=document.getElementById('rmGrowCleanSummary');if(summary)summary.t
 stats().forEach(([label,value,target])=>{const c=document.createElement('div');c.className='rmGrowStat';c.setAttribute('role','button');c.tabIndex=0;c.setAttribute('aria-label','View '+label);const activate=()=>view(target);c.addEventListener('click',activate);c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activate()}});const strong=document.createElement('strong');strong.textContent=value;const sub=document.createElement('span');sub.textContent=label;c.append(strong,sub);grid.append(c)});
 const list=filtered();const viewLabel={grow:'All active C partners',protect:'Need Attention',convert:'Referral Opportunities',near:'Close to B',missing:'Missing Next Step'};const viewCount=document.getElementById('rmGrowViewCount');if(viewCount)viewCount.textContent=(viewLabel[state.view]||'Selected view')+': '+list.length+' of '+state.rows.length+' active C agents. These are filtered groups, not missing records.';const sortTitle={priority:'today’s follow-ups and relationship risk','leads-desc':'most annual leads','leads-asc':'fewest annual leads','closings-desc':'most annual closings','closings-asc':'fewest annual closings','lastlead-desc':'longest since last lead','lastlead-asc':'shortest since last lead',name:'agent name'};subtitle.textContent=list.length+' relationships · Sorted by '+(sortTitle[state.sort]||'priority')+'. Counts may overlap across views.';
 for(const p of list){
-const tr=document.createElement('tr');const agentCell=cell(tr,'');const agentLink=document.createElement('button');agentLink.type='button';agentLink.className='rmGrowAgentLink';agentLink.textContent=p.name+' · '+p.tier;agentLink.setAttribute('aria-label','Open '+p.name+' agent plan');agentLink.addEventListener('click',()=>{try{if(!window.rmGrowthDeepDive?.edit||window.rmGrowthDeepDive.edit(p.sourceName)===false)throw Error('Plan editor unavailable');}catch(e){setStatus('Could not open '+p.name+' plan. Refresh shared data.')}});agentCell.append(agentLink);const ownership=document.createElement('div');ownership.className='rmGrowSmall';ownership.textContent='RM: '+p.rm+' · LP: '+p.lp+(p.rm==='Amanda'?' · Assigned to you':' · Coordinate with owner');agentCell.append(ownership);cell(tr,(p.leads??'—')+' leads / '+(p.closings??'—')+' closes'+(p.closings===1?' · 1 more for B':''));cell(tr,p.daysNoLead===null?'Lead date unknown':p.daysNoLead+' days since lead');
-const actionCell=cell(tr,attentionReason(p)+' — '+(p.rm==='Amanda'?p.action:'Coordinate with assigned RM before outreach.'));const next=document.createElement('div');next.className='rmGrowSmall';next.textContent='Last meaningful contact: '+(p.last_contact||'Not recorded')+' · Next: '+(p.next_growth_opportunity||'Not documented')+' · Due: '+(dueDate(p)||'Not set');actionCell.append(next);if(p.partner_pain_points){const d=document.createElement('div');d.className='rmGrowSmall';d.textContent='Known blocker: '+p.partner_pain_points;actionCell.append(d)}
-const td=document.createElement('td');const btn=document.createElement('button');btn.className='rmGrowBtn alt';btn.textContent='Agent plan';btn.addEventListener('click',()=>{try{if(window.rmGrowthDeepDive&&typeof window.rmGrowthDeepDive.edit==='function'){const opened=window.rmGrowthDeepDive.edit(p.sourceName);if(opened===false)throw Error('Agent record could not be opened');}else throw Error('Agent plan editor is unavailable. Refresh this page.');}catch(e){setStatus('Could not open '+p.name+' plan: '+(e.message||'Unknown error'));}});const log=document.createElement('button');log.className='rmGrowBtn alt';log.textContent='Log';log.setAttribute('aria-label','Log activity for '+p.name);log.style.marginLeft='5px';td.append(btn,log);log.addEventListener('click',()=>{if(typeof prefillActivityLog==='function')prefillActivityLog(p.sourceName);else switchTab('log')});tr.append(td);tbody.append(tr);
+const tr=document.createElement('tr');const agentCell=cell(tr,'');const agentLink=document.createElement('button');agentLink.type='button';agentLink.className='rmGrowAgentLink';agentLink.textContent=p.name+' · '+p.tier;agentLink.setAttribute('aria-label','Open '+p.name+' agent plan');agentLink.addEventListener('click',()=>{try{if(!window.rmGrowthDeepDive?.edit||window.rmGrowthDeepDive.edit(p.sourceName)===false)throw Error('Plan editor unavailable');}catch(e){setStatus('Could not open '+p.name+' plan. Refresh shared data.')}});agentCell.append(agentLink);const ownership=document.createElement('div');ownership.className='rmGrowSmall';ownership.textContent='RM: '+p.rm+' · LP: '+p.lp+(p.rm==='Amanda'?'':' · Coordinate with owner');agentCell.append(ownership);cell(tr,(p.leads??'—')+' leads / '+(p.closings??'—')+' closes'+(p.closings===1?' · 1 more for B':''));cell(tr,p.daysNoLead===null?'Lead date unknown':p.daysNoLead+' days since lead');
+const actionCell=cell(tr,'');
+const detail=document.createElement('details'),reason=document.createElement('summary');
+reason.textContent=attentionReason(p).split(' · ')[0];detail.append(reason,document.createTextNode(p.rm==='Amanda'?p.action:'Coordinate with assigned RM before outreach.'));actionCell.append(detail);const next=document.createElement('div');next.className='rmGrowSmall';next.textContent='Last meaningful contact: '+(p.last_contact||'Not recorded')+' · Next: '+(p.next_growth_opportunity||'Not documented')+' · Due: '+(dueDate(p)||'Not set');detail.append(next);if(p.partner_pain_points){const d=document.createElement('div');d.className='rmGrowSmall';d.textContent='Known blocker: '+p.partner_pain_points;detail.append(d)}
+const td=document.createElement('td');const btn=document.createElement('button');btn.className='rmGrowBtn alt';btn.textContent='Plan';btn.addEventListener('click',()=>{try{if(window.rmGrowthDeepDive&&typeof window.rmGrowthDeepDive.edit==='function'){const opened=window.rmGrowthDeepDive.edit(p.sourceName);if(opened===false)throw Error('Agent record could not be opened');}else throw Error('Agent plan editor is unavailable. Refresh this page.');}catch(e){setStatus('Could not open '+p.name+' plan: '+(e.message||'Unknown error'));}});const log=document.createElement('button');log.className='rmGrowBtn alt';log.textContent='Log';log.setAttribute('aria-label','Log activity for '+p.name);log.style.marginLeft='5px';td.append(btn,log);log.addEventListener('click',()=>{if(typeof prefillActivityLog==='function')prefillActivityLog(p.sourceName);else switchTab('log')});tr.append(td);tbody.append(tr);
+if(p.rm!=='Amanda')log.remove();
 }
 if(!list.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=5;td.textContent='No relationships match this view. Try a different filter.';tr.append(td);tbody.append(tr)}
+partnerPages(tbody);subtitle.textContent=list.length+' partners · '+(sortTitle[state.sort]||'priority');
 const owned=state.rows.filter(p=>p.rm==='Amanda'),focus=[...owned].filter(p=>protectionReasons(p).length||p.closings===1||!p.next_growth_opportunity).sort((a,b)=>todayRank(b)-todayRank(a)||a.name.localeCompare(b.name)).slice(0,3);
-brief.replaceChildren();const intro=document.createElement('p');intro.textContent='Start with these partners today:';brief.append(intro);
-const ol=document.createElement('ol');for(const p of focus){const li=document.createElement('li');li.textContent=p.name+' — '+attentionReason(p)+(dueDate(p)?' · Next due '+dueDate(p):'')+' — '+p.action;const act=document.createElement('button');act.type='button';act.className='rmGrowBtn alt';act.textContent='Open plan';act.style.marginLeft='8px';act.addEventListener('click',()=>{try{if(!window.rmGrowthDeepDive?.edit||window.rmGrowthDeepDive.edit(p.sourceName)===false)throw Error('Editor unavailable');}catch(e){setStatus('Could not open '+p.name+' plan. Refresh shared data.')}});li.append(act);ol.append(li)}brief.append(ol);if(!focus.length){const empty=document.createElement('p');empty.textContent='No priority partners flagged in available data.';brief.append(empty);}
-const note=document.createElement('p');note.className='rmGrowSmall';note.textContent='Contact each priority agent, identify a real buyer or referral opportunity, agree on a dated next step, and log what happened. Follow up on referred buyers with the assigned loan partner.';brief.append(note);
+brief.replaceChildren();
+for(const p of focus){
+ const card=document.createElement('article');card.className='partnerPick';
+ const lp=document.createElement('small'),name=document.createElement('b'),reason=document.createElement('span'),actions=document.createElement('div');
+ lp.textContent='LP · '+(p.lp==='__REMOVED__'?'Unassigned':p.lp);name.textContent=p.name;
+ reason.textContent=dueType(p)==='overdue'?'Follow up · due '+dueDate(p):dueType(p)==='today'?'Follow up today':p.competitor_risk_flag?'Check for service concerns':p.closings===1?'One closing away from B':!p.last_contact?'Check the last conversation':'Reconnect about buyer needs';
+ const log=actionBtn('Log activity',()=>typeof prefillActivityLog==='function'?prefillActivityLog(p.sourceName):switchTab('log'));
+ const plan=actionBtn('Open plan',()=>{if(!window.rmGrowthDeepDive?.edit||window.rmGrowthDeepDive.edit(p.sourceName)===false)setStatus('Unable to open plan. Refresh and retry.')});
+ log.className='rmGrowBtn';plan.className='rmGrowBtn alt';actions.append(log,plan);card.append(lp,name,reason,actions);brief.append(card);
+}
+if(!focus.length)brief.textContent='No priority calls flagged.';
 const home=document.getElementById('rmGrowHomeHint');if(home)home.textContent=owned.filter(r=>r.tier==='C'&&r.closings===1).length+' C agents with 1 close · '+owned.filter(r=>r.daysNoLead!==null&&r.daysNoLead>=30).length+' with 30+ days since last lead. Open the work order →';
 }
-function view(v){state.view=v;document.querySelectorAll('.rmGrowNav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));const desc={grow:'All C Partners: grow relationships with a clear referral goal and a dated next step.',protect:'Need Attention: agents with referral or meaningful-contact gaps of 30+ days, missing history, competitor flags or due commitments. These are review signals, not confirmed lost partners. Call to understand their buyer pipeline, resolve service issues, agree on a referral opportunity, and schedule follow-up.',convert:'Referral Opportunities: C agents who have referred at least one lead in the past year. Coordinate with their loan partner to move qualified buyers forward and ask for the next referral.',near:'Close to B: C agents with one annual closing. One additional verified closing would meet the two-closing B threshold, subject to official tier rules.',missing:'Missing Next Step: C agents without a saved next growth opportunity. Set a specific buyer/referral action and due date.'};const expl=document.getElementById('rmGrowViewExplain');if(expl)expl.textContent=desc[v]||desc.grow;render();}
+function view(v){document.getElementById('view-growth-command')?.partnerMode?.(false);state.view=v;document.querySelectorAll('.rmGrowNav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));const desc={grow:'All C Partners: grow relationships with a clear referral goal and a dated next step.',protect:'Need Attention: agents with referral or meaningful-contact gaps of 30+ days, missing history, competitor flags or due commitments. These are review signals, not confirmed lost partners. Call to understand their buyer pipeline, resolve service issues, agree on a referral opportunity, and schedule follow-up.',convert:'Referral Opportunities: C agents who have referred at least one lead in the past year. Coordinate with their loan partner to move qualified buyers forward and ask for the next referral.',near:'Close to B: C agents with one annual closing. One additional verified closing would meet the two-closing B threshold, subject to official tier rules.',missing:'Missing Next Step: C agents without a saved next growth opportunity. Set a specific buyer/referral action and due date.'};const expl=document.getElementById('rmGrowViewExplain');if(expl)expl.textContent=desc[v]||desc.grow;render();}
 
 /* Compact daily activity overview. Independent of work queue: only real activity, not imported transaction triggers. */
 const rmActivityEscape=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','"':'&quot;'}[ch]));
@@ -626,7 +746,7 @@ top?.after(faceNav);
 
 const visitForm=document.createElement('section');visitForm.id='rmInviteForm';visitForm.className='rmGrowList';visitForm.hidden=true;
 visitForm.innerHTML='<h3 id="rmInviteAgent">Visit</h3><div class="rmGrowFilters"><label>Date <input id="rmInviteDate" type="date" required></label><label>Visit type <select id="rmInviteType"><option>Break Bread</option><option>Office Visit</option><option>Agent Lunch</option></select></label></div><label>Notes / visit outcome <textarea id="rmInviteNotes" rows="2" style="width:100%;min-height:75px" placeholder="Purpose, outcome, or next step"></textarea></label><div class="rmGrowthHomeActions"><button class="rmGrowBtn" type="button" id="rmInviteSave">Save</button><button class="rmGrowBtn alt" type="button" id="rmInviteCancel">Cancel</button></div><p id="rmInviteResult" role="status" class="rmGrowHelp"></p>';
-invite.after(visitForm);
+invite.after(visitForm);partnerLayout(page,inviteDetails,priorities);
 for(const id of ['rmInviteSearch','rmInviteFilter','rmInviteSort'])document.getElementById(id)?.addEventListener(id==='rmInviteSearch'?'input':'change',rmInvitePlannerRender);
 document.getElementById('rmInviteSave').onclick=rmInviteSave;
 document.getElementById('rmInviteCancel').onclick=()=>{visitForm.hidden=true;rmInviteSelected=null};
@@ -644,10 +764,10 @@ document.getElementById('rmGrowSearch').addEventListener('input',e=>{state.searc
 document.getElementById('rmGrowExport').addEventListener('click',()=>{const rows=[['Agent','Tier','Owner','Leads past year','Closings past year','Closings to B','Days since last lead','Suggested action','Source'],...filtered().map(p=>[p.name,p.tier,p.rm,p.leads??'',p.closings??'',p.closings===1?1:p.closings===0?2:'verify',p.daysNoLead??'',p.action,'Shared agent profile'])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='rm-growth-work-order.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 setTimeout(()=>{if(!state.loaded&&!state.loading)refresh()},3500);
 }
-function open(){if(typeof switchTab==='function'){switchTab('growth-command');if(!state.loaded)refresh();}else location.href='./c-to-b-opportunities.html'}
+function open(){document.getElementById('view-growth-command')?.partnerMode?.(false);if(typeof switchTab==='function'){switchTab('growth-command');if(!state.loaded)refresh();}else location.href='./c-to-b-opportunities.html'}
 function openFaceTime(){
- open();
- const tryFocus=()=>{const el=document.getElementById('rmInvitePlanner');if(el){const details=el.closest('details');if(details)details.open=true;el.scrollIntoView({behavior:'smooth',block:'start'});document.getElementById('rmInviteSearch')?.focus({preventScroll:true})}};
+ open();document.getElementById('view-growth-command')?.partnerMode?.(true);
+ const tryFocus=()=>{const el=document.getElementById('rmInvitePlanner');if(el){const details=el.closest('details');if(details)details.open=true;document.getElementById('view-growth-command')?.scrollIntoView({block:'start'});document.getElementById('rmInviteSearch')?.focus({preventScroll:true})}};
  tryFocus();
  setTimeout(tryFocus,250);
 }
@@ -658,7 +778,7 @@ function rotationResult(today=easternToday()){
  const risks=new Map(protectionCandidates().map(p=>[key(p.sourceName),p])),profiles=new Map();
  for(const p of state.profiles){
   const k=key(p.agent_name),tier=getTier(p);
-  if(!k||profiles.has(k)||getOwner(p)!=='Amanda'||!tier||date(p.powerbi_last_seen_at)!==date(state.lastSeen)||p.do_not_contact===true||p.relationship_status==='inactive'||p.display_name==='__HIDDEN__'||p.relationship_type==='strategic_partner')continue;
+  if(!k||profiles.has(k)||getOwner(p)!=='Amanda'||!tier||date(p.powerbi_last_seen_at)!==date(state.lastSeen)||p.do_not_contact===true||p.relationship_status==='inactive'||p.lp_outreach_status==='nurture'||p.display_name==='__HIDDEN__'||p.relationship_type==='strategic_partner')continue;
   profiles.set(k,p);
  }
  const contact=new Map();
