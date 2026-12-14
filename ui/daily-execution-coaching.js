@@ -336,6 +336,23 @@ function mount(){
 #rmExecutionPlan .execRelationshipMetric strong{font-size:14px}
 #rmExecutionPlan .execRelationshipMetric small{font-size:10px;color:#675478}
 #rmExecutionPlan .execRelationshipContext p{margin:4px 0;font-size:12px;line-height:1.4}
+#rmExecutionPlan .execRotationCard{margin:10px 0;padding:14px 16px;display:grid;gap:8px;background:#fff;border:1px solid #e4ddeb;border-radius:10px;color:#302642;overflow-wrap:anywhere;box-shadow:0 1px 2px rgba(40,25,60,.04)}
+#rmExecutionPlan .execRotationHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#rmExecutionPlan .execRotationHead strong{font-size:16px;color:#25203a}
+#rmExecutionPlan .execRotationHead small,#rmExecutionPlan .execRotationStats{font-size:12px;color:#655b71}
+#rmExecutionPlan .execRotationReason{font-size:13px;font-weight:650;color:#67418f}
+#rmExecutionPlan .execRotationPrompt{font-size:14px;line-height:1.45;color:#302642}
+#rmExecutionPlan .execRotationNote{margin:0;font-size:12px;line-height:1.5;color:#655b71;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#rmExecutionPlan .execRotationCard:has(.execRotationDetails[open]) .execRotationNote{display:block;overflow:visible}
+#rmExecutionPlan .execRotationDetails{border-top:1px solid #ede8f2;padding-top:7px;margin:0}
+#rmExecutionPlan .execRotationDetails summary,#rmExecutionPlan .execRotationOptions summary{cursor:pointer;color:#62438a;font-size:13px;font-weight:650;padding:6px 0}
+#rmExecutionPlan .execRotationOptions{margin-top:10px}
+#rmExecutionPlan .execRotationCard .execRelationshipActions{margin-top:0;gap:8px}
+#rmExecutionPlan .execRotationCard .execRotationLog{background:#654196!important;color:white!important;border:1px solid #654196!important;font-weight:700!important;min-height:38px}
+#rmExecutionPlan .execRotationCard .execRotationCall{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 15px;border:1px solid #d7c9e5;border-radius:8px;font-weight:700;color:#583883;text-decoration:none}
+#rmExecutionPlan .execRotationCard .execRotationCall:focus-visible,#rmExecutionPlan .execRotationDetails summary:focus-visible{outline:2px solid #8d67bd;outline-offset:2px}
+@media(max-width:520px){#rmExecutionPlan .execRotationCard{padding:12px;gap:8px}#rmExecutionPlan .execRotationCard .execRotationLog,#rmExecutionPlan .execRotationCard .execRotationCall{flex:1 1 100px!important;min-height:44px;box-sizing:border-box}}
+
 #rmExecutionPlan .execRelationshipActions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:4px}
 #rmExecutionPlan .execRelationshipActions button{width:auto!important;flex:0 1 auto}
 @media(max-width:560px){#rmExecutionPlan .execRelationshipMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -1297,49 +1314,55 @@ function showRotation(kind,scroll=true){
  if(!home||!detail||!list)return;
  home.hidden=true;detail.hidden=false;if($('execAssignmentAction'))$('execAssignmentAction').hidden=true;
  const result=window.rmGrowthCommand?.rotationResult?.(),plan=dailyRotationPlan(kind,result),rows=plan?.rows??null;
- $('execDetailTitle').textContent=(kind==='grow'?'Growth calls':'Protection & portfolio calls')+' · '+(plan===null?'Checking':plan.recommended.length+' suggested now');
+ $('execDetailTitle').textContent=(kind==='grow'?'Growth follow-ups':'Portfolio follow-ups')+' · '+(plan===null?'Checking':plan.recommended.length+' suggested calls');
  list.replaceChildren();
- const note=document.createElement('p');note.textContent='Work from the top: review the relationship, contact the agent, and log the next step.';list.append(note);
- const action=document.createElement('button');action.type='button';action.textContent=kind==='grow'?'Manage weekly Top 10 plans ↗':'Manage recovery cases ↗';action.onclick=()=>kind==='grow'?window.rmGrowthCommand?.openWeekly?.():window.rmGrowthCommand?.openRecovery?.();list.append(action);
- if(kind==='grow'){const plans=document.createElement('button');plans.type='button';plans.textContent='Review missing growth plans ↗';plans.onclick=()=>showDetail('plans');list.append(plans)}
+ const options=document.createElement('details'),optionTitle=document.createElement('summary');options.className='execRotationOptions';optionTitle.textContent='Manage portfolio & plans';options.append(optionTitle);
+ const action=document.createElement('button');action.type='button';action.textContent=kind==='grow'?'Manage weekly Top 10 plans ↗':'Manage recovery cases ↗';action.onclick=()=>kind==='grow'?window.rmGrowthCommand?.openWeekly?.():window.rmGrowthCommand?.openRecovery?.();options.append(action);
+ if(kind==='grow'){const plans=document.createElement('button');plans.type='button';plans.textContent='Review missing growth plans ↗';plans.onclick=()=>showDetail('plans');options.append(plans)}
  if(rows===null){const msg=document.createElement('p');msg.textContent='Partner activity and production not loaded yet. Retry worklist.';list.append(msg);if(scroll)void window.rmGrowthCommand?.refreshRotation?.()}
  else{
   if(!rows.length){const msg=document.createElement('p');msg.textContent='No additional eligible calls in this list today. Complete other outstanding commitments.';list.append(msg)}
-  const recommended=new Set(plan.recommended.map(x=>x.sourceName));const more=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Remaining '+Math.max(0,rows.length-recommended.size)+' eligible contacts (not all due today)';more.append(summary);
-  rows.forEach((r,i)=>{const card=document.createElement('div');card.className='execNotice';card.style.cssText='margin:6px 0;display:grid;gap:4px;overflow-wrap:anywhere';
-   const name=document.createElement('strong');name.textContent=r.name+' · '+r.tier+' · LP '+r.lp;
+  const recommended=new Set(plan.recommended.map(x=>x.sourceName));const more=document.createElement('details'),summary=document.createElement('summary');more.className='execRotationOptions';summary.textContent='Other eligible contacts ('+Math.max(0,rows.length-recommended.size)+')';more.append(summary);
+  rows.forEach((r,i)=>{const card=document.createElement('div');card.className='execRotationCard';
+   const head=document.createElement('div');head.className='execRotationHead';const name=document.createElement('strong');name.textContent=r.name;const owner=document.createElement('small');owner.textContent=r.tier+' · LP '+r.lp;head.append(name,owner);
    const dateText=value=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(value||''));return m?Number(m[2])+'/'+Number(m[3])+'/'+m[1].slice(2):'—'};
    const metric=(label,value)=>{const el=document.createElement('div');el.className='execRelationshipMetric';const val=document.createElement('strong');val.textContent=value==null?'—':String(value);const cap=document.createElement('small');cap.textContent=label;el.append(val,cap);return el};
    const metrics=document.createElement('div');metrics.className='execRelationshipMetrics';
    metrics.append(metric('Leads · 12 mo',r.leads),metric('Closings · 12 mo',r.closings),metric('Last lead',dateText(r.latestLead)),metric(r.latestClose>iso()?'Reported close date':'Last close',dateText(r.latestClose)));
    const source=document.createElement('small');source.textContent='Power BI: '+dateText(r.sourceDate)+' · Last live: '+dateText(r.lastLive)+(r.nextDate?' · Check-in: '+dateText(r.nextDate):'')+(r.nextMeeting?' · Meeting: '+dateText(r.nextMeeting):'');
-   const reason=document.createElement('small');reason.textContent='Why now: '+r.reason.replace(/\b\d{4}-\d{2}-\d{2}\b/g,dateText);
-   const purpose=document.createElement('div');purpose.textContent=r.action+' — '+r.conversation;
+   const stats=document.createElement('div');stats.className='execRotationStats';stats.textContent=(r.leads??'—')+' leads · '+(r.closings??'—')+' closings (12 mo) · Last live: '+dateText(r.lastLive);
+   const reason=document.createElement('div');reason.className='execRotationReason';reason.textContent=String(r.reason||'Follow up').replace(/\b\d{4}-\d{2}-\d{2}\b/g,dateText);
+   const purpose=document.createElement('div');purpose.className='execRotationPrompt';purpose.textContent=r.conversation||r.action||'Check in about current buyer needs.';
    const goal=document.createElement('small');goal.textContent='Goal: '+r.outcome;
    const context=document.createElement('div');context.className='execRelationshipContext';
    let notes=String(r.latestNote||'');if(typeof window.v301CleanVisibleActivityNote==='function')notes=window.v301CleanVisibleActivityNote(notes);
    notes=String(notes||'').replace(/^\s*⏳\s*Checklist incomplete\s*·[^\r\n]*(?:\r?\n[ \t]*)*/i,'').trim();
    const detailLine=(label,value)=>{if(!value)return;const line=document.createElement('p');const b=document.createElement('strong');b.textContent=label+' ';line.append(b,document.createTextNode(value));context.append(line)};
-   const notePreview=document.createElement('p');context.append(notePreview);
-   const preview=(label,value)=>{const b=document.createElement('strong');b.textContent=label+' ';notePreview.replaceChildren(b,document.createTextNode(value.length>280?value.slice(0,280)+'…':value))};
+   const notePreview=document.createElement('p');notePreview.className='execRotationNote';
+   const preview=(label,value)=>{const b=document.createElement('strong');b.textContent=label+' ';notePreview.replaceChildren(b,document.createTextNode(value))};
    preview('Latest RM note'+(r.latestNoteDate?' · '+dateText(r.latestNoteDate):'')+':',notes||'No recent written RM note. View shared history.');
    // Only prefetch the few suggested calls, not the entire portfolio.
    if(recommended.has(r.sourceName))void latestSharedRotationNote(r.sourceName).then(event=>{if(!event?.summary||!notePreview.isConnected)return;const clean=event.summary.replace(/^\s*⏳\s*Checklist incomplete\s*·[^\r\n]*(?:\r?\n[ \t]*)*/i,'').trim();if(clean)preview('Latest shared note · '+dateText(event.date)+(event.role?' · '+event.role:'')+':',clean)});
 
+   detailLine('Call purpose:',r.action);
    detailLine('Growth plan:',r.growthPlan);
    detailLine('Partner goals:',r.partnerGoals);
    const actions=document.createElement('div');actions.className='execRelationshipActions';
-   const button=document.createElement('button');button.type='button';button.textContent='Log contact ↗';button.onclick=()=>openTask({rotation:true,cadence:r.cadence,agent_name:r.sourceName,activity_type:'Relationship Follow-up',reason:r.reason+' | '+r.action+' | Goal: '+r.outcome,work_date:iso()});
+   const button=document.createElement('button');button.type='button';button.className='execRotationLog';button.textContent='Log contact ↗';button.onclick=()=>openTask({rotation:true,cadence:r.cadence,agent_name:r.sourceName,activity_type:'Relationship Follow-up',reason:r.reason+' | '+r.action+' | Goal: '+r.outcome,work_date:iso()});
    const history=document.createElement('button');history.type='button';history.textContent='Shared history ↗';history.onclick=()=>{if(typeof window.rm358OpenAgentHistory==='function')window.rm358OpenAgentHistory(encodeURIComponent(r.sourceName));else if(typeof window.openContactModal==='function')window.openContactModal(r.sourceName)};
    const profile=document.createElement('button');profile.type='button';profile.textContent='Profile ↗';profile.onclick=()=>window.openContactModal?.(r.sourceName);
-   actions.append(button,history,profile);
-   if(r.phone){const call=document.createElement('a');call.href='tel:'+r.phone.replace(/[^\d+]/g,'');call.textContent='Call';actions.append(call)}
-   card.append(name,metrics,source,reason,context,purpose,goal,actions);(recommended.has(r.sourceName)?list:more).append(card);
+   if(r.phone){const call=document.createElement('a');call.className='execRotationCall';call.href='tel:'+r.phone.replace(/[^\d+]/g,'');call.textContent='Call';actions.append(call)}
+   actions.append(button);
+   const prep=document.createElement('details'),prepTitle=document.createElement('summary');prep.className='execRotationDetails';prepTitle.textContent='Relationship details & history';
+   const secondary=document.createElement('div');secondary.className='execRelationshipActions';secondary.append(history,profile);
+   prep.append(prepTitle,metrics,source,context,goal,secondary);
+   card.append(head,stats,reason,purpose,notePreview,actions,prep);(recommended.has(r.sourceName)?list:more).append(card);
   });
   if(rows.length>recommended.size)list.append(more);
   const coverage=document.createElement('details'),c=document.createElement('summary');c.textContent='Portfolio coverage · by tier';coverage.append(c);
-  for(const t of result.tiers){const line=document.createElement('p');line.textContent=t.tier+': '+t.liveWeek+'/'+t.total+' live this week · '+t.liveMonth+'/'+t.total+' live this month · '+t.overdue+' due for contact · '+t.repeated+' repeated attempts this week';coverage.append(line)}list.append(coverage);
+  for(const t of result.tiers){const line=document.createElement('p');line.textContent=t.tier+': '+t.liveWeek+'/'+t.total+' live this week · '+t.liveMonth+'/'+t.total+' live this month · '+t.overdue+' due for contact · '+t.repeated+' repeated attempts this week';coverage.append(line)}options.append(coverage);
  }
+ list.append(options);
  if(scroll)detail.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
