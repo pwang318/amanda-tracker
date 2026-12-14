@@ -9735,17 +9735,24 @@ async function loadContactsOnce(){
   if(!el)return;
   if(!wasReady)el.innerHTML='<div class="no-data">Loading...</div>';
   try{
-    const[profiles,ownershipRows,activityRows,prospectRows,lpCallRows]=await Promise.all([
+    const[profiles,ownershipRows,activityRows,prospectRows,lpCallRows,curatedRows]=await Promise.all([
       rm470LoadAllProfiles(),
       sbFetch("agent_assignments?select=*&limit=5000").catch(()=>[]),
       sbFetch("amanda_activities?select=agent_name&order=created_at.desc&limit=5000").catch(()=>[]),
       sbFetch("outreach_prospects?select=id,agent_name,phone,email,brokerage,status&limit=5000").catch(()=>[]),
-      sbFetch("call_logs?select=agent_name&order=call_date.desc&limit=5000").catch(()=>[])
+      sbFetch("call_logs?select=agent_name&order=call_date.desc&limit=5000").catch(()=>[]),
+      sbFetch("partner_directory?select=name,level&archived=eq.false&limit=1000").catch(()=>[])
     ]);
     agentOwnershipByKey={};(ownershipRows||[]).forEach(cacheOwnershipRow);
-    allContacts=(profiles||[]).filter(p=>p.display_name!==HIDDEN_PROFILE_MARKER).map(p=>danielApplyTier(p));
+    const affiliation=new Map(curatedRows.filter(r=>["Builder","Strategic Partner"].includes(r.level)).map(r=>[ownerKey(r.name),r.level]));
+    const latestReport=Math.max(0,...profiles.map(p=>Date.parse(p.powerbi_last_seen_at)||0));
+    const removed=new Set(ownershipRows.filter(o=>o.lp==="__REMOVED__").map(o=>ownerKey(o.agent_name)));
+    allContacts=profiles.filter(p=>![HIDDEN_PROFILE_MARKER,"__ROSTER_DELETE_V42__"].includes(p.display_name)).map(p=>({...p,
+      _affiliation:affiliation.get(ownerKey(p.agent_name))||"",
+      relationship_status:removed.has(ownerKey(p.agent_name))?"inactive":p.relationship_status,
+      tier:latestReport&&Date.parse(p.powerbi_last_seen_at)===latestReport?(Number(p.closes_past_year)>=10?"Channel":p.powerbi_level):null}));
     const v330ProspectByKey={};(prospectRows||[]).forEach(pr=>{const k=agentMatchKey(pr.agent_name);if(!k)return;const cur=v330ProspectByKey[k];if(!cur||String(pr.follow_up_date||'')>String(cur.follow_up_date||''))v330ProspectByKey[k]=pr;});
-    allContacts.forEach(c=>{const pr=v330ProspectByKey[agentMatchKey(c.agent_name)];if(pr){c._prospectStatus=pr.status||'';c._prospectFollowUp=pr.follow_up_date||'';if(!c.phone&&pr.phone)c.phone=pr.phone;if(!c.email&&pr.email)c.email=pr.email;if(!c.brokerage&&pr.brokerage)c.brokerage=pr.brokerage;}});
+    allContacts.forEach(c=>{const pr=v330ProspectByKey[agentMatchKey(c.agent_name)];if(pr){c._prospectStatus=pr.status||'';c._prospectFollowUp=pr.follow_up_date||'';}});
     const profileKeys=new Set((profiles||[]).map(p=>agentMatchKey(p.agent_name)).filter(Boolean));
     const placeholderMap=new Map();
     const rememberActivityOnly=(row,source)=>{
@@ -9963,7 +9970,7 @@ function renderContacts(list){
     return'<div class="contact-row">'+
       '<div class="contact-avatar">'+initials+'</div>'+
       '<div class="contact-info">'+
-        '<div class="contact-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">'+escHtml(shownName)+tierBadge(c.tier)+(typeof rmSmartContactStageBadge==='function'?rmSmartContactStageBadge(c):'')+'</div>'+
+        '<div class="contact-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">'+escHtml(shownName)+tierBadge(c.tier)+(c._affiliation?"<small>"+escHtml(c._affiliation)+"</small>":"")+(c.lp_outreach_status==="nurture"?"<small>Nurture</small>":"")+(typeof rmSmartContactStageBadge==='function'?rmSmartContactStageBadge(c):'')+'</div>'+
         (function(){const o=getAgentOwnership(c.agent_name);return '<div style="font-size:10.5px;color:var(--text-3);margin-top:2px"><strong style="color:var(--brand)">RM:</strong> '+escHtml(o.rm||"Unassigned")+' &nbsp;·&nbsp; <strong style="color:var(--text-2)">LP:</strong> '+escHtml((o.lp&&o.lp!=="Unassigned")?o.lp:"Unassigned")+'</div>';})()+
         (c.brokerage?'<div style="font-size:10.5px;color:var(--text-3);margin-top:2px">'+escHtml(c.brokerage)+'</div>':'')+
         '<div class="contact-meta">'+
@@ -19007,7 +19014,7 @@ window.loadPortfolioReview=async function(){
     const lp=!o.lp||['Unassigned','__REMOVED__'].includes(o.lp)?'LP open':'LP · '+o.lp;
     if(managed.has(k)){managed.get(k).lpLabel=lp;continue}
     if(!roster||(!profile&&o.lp==='__REMOVED__'))continue;
-    if(profile&&(profile.display_name==='__HIDDEN__'||profile.do_not_contact||/^(inactive|archived|removed|deleted)$/i.test(profile.relationship_status)))continue;
+    if(profile&&(o.lp==="__REMOVED__"||profile.display_name==='__HIDDEN__'||profile.do_not_contact||/^(inactive|archived|removed|deleted)$/i.test(profile.relationship_status)))continue;
     const nurture=profile?.lp_outreach_status==='nurture';
     const due=String(profile?.next_rm_followup||'').slice(0,10);
     const status=nurture?'Nurture':!profile?'Verify profile':['A','B'].includes(profile.powerbi_level)?'Other tier':'Other assigned';
