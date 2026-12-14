@@ -172,17 +172,26 @@ async function setup(page){
   await page.waitForFunction(n=>!Array.from(document.querySelectorAll('[data-meeting-candidate]')).some(el=>el.dataset.meetingCandidate===n),invites[0]);
   console.log('PASS meeting invitations respect ownership, rotate across categories, preserve booked vs held');
   await tile('Daily prospecting');await page.locator('#view-pipeline').waitFor({state:'visible',timeout:15000});
-  await tile('Growth opportunities');await page.getByRole('heading',{name:/Growth calls/}).waitFor({state:'visible',timeout:15000});
+  await tile('Growth opportunities');await page.getByRole('heading',{name:/Growth follow-ups/}).waitFor({state:'visible',timeout:15000});
   await page.waitForFunction(()=>window.rmGrowthCommand?.rotationResult()?.ready===true);
   const before=await page.evaluate(()=>window.rmGrowthCommand.rotationResult().queue.filter(r=>r.selected&&!r.liveWeek.length).map(r=>r.sourceName));
   assert(before.length>0,'Expected selected agents due for outreach');assert(!before.includes(profiles[0].agent_name),'Already contacted today excluded');assert(!before.includes(profiles[11].agent_name),'Director account excluded');
+  const compactCard=page.locator('.execRotationCard').first();
+  await compactCard.waitFor({state:'visible'});
+  assert.equal(await compactCard.locator('.execRotationDetails').evaluate(e=>e.open),false,'Relationship details start collapsed');
+  assert(await compactCard.locator('.execRotationReason').isVisible(),'Reason for contact stays visible');
+  assert(await compactCard.locator('.execRotationPrompt').isVisible(),'Suggested conversation stays visible');
+  await compactCard.locator('.execRotationDetails>summary').click();
+  assert(await compactCard.getByRole('button',{name:'Shared history ↗'}).isVisible(),'Shared history accessible inside details');
+  await compactCard.locator('.execRotationDetails>summary').click();
   await page.getByRole('button',{name:'Log contact ↗',exact:true}).first().click();
   try{await page.locator('#execAssignmentOutcome').waitFor({state:'visible',timeout:5000})}catch(e){console.log('Contact form visibility diagnostics',JSON.stringify(await page.evaluate(()=>{let n=document.getElementById('execAssignmentOutcome'),out=[];while(n){let c=getComputedStyle(n);out.push({id:n.id,tag:n.tagName,hidden:n.hidden,display:c.display,visibility:c.visibility,rect:n.getBoundingClientRect().toJSON()});n=n.parentElement}return out})));throw e}
   await page.locator('#execAssignmentOutcome').selectOption('Talked');await page.locator('#execAssignmentNotes').fill('Fixture conversation and next buyer introduction');
   await page.locator('#execAssignmentSave').click();
   await page.waitForFunction(name=>!window.rmGrowthCommand.rotationResult().queue.some(r=>r.sourceName===name),before[0],{timeout:30000});
   assert(activity.some(a=>a.agent_name===before[0]&&a.act_type==='Relationship Follow-up'),'Shared activity record was saved');
-  await tile('Relationship protection');await page.getByRole('heading',{name:/Protection & portfolio calls/}).waitFor({state:'visible',timeout:15000});
+  await tile('Relationship protection');await page.getByRole('heading',{name:/Portfolio follow-ups/}).waitFor({state:'visible',timeout:15000});
+  await page.getByText('Manage portfolio & plans',{exact:true}).click();
   await page.getByRole('button',{name:'Manage recovery cases ↗'}).click();await page.locator('#rmRecoveryLifecycle').waitFor({state:'visible',timeout:15000});
   await tile('Referral handoffs');
   await page.getByText('Outgoing RM → LP handoffs',{exact:true}).waitFor({state:'visible',timeout:15000});
