@@ -1,0 +1,25 @@
+/* Keep all primary destinations visible on phones; existing routes and data stay intact. */
+@media (max-width:600px) {
+  body .tabs.rmGroupedNav {
+    position:static!important; display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    width:100%!important; height:auto!important; max-width:100%!important; margin:0!important; padding:8px!important;
+    gap:5px!important; overflow:visible!important; box-sizing:border-box!important; scroll-snap-type:none!important;
+  }
+  body .tabs.rmGroupedNav > .tab[data-rm-main] {
+    min-width:0!important; max-width:100%!important; width:100%!important; min-height:44px!important;
+    margin:0!important; padding:7px 8px!important; white-space:normal!important; gap:4px!important;
+    box-sizing:border-box!important; font-size:12px!important; line-height:1.25!important; justify-content:flex-start!important;
+  }
+  body .tabs.rmGroupedNav > .tab[data-rm-main] > span:nth-child(2) { min-width:0; overflow-wrap:anywhere; }
+  body .tabs.rmGroupedNav > .tab[data-rm-main] .nav-num { display:none!important; }
+  body .tabs.rmGroupedNav > .tab[data-rm-main] .rmOutstandingBadge { flex-shrink:0; }
+  .rmGroupSubnav button { min-height:44px!important; min-width:0; max-width:100%; overflow-wrap:anywhere; }
+  #view-tuesday #rm-v1-tuesday-host .rm-v312-actions button,
+  #view-tuesday #rm-v1-tuesday-host .rm-v312-class,
+  #view-scorecard #rmActualScorecard .rmCompactScoreParts button,
+  #view-log #rmSimpleLog button { min-height:44px!important; }
+  #view-standard #rmCorePortfolio { overflow-wrap:anywhere; max-width:100%; }
+  #view-log #rmSimpleLog input:not([type=checkbox]):not([type=radio]),
+  #view-log #rmSimpleLog select,
+  #view-log #rmSimpleLog textarea { font-size:16px!important; max-width:100%; min-width:0; }
+}

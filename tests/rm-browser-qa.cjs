@@ -259,6 +259,20 @@ async function setup(page){
   await mobile.locator('#rmLogDone').click();
   assert.equal(await mobile.locator('#rmLogOptional').isVisible(),false);
   console.log('PASS compact native logging, straightforward booking, held meeting with optional follow-up, and mobile layout');
+  for(const width of [320,390,430]){
+   await mobile.setViewportSize({width,height:844});
+   const nav=mobile.locator('.tabs.rmGroupedNav');
+   await nav.waitFor({state:'visible'});
+   const layout=await nav.evaluate(el=>({w:el.clientWidth,sw:el.scrollWidth,items:[...el.querySelectorAll(':scope > [data-rm-main]')].map(n=>({width:n.getBoundingClientRect().width,right:n.getBoundingClientRect().right,height:n.getBoundingClientRect().height})),vw:innerWidth}));
+   assert.equal(layout.items.length,8,'All eight primary workspaces present');
+   assert(layout.sw<=layout.w+2&&layout.items.every(n=>n.right<=layout.vw+2&&n.height>=44),'Primary destinations fit on '+width+'px phone: '+JSON.stringify(layout));
+   for(const [route,selector] of [['week','#rmDailyDesk'],['scorecard','#view-scorecard .v254-scorecard-shell'],['log','#rmSimpleLog'],['standard','#rmCorePortfolio']]){
+    await nav.locator('[data-rm-main="'+route+'"]').tap();
+    const panel=mobile.locator(selector);await panel.waitFor({state:'visible'});
+    assert(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+2&&e.getBoundingClientRect().right<=innerWidth+2),'Mobile '+route+' fits '+width+'px');
+   }
+   console.log('PASS '+width+'px RM navigation, Today, scorecard, activity and operating standard');
+  }
 
   console.log('Browser uncaught errors (desktop/mobile): '+errors.length+'/'+mobileErrors.length+'; blocked unrelated fixture writes: '+unexpectedWrites);
   if(errors.length||mobileErrors.length)throw Error('Browser exceptions: '+[...new Set([...errors,...mobileErrors])].slice(0,8).join(' | '));
