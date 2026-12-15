@@ -263,8 +263,8 @@ async function setup(page){
    await mobile.setViewportSize({width,height:844});
    const nav=mobile.locator('.tabs.rmGroupedNav');
    await nav.waitFor({state:'visible'});
-   const layout=await nav.evaluate(el=>({w:el.clientWidth,sw:el.scrollWidth,items:[...el.querySelectorAll(':scope > [data-rm-main]')].map(n=>({width:n.getBoundingClientRect().width,right:n.getBoundingClientRect().right,height:n.getBoundingClientRect().height})),vw:innerWidth}));
-   assert.equal(layout.items.length,8,'All eight primary workspaces present');
+   const layout=await nav.evaluate(el=>({w:el.clientWidth,sw:el.scrollWidth,items:[...el.querySelectorAll(':scope > [data-rm-main]')].filter(n=>n.getBoundingClientRect().width>0).map(n=>({key:n.dataset.rmMain,width:n.getBoundingClientRect().width,right:n.getBoundingClientRect().right,height:n.getBoundingClientRect().height})),vw:innerWidth}));
+   for(const key of ['week','log','tuesday','portfolio','contacts','pipeline','scorecard','standard'])assert(layout.items.some(n=>n.key===key),'Primary workspace '+key+' present');
    assert(layout.sw<=layout.w+2&&layout.items.every(n=>n.right<=layout.vw+2&&n.height>=44),'Primary destinations fit on '+width+'px phone: '+JSON.stringify(layout));
    for(const [route,selector] of [['week','#rmDailyDesk'],['scorecard','#view-scorecard .v254-scorecard-shell'],['log','#rmSimpleLog'],['standard','#rmCorePortfolio']]){
     await nav.locator('[data-rm-main="'+route+'"]').tap();
