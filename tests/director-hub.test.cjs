@@ -8,7 +8,7 @@ assert(src.includes("localStorage.setItem(deviceKey,r.device)"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.session)'));
 assert(!src.includes('signInWithPassword'));
 assert(!src.includes('0319'));
-assert(html.includes('./ui/director-hub.js?v=20261208-partner-intelligence'));
+assert(html.includes('./ui/director-hub.js?v=20261215-plan-alignment'));
 assert(src.includes("request('assign',{session:sessionToken"));
 assert(src.includes("shared=r.shared||null"));
 assert(src.includes("items=[];shared=null"));
@@ -194,6 +194,8 @@ assert.equal(formatNoteDates('2027-01-04; Jan 4, 2027; June 2027'),'1/4/27; 1/4/
 }
 
 // Next outreach is Director-owned, avoids duplicate open commitments and rotates by last engagement.
+// Pin the clock to the historical fixture date; undated reviews use today().
+noteContext.Date=class FixtureDate extends Date{constructor(...args){super(...(args.length?args:['2026-12-08T17:00:00Z']))}static now(){return Date.parse('2026-12-08T17:00:00Z')}};
 n.setData(fixture,[{id:'existing',kind:'account',status:'Action Required',agent_name:'Fixture, Taylor',due_date:'2026-12-08'}]);
 assert.deepEqual(Array.from(n.readyRelationshipOutreach(fixture,'2026-12-08'),a=>a.agent_name),['Agent Two']);
 assert.equal(n.readyRelationshipOutreach([{...fixture[1],next_meeting_date:'2026-12-12'}],'2026-12-08').length,0);
