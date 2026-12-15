@@ -224,7 +224,13 @@ function paintScore(){
   const grid=E('div');grid.className='dhOverview';for(const part of score.parts){const c=scoreMetric(part.label,part.points.toFixed(1)+' / '+part.max,'View supporting records ↗',()=>scoreDrilldown(part.key));c.append(scoreTrack(part.points,part.max));grid.append(c)}detail.append(grid,E('small',['Channel','A','B'].map(k=>k+' '+score.counts[k]+' / '+score.target[k]+' · '+Math.max(0,score.target[k]-score.counts[k])+' to go').join('  |  ')));
   const ranked=score.parts.slice().sort((a,b)=>(b.max-b.points)-(a.max-a.points));detail.append(E('p',ranked[0].points<ranked[0].max?'Highest weighted opportunity: '+ranked[0].label+' · '+(ranked[0].max-ranked[0].points).toFixed(1)+' points available.':'All weighted components at their current maximum.'));
  }else detail.append(E('small','50% tier growth · 30% referral ratio · 20% active agents.'));
- detail.append(E('p','Director: protect Channel/A, grow B partners and generate referrals. Amanda: C-to-B, prospecting, referrals and active relationships. Activity supports outcomes but does not directly earn scorecard points.'));p.append(detail);appendScoreDetail(p)
+ detail.append(E('p','Director: protect Channel/A, grow B partners and generate referrals. Amanda: C-to-B, prospecting, referrals and active relationships. Activity supports outcomes but does not directly earn scorecard points.'));
+ const plan=window.CoreOperatingPlan?.PLAN;
+ if(plan){
+  detail.append(E('h3','2027 CORE operating plan'),E('p','Team: '+plan.funded+' fundings ('+plan.stretch+' stretch) · '+plan.starts.toLocaleString('en-US')+' all-source 1003 starts · '+plan.relationshipLeads.toLocaleString('en-US')+' unique relationship leads.'),E('small','Q1: '+plan.q1.funded+' fundings · '+plan.q1.starts+' starts · '+plan.q1.relationshipLeads+' relationship leads. A '+plan.q1.A+' (includes '+plan.q1.Channel+' Channel) · B '+plan.q1.B+'. Year end: '+plan.yearEnd.active+' operational 90-day active Realtors, A '+plan.yearEnd.A+' (includes '+plan.yearEnd.Channel+' Channel), B '+plan.yearEnd.B+'.'));
+  const link=E('a','Open 2027 operating plan and huddle ↗');link.href='https://pwang318.github.io/DirectorRM/#growth';link.target='_blank';link.rel='noopener noreferrer';const row=E('p');row.append(link);detail.append(row);
+ }
+ p.append(detail);appendScoreDetail(p)
 }
 window.addEventListener('rm-scorecard-updated',paintScore);
 function go(target,scope){if(scope){accountScope=scope;accountSearch=''}if(target!==view)scoreDetailKey=null;view=target;render();root.scrollTop=0}
@@ -628,7 +634,7 @@ function renderHome(){
  split.append(priorities);split.className='dhPriorityArea';body.append(split);
  const strategy=panel();sectionHead(strategy,'Strategic priorities','Open the worklist that supports each priority');const strategic=E('div');strategic.className='dhOverview';
  const protect=hasAccounts?proactiveAccounts(all,date):[];const counts=[['Protect',hasAccounts?protect.length:'Unavailable','Relationships recommended for review',()=>go('account','Proactive relationship review')],['Grow',hasAccounts?growth.length:'Unavailable','Director-owned B-to-A candidates',()=>go('account','My B-level growth')],['Capture',pending.filter(x=>x.kind==='buyer').length,'Open verified buyer follow-ups',()=>go('buyer')],['Resolve',pending.filter(x=>x.kind==='feedback').length,'Outstanding feedback actions',()=>go('feedback')],['Lead',shared?team.length+handoffs.length+review.length+pending.filter(x=>x.kind==='team').length:'Unavailable','Team commitments & shared exceptions',()=>go('team')]];
- counts.forEach(([label,count,desc,action])=>strategic.append(metric(label,count===0?'Complete':count,desc,action)));strategy.append(strategic);body.append(strategy,scorePanel);paintScore();
+ counts.forEach(([label,count,desc,action])=>strategic.append(metric(label,count===0?'Complete':count,desc,action)));strategy.append(strategic);body.append(scorePanel,strategy);paintScore();
  const portfolio=panel();sectionHead(portfolio,'Relationship portfolio','Current Power BI grades & shared assignments');
  if(!hasAccounts)quiet(portfolio,'Shared partner data unavailable.');else{
   const grid=E('div');grid.className='dhOverview';grid.append(metric('My relationships',mine.length,'Assigned to you',()=>go('account','My partners')),metric('A-level relationships',aLevel.length,'Director-owned current A',()=>go('account','My A-level relationships')),metric('Missing assignments',gaps.length,'RM or LP needed',()=>go('account','Missing assignment'),true));portfolio.append(grid);

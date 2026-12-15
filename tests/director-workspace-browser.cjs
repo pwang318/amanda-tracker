@@ -34,7 +34,7 @@ const accounts=[
     if(req.op==='profile'){const a=testAccounts.find(a=>a.agent_name===req.agent_name);assert(a);Object.assign(a,req.values);data={ok:true}}
     return route.fulfill({status:200,headers,body:JSON.stringify(data)});
    });
-   await page.goto('https://fixture.test/');await page.addScriptTag({content:`window.rm411Amanda=rows=>rows.filter(a=>a.owner==='Amanda');window.sbFetch=async path=>path.startsWith('amanda_activities?')?[{id:1,owner:'Amanda',agent_name:'Fixture Prospect',act_type:'Cold Calls',outcome:'No answer'},{id:2,owner:'Amanda',agent_name:'Fixture Partner',act_type:'Business Planning',outcome:'Positive'},{id:3,owner:'Nyny',agent_name:'Director only',act_type:'Agent Talk-to',outcome:'Positive'}]:[{id:1,block_type:'Daily Closeout',title:'Execution closeout',notes:'{"prospecting_minutes":45,"reason":"Meeting","note":"Resume tomorrow"}'}];`});await page.addScriptTag({content:sharedOutcome});await page.addScriptTag({content:source});
+   await page.goto('https://fixture.test/');await page.addScriptTag({content:`window.rm411Amanda=rows=>rows.filter(a=>a.owner==='Amanda');window.sbFetch=async path=>path.startsWith('amanda_activities?')?[{id:1,owner:'Amanda',agent_name:'Fixture Prospect',act_type:'Cold Calls',outcome:'No answer'},{id:2,owner:'Amanda',agent_name:'Fixture Partner',act_type:'Business Planning',outcome:'Positive'},{id:3,owner:'Nyny',agent_name:'Director only',act_type:'Agent Talk-to',outcome:'Positive'}]:[{id:1,block_type:'Daily Closeout',title:'Execution closeout',notes:'{"prospecting_minutes":45,"reason":"Meeting","note":"Resume tomorrow"}'}];`});await page.addScriptTag({content:sharedOutcome});await page.addScriptTag({path:require("node:path").join(__dirname,"../ui/operating-plan-2027.js")});await page.addScriptTag({content:source});
    await page.locator('#directorHubNav').click();await page.locator('#dhPairCode').fill('a'.repeat(64));await page.locator('#dhPin').fill('1234');
    await page.getByRole('button',{name:'Authorize device and unlock'}).click();
    await page.getByRole('heading',{name:'Today',exact:true}).waitFor();
@@ -58,6 +58,11 @@ const accounts=[
    assert.equal(await hub.locator('#dhScorecard').getByText('72.5 / 100',{exact:true}).count(),1);
    assert.equal(await hub.locator('#dhScorecard').getByText('85 / 100',{exact:true}).count(),1);
    assert.equal(await hub.locator('#dhScorecard').getByText('122 / 152',{exact:true}).count(),1);
+   await hub.locator('#dhScorecard summary').click();
+   assert.match(await hub.locator('#dhScorecard').innerText(),/400 fundings \(420 stretch\)/);
+   assert.equal(await hub.getByRole('link',{name:'Open 2027 operating plan and huddle ↗'}).getAttribute('href'),'https://pwang318.github.io/DirectorRM/#growth');
+   await hub.locator('#dhScorecard summary').click();
+
    assert.equal(await hub.locator('[data-priority="Overdue"]').textContent(),'1 overdue');
    assert.equal(await hub.locator('[data-priority="Due today"]').textContent(),'1 due today');
    assert.equal(await hub.getByText('Past due check',{exact:true}).count(),1);
