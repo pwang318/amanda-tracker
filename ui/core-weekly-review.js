@@ -158,7 +158,7 @@
         });
       }
       candidates.sort((a,b) => a.rank - b.rank || a.name.localeCompare(b.name));
-      hint.textContent = 'Partner alerts use shared profiles for eligible Amanda partners. Follow-up completion saves in this browser.';
+      hint.textContent = 'Partner alerts use shared profiles; actual outcomes belong in the shared activity log. Private review drafts are saved in this browser.';
     } catch {
       candidates = [];
       hint.textContent = 'Could not verify partner alerts. Saved follow-ups are still available.';
@@ -173,7 +173,7 @@
       renderPriorities(saved);
       const counts = Object.keys(kinds).map(kind => kinds[kind] + ': ' + rows.filter(row => row.kind === kind).length);
       counts.push('Listing-agent referrals received: ' + rows.filter(row => row.listingReferral).length);
-      panel.querySelector('[data-weekly-counts]').textContent = counts.join(' · ');
+      panel.querySelector('[data-weekly-counts]').textContent = 'Private review draft · '+counts.join(' · ');
       list.replaceChildren();
       for (const row of rows.sort((a, b) => a.due.localeCompare(b.due))) {
         const item = document.createElement('li');
@@ -199,19 +199,19 @@
       for (const row of eligible) {
         const option = document.createElement('option');
         option.value = row.name;
-        option.label = row.connected ? 'Connected' : row.attempts ? 'Attempted' : 'Call due';
+        option.label = row.connected ? 'Meaningful conversation' : row.attempts ? 'Attempted · follow-up needed' : 'Call due';
         partners.append(option);
       }
       const roster = panel.querySelector('[data-weekly-roster]');
       roster.replaceChildren();
       for (const row of eligible) {
         const item = document.createElement('li');
-        item.textContent = row.name + ' · ' + (row.connected ? 'Connected' : row.attempts ? 'Attempted' : 'Call due');
+        item.textContent = row.name + ' · ' + (row.connected ? 'Meaningful conversation' : row.attempts ? 'Attempted · follow-up needed' : 'Call due');
         roster.append(item);
       }
       void loadPartnerAlerts(eligible);
       hint.textContent = eligible.length + ' eligible Amanda partners for the week of ' + state.week +
-        ' · ' + eligible.filter(row => row.connected).length + ' connected in the existing call log.';
+        ' · ' + eligible.filter(row => row.connected).length + ' meaningful conversations in the shared log · '+eligible.filter(row=>!row.connected).length+' still need a conversation.';
     } catch {
       partners.replaceChildren();
       panel.querySelector('[data-weekly-roster]').replaceChildren();
@@ -226,8 +226,8 @@
   form.addEventListener('submit', event => {
     event.preventDefault();
     const row = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
-    if (!row.partner || !row.owner || !row.next || !row.response) {
-      status.textContent = 'Enter the partner, response, next action and owner.';
+    if (!row.partner || !row.owner || !row.next || !row.response || !row.reference) {
+      status.textContent = 'Enter the partner, named buyer / opportunity (or no current buyer), response, next action and owner.';
       return;
     }
     const referrals = ['first', 'repeat'];
@@ -235,8 +235,8 @@
       status.textContent = 'Choose first or repeat introduction for a listing-agent referral.';
       return;
     }
-    if (referrals.includes(row.kind) && !row.reference) {
-      status.textContent = 'Enter the CRM opportunity reference for the introduction.';
+    if (referrals.includes(row.kind) && (!row.reference || /^(none|n\/?a|no current buyer|no buyer|unknown|pending)$/i.test(row.reference))) {
+      status.textContent = 'Enter the actual CRM opportunity reference for the named introduction.';
       return;
     }
     try {

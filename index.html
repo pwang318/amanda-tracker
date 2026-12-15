@@ -1160,7 +1160,8 @@ body[data-rm-tab="week"] #view-week .v95-amanda-greeting{
 #view-week #secondaryWorkQueues#secondaryWorkQueues,
 #view-week #v134LoadNotice#v134LoadNotice{display:none!important}
 #view-week #rm350Workboard:not(.rmExecReady):not(.rmExecFallback) #rm490Score{visibility:hidden!important}
-</style><link rel="stylesheet" href="./ui/transaction-imports-classic.css?v=20261110-classic1"><style id="rm-uniform-prospecting-row">#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step{background:#fff!important;background-image:none!important;border:0!important;border-bottom:1px solid #eee8f3!important;border-radius:0!important;box-shadow:none!important;padding:12px 0!important;margin:0!important}#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step .rm-daily-step-num{background:#f1e8fa!important;color:#67468e!important}#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step .rm-daily-step-copy b{color:inherit!important}</style><style id="rmAeStaticStyles">.rm-ae-static{margin:12px 0;padding:14px 16px;border:1px solid #dcd3eb;border-left:4px solid #7651ae;border-radius:12px;background:#fbfafe;color:#32273b;font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.rm-ae-static h3{margin:0 0 5px;font-size:15px;font-weight:700;color:#39294d}.rm-ae-static p{margin:4px 0}.rm-ae-static summary{color:#60418b;font-weight:650;cursor:pointer;padding:6px 0}.rm-ae-static details{margin-top:7px}.rm-ae-static li{margin:5px 0}.rm-ae-static button{border:1px solid #7651ae;color:#60418b;background:#fff;padding:8px 12px;border-radius:8px;font-weight:650;cursor:pointer;margin-top:5px}@media(max-width:600px){.rm-ae-static{padding:12px;margin:8px 0}}</style></head>
+</style><link rel="stylesheet" href="./ui/transaction-imports-classic.css?v=20261110-classic1"><style id="rm-uniform-prospecting-row">#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step{background:#fff!important;background-image:none!important;border:0!important;border-bottom:1px solid #eee8f3!important;border-radius:0!important;box-shadow:none!important;padding:12px 0!important;margin:0!important}#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step .rm-daily-step-num{background:#f1e8fa!important;color:#67468e!important}#rm350Workboard .rm-daily-steps li.rm-daily-prospect-step .rm-daily-step-copy b{color:inherit!important}</style><style id="rmAeStaticStyles">.rm-ae-static{margin:12px 0;padding:14px 16px;border:1px solid #dcd3eb;border-left:4px solid #7651ae;border-radius:12px;background:#fbfafe;color:#32273b;font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.rm-ae-static h3{margin:0 0 5px;font-size:15px;font-weight:700;color:#39294d}.rm-ae-static p{margin:4px 0}.rm-ae-static summary{color:#60418b;font-weight:650;cursor:pointer;padding:6px 0}.rm-ae-static details{margin-top:7px}.rm-ae-static li{margin:5px 0}.rm-ae-static button{border:1px solid #7651ae;color:#60418b;background:#fff;padding:8px 12px;border-radius:8px;font-weight:650;cursor:pointer;margin-top:5px}@media(max-width:600px){.rm-ae-static{padding:12px;margin:8px 0}}</style><script src="./ui/operating-plan-2027.js?v=20261215-final"></script>
+</head>
 <body>
 <input accept="image/*" id="v95ProfilePhotoInput" onchange="v95HandlePhotoUpload(event)" style="display:none" type="file"/>
 <style>
@@ -1805,13 +1806,13 @@ body[data-rm-tab="week"] #view-week .v95-amanda-greeting{
 </details>
 <details id="rmCoreWeekly">
 <summary><strong>Weekly Go-To and referral review</strong></summary>
-<p><a href="#coreTeamSync" id="rmOpenCoreTeamSync">Open Core Team sync to publish follow-ups</a></p>
+<p><button class="btn-sm" type="button" onclick="switchTab('log')">Open shared activity log</button> <a href="#coreTeamSync" id="rmOpenCoreTeamSync">Optional private review sync</a></p>
 <h3>Prioritized follow-ups</h3>
 <p data-weekly-priority-status></p>
 <ol data-weekly-priorities></ol>
 <p data-weekly-eligibility></p>
 <details><summary>Eligible partners this week</summary><ul data-weekly-roster></ul></details>
-<p>Use the existing call log for contact attempts. Record partner responses and follow-up here. Saved review outcomes are available in this browser. Use CRM opportunity references for introductions.</p>
+<p>Use the shared activity log for actual conversations, meetings and dated follow-up. The form below is an optional private review draft stored in this browser; publish it through the existing authorized sync only when appropriate. A booked meeting is not a held meeting; a referral counts only for a named CRM borrower opportunity.</p>
 <form>
 <div class="rms-grid">
 <label>Activity date <input name="date" type="date" required></label>
@@ -1819,7 +1820,7 @@ body[data-rm-tab="week"] #view-week .v95-amanda-greeting{
 <datalist id="rmCoreWeeklyPartners"></datalist>
 <label>Outcome <select name="kind"><option value="goto">Go-To follow-up</option><option value="first">First introduction</option><option value="repeat">Repeat introduction</option><option value="booked">Listing-agent meeting booked</option><option value="held">Listing-agent meeting held</option></select></label>
 <label><input type="checkbox" name="listingReferral"> Introduction came from a listing agent</label>
-<label>CRM opportunity reference <input name="reference" maxlength="80"></label>
+<label>Named buyer / CRM opportunity reference <input name="reference" maxlength="80"></label>
 <label>Partner response <input name="response" required maxlength="300"></label>
 <label>Next action <input name="next" required maxlength="300"></label>
 <label>Owner <input name="owner" value="Amanda" required maxlength="100"></label>
@@ -1838,7 +1839,7 @@ body[data-rm-tab="week"] #view-week .v95-amanda-greeting{
 <div class="rms-card"><div class="rms-big">10<span>New-agent meetings / month</span></div><p>New relationship activation and growth.</p></div>
 <div class="rms-card"><div class="rms-big">20<span>Existing-partner meetings / month</span></div><p>Retention, tier growth, pipeline review and relationship depth.</p></div>
 </div>
-<div class="rms-card" style="margin-top:12px"><h3>Weighted RM scorecard</h3><div class="rms-score"><div><b>50%</b><span>Tier Migration / net Channel-A-B growth</span></div><div><b>30%</b><span>Active Agent-to-Lead Ratio</span></div><div><b>20%</b><span>Active Agent Count</span></div></div><div style="font-size:10.5px;color:#766A80;margin-top:8px">2026 year-end scorecard targets: 4 Channel · 20 A · 30 B. Scorecard outcomes are measured from portfolio results, not activity volume alone.</div></div>
+<div class="rms-card" style="margin-top:12px"><h3>Weighted RM scorecard</h3><div class="rms-score"><div><b>50%</b><span>Tier Migration / net Channel-A-B growth</span></div><div><b>30%</b><span>Active Agent-to-Lead Ratio</span></div><div><b>20%</b><span>Active Agent Count</span></div></div><div style="font-size:10.5px;color:#766A80;margin-top:8px">2026 scorecard targets remain historical. Effective January 1, 2027: Q1 2 Channel (within 21 A) · 24 B; year end 5 Channel (within 25 A) · 35 B. Operational 200-active goal uses rolling dated lead/closing activity; the existing performance scorecard remains a separate Power BI measure.</div></div>
 </details><details class="rm-compact-disclosure"><summary>Relationship cadence &amp; service recovery</summary><div class="rms-grid" style="margin-top:12px">
 <div class="rms-card"><h3>Partner cadence</h3><ul><li><b>Channel:</b> monthly.</li><li><b>A:</b> monthly.</li><li><b>B:</b> every other month.</li><li><b>High-potential C:</b> quarterly.</li><li>Lower-potential C uses selective outreach/campaigns rather than forced meeting cadence.</li></ul></div>
 <div class="rms-card"><h3>Portfolio visibility</h3><ul><li>Partner name + relationship owner.</li><li>Current tier and partner status.</li><li>Last contact and last meeting.</li><li>Lead / production activity.</li><li>Relationship health, risk and growth opportunity.</li><li>Clear next move / next action.</li></ul></div>
@@ -4756,48 +4757,13 @@ async function loadRmNurtureToday(){
 }
 function directorMode(){try{return location.hash==="#director"||new URLSearchParams(location.search).get("director")==="1"}catch(e){return false;}}
 function renderCorePortfolioProgress(host, profiles, asOf) {
-  const cutoff = new Date(asOf + 'T00:00:00Z');
-  cutoff.setUTCDate(cutoff.getUTCDate() - 89);
-  const firstDay = cutoff.toISOString().slice(0, 10);
-  const partners = new Map();
-  for (const row of profiles) {
-    const key = String(row.agent_name || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
-    const type = String(row.relationship_type || '').trim().toLowerCase();
-    if (!key || key.startsWith('__') || row.display_name === '__HIDDEN__' ||
-        row.do_not_contact === true || String(row.relationship_status || '').toLowerCase() === 'inactive' ||
-        ['strategic_partner', 'builder', 'builder_rep'].includes(type)) continue;
-    const current = partners.get(key) || {active: false, closes: null, stamp: ''};
-    const active = [row.latest_lead_date, row.latest_close_date].some(value => {
-      const date = String(value || '').slice(0, 10);
-      return date >= firstDay && date <= asOf;
-    });
-    const count = row.closes_past_year ?? row.closed_past_year;
-    const stamp = String(row.powerbi_last_seen_at || row.updated_at || '');
-    if (count != null && count !== '' && Number.isFinite(Number(count)) &&
-        (current.closes === null || stamp > current.stamp)) {
-      current.closes = Number(count);
-      current.stamp = stamp;
-    }
-    current.hasDates ||= Boolean(row.latest_lead_date || row.latest_close_date);
-    current.active ||= active;
-    partners.set(key, current);
-  }
-  const rows = [...partners.values()];
-  const count = predicate => rows.filter(predicate).length;
-  const metrics = [
-    ['90-day active', count(row => row.active), 'verify activity', 200],
-    ['A-level including Channel', count(row => row.closes >= 4), 21, 25],
-    ['Channel within A-level', count(row => row.closes >= 10), 2, 5],
-    ['B', count(row => row.closes >= 2 && row.closes < 4), 24, 35],
-    ['A-level plus B', count(row => row.closes >= 2), 45, 60]
-  ];
-  const hasCloses = rows.some(row => row.closes !== null);
-  const hasDates = rows.some(row => row.hasDates);
-  host.textContent = 'Profile records checked ' + asOf + ' · ' + metrics.map(([label, actual, q1, annual], index) =>
-    label + ': ' + ((index === 0 ? hasDates : hasCloses) ? actual : 'unavailable') +
-    ' (Q1 ' + q1 + ', year end ' + annual + ')').join(' · ');
+  const p=window.CoreOperatingPlan?.portfolio(profiles,asOf);
+  if(!p){host.textContent='Dated portfolio activity is unavailable.';return;}
+  const show=v=>v===null?'Unavailable':String(v);
+  host.textContent='Rolling activity through '+asOf+' · 90-day active: '+show(p.active)+' / 200 year-end · A-level incl. Channel: '+show(p.A)+' (Q1 21 / YE 25) · Channel within A: '+show(p.Channel)+' (Q1 2 / YE 5) · B: '+show(p.B)+' (Q1 24 / YE 35) · A + B: '+show(p.AplusB)+' (Q1 45 / YE 60).'+
+    (p.missingDates||p.missingCloses?' Evidence gaps: '+p.missingDates+' profiles lack verified activity dates; '+p.missingCloses+' lack rolling funding counts.':'')+
+    ' Operational rolling portfolio is separate from the Power BI performance roster (Nov 19 baseline 128; 102 had dated 90-day activity).';
 }
-
 async function loadRmCorePortfolio() {
   const host = document.getElementById('rmCorePortfolio');
   try {
@@ -8575,7 +8541,9 @@ const DANIEL_TIER_TARGETS={
   sep:{Channel:2,A:14,B:21,label:"9/30 Target",date:"2026-09-30"},
   oct:{Channel:2,A:16,B:24,label:"10/31 Target",date:"2026-10-31"},
   nov:{Channel:3,A:18,B:27,label:"11/30 Target",date:"2026-11-30"},
-  dec:{Channel:4,A:20,B:30,label:"12/31 Goal",date:"2026-12-31"}
+  dec:{Channel:4,A:20,B:30,label:"12/31 Goal",date:"2026-12-31"},
+  q12027:{Channel:2,A:21,B:24,label:"Q1 2027 checkpoint",date:"2027-03-31"},
+  ye2027:{Channel:5,A:25,B:35,label:"2027 year-end goal",date:"2027-12-31"}
 };
 const DANIEL_TIER_WEIGHTS={Channel:15,A:15,B:20};
 function danielTierFromProduction(profile){
@@ -8600,7 +8568,9 @@ function danielTierMilestone(at){
   if(ymd<='2026-09-30')return DANIEL_TIER_TARGETS.sep;
   if(ymd<='2026-10-31')return DANIEL_TIER_TARGETS.oct;
   if(ymd<='2026-11-30')return DANIEL_TIER_TARGETS.nov;
-  return DANIEL_TIER_TARGETS.dec;
+  if(ymd<='2026-12-31')return DANIEL_TIER_TARGETS.dec;
+  if(ymd<='2027-03-31')return DANIEL_TIER_TARGETS.q12027;
+  return DANIEL_TIER_TARGETS.ye2027;
 }
 function danielTierCountScore(counts,target){
   const c=counts||{},t=target||danielTierMilestone(new Date());
@@ -8727,7 +8697,7 @@ async function loadPortfolioReview(){
     if(noTierProduction)scoreDataGaps.push(noTierProduction+" managed partner"+(noTierProduction===1?" has":"s have")+" no qualifying production/lead tier under the current definition.");
     pfDrillData={rows,migrations,missingGrowthOpp,escalation,
       leadership:{snapshotAvailable:!!(v343Meta||v124Snapshot.stamp),snapshotDate:latestPowerBiStamp,
-        tiers:{...officialCountByTier},goals:{Channel:4,A:20,B:30},
+        tiers:{...officialCountByTier},goals:{Channel:tierTarget.Channel,A:tierTarget.A,B:tierTarget.B,label:tierTarget.label},
         active:officialTotalActive,activeAgentCount:activeAgentCount,activePartnerCount:totalActive,leadsMTD,projectedLeads:projectedMonthLeads,projectedRatio,score:weighted,
         period:range.label,red:healthCounts.Red,yellow:healthCounts.Yellow,
         redMissingHistory:rows.filter(r=>r.health==='Red'&&r.daysAny===null).length,
@@ -10839,7 +10809,7 @@ function v84LogJointMeeting(name){const agent=document.getElementById("agentInpu
 async function v84CompleteHandoff(name){if(!window.confirm("Complete the warm handoff for "+properCase(name)+" and make Nyny the Relationship Owner? Amanda can still support and receive activity credit when she participates."))return;try{const own=getAgentOwnership(name);const payload={agent_name:own.agent_name||name,lp:(own.lp&&own.lp!=="__REMOVED__")?own.lp:"Unassigned",rm:"Nyny",priority:!!own.priority,added:!!own.added,level:own.level||"B"};await sbFetch("agent_assignments?on_conflict=agent_name",{method:"POST",prefer:"resolution=merge-duplicates,return=minimal",body:JSON.stringify(payload)});cacheOwnershipRow(payload);await v84PatchProfile(name,{rm_handoff_status:"complete",rm_handoff_from:"Amanda",rm_handoff_to:"Nyny",rm_handoff_completed_at:new Date().toISOString()});toast("Warm handoff complete · Nyny is now Relationship Owner ✓","success",3600);await v84LoadPartnerGraduations();try{refreshAllLiveSurfaces();}catch(e){try{loadStartHere();loadManagement();}catch(_){} }}catch(e){console.warn(e);toast("Could not complete the handoff. Run the v84 Supabase migration, then try again.","error",5600);}}
 function v84OpenContact(name){switchTab("contacts");setTimeout(()=>{try{const input=document.getElementById("contactsSearch");if(input){input.value=name;input.dispatchEvent(new Event("input",{bubbles:true}));}}catch(e){}},120);}
 function v84RenderAmanda(rows){const card=document.getElementById("v84AmandaGraduationCard"),host=document.getElementById("v84AmandaGraduationList");if(!card||!host)return;const active=rows.filter(r=>r.relationship_owner==="Amanda"&&r.rm_handoff_status!=="complete");card.style.display=active.length?"block":"none";if(!active.length){host.innerHTML="";return;}host.innerHTML=active.map(r=>{const st=r.rm_handoff_status||"pending",meeting=r.rm_handoff_joint_meeting_date?" · joint meeting "+fmtDate(r.rm_handoff_joint_meeting_date):"";return '<div style="border-top:1px solid var(--border-light);padding:8px 0;display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap"><div><div style="font-size:12px;font-weight:800;color:var(--text-1)">'+properCase(r.agent_name)+' <span style="font-size:9px;font-weight:800;border-radius:20px;padding:3px 6px;'+v84StatusStyle(st)+'">'+v84StatusLabel(st)+'</span></div><div style="font-size:10.5px;color:var(--text-3);margin-top:2px">B partner · You stay involved through the transition'+meeting+'.</div></div><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn-sm" data-agent="'+escHtml(r.agent_name)+'" onclick="v84CopyIntro(this.dataset.agent)" style="font-size:10px">Copy 3-way intro</button>'+(st==="pending"?'<button class="btn-sm" data-agent="'+escHtml(r.agent_name)+'" onclick="v84MarkIntroSent(this.dataset.agent)" style="font-size:10px;background:var(--brand);color:#fff">Mark intro sent</button>':'')+'<button class="btn-sm" data-agent="'+escHtml(r.agent_name)+'" onclick="v84MarkJointMeeting(this.dataset.agent)" style="font-size:10px">Joint meeting date</button></div></div>';}).join("");}
-const V106_TIER_TARGETS=DANIEL_TIER_TARGETS.dec;
+const V106_TIER_TARGETS=danielTierMilestone(new Date());
 function v106ExpectedTier(p){const closes=Number(p&&p.closes_past_year||0),leads=Number(p&&p.total_leads_past_year||0);if(closes>=10)return"Channel";if(closes>=4)return"A";if(closes>=2)return"B";if(closes>=1||leads>=1)return"C";return"";}
 function v106OwnerFor(name,data,profile){
   try{if(typeof wp18ResolveOwner==="function"&&data&&data.ownerRecords)return wp18ResolveOwner(name,profile,data.ownerRecords,"");}catch(e){}
@@ -15493,9 +15463,12 @@ window.rmV234AddTransactionRule=addRule;
     if(!p||!p.agent_name)return false;
     const tier=String(p.tier||p.powerbi_level||'').trim().toUpperCase();
     if(tier!=='C')return false;
-    const leadDay=String(p.latest_lead_date||'').slice(0,10);
-    const leadAge=(Date.parse(currentDay+'T12:00:00Z')-Date.parse(leadDay+'T12:00:00Z'))/DAY;
-    if(!Number.isFinite(leadAge)||leadAge<0||leadAge>90)return false;
+    const recent=[p.latest_lead_date,p.latest_close_date].some(value=>{
+      const d=String(value||'').slice(0,10),age=(Date.parse(currentDay+'T12:00:00Z')-Date.parse(d+'T12:00:00Z'))/DAY;
+      return Number.isFinite(age)&&age>=0&&age<=89;
+    });
+    if(!recent)return false;
+    if(/^(builder|builder_rep|builder rep|title|title_rep|title rep)$/i.test(String(p.relationship_type||'')))return false;
     const k=norm(p.agent_name);
     if((owners||[]).some(o=>norm(o.agent_name)===k&&(o.rm==='__REMOVED__'||o.lp==='__REMOVED__')))return false;
     if(p.do_not_contact===true||String(p.display_name||'').trim()==='__HIDDEN__'||/^__/.test(norm(p.agent_name))||/^(inactive|deleted|archived|removed)$/i.test(p.relationship_status||''))return false;
@@ -15585,7 +15558,7 @@ window.rmV234AddTransactionRule=addRule;
       const logs=acts.filter(a=>norm(a.agent_name)===k&&String(a.act_date||'')>=week&&String(a.act_date||'')<=currentDay&&isWeeklyCall(a));
       const connected=logs.some(a=>/positive|connected|answered|spoke|talked|reached|meaningful/i.test(a.outcome||'')&&!/not connected|no answer|voicemail|not reached/i.test(a.outcome||''));
       const relationshipOwner=ownerFor(p.agent_name,owners);
-      rows.push({name:p.agent_name,owner:norm(relationshipOwner)==='nyny'?'Nyny':'Amanda',phone:p.phone||'',tier:p.tier||'',due:!logs.length,waiting:false,connected,attempts:logs.length,lastCall:logs[0]||null});
+      rows.push({name:p.agent_name,owner:norm(relationshipOwner)==='nyny'?'Nyny':'Amanda',phone:p.phone||'',tier:p.tier||'',due:!logs.length,connectionDue:!connected,waiting:false,connected,attempts:logs.length,lastCall:logs[0]||null});
     });
     rows.sort((a,b)=>Number(b.due)-Number(a.due)||a.name.localeCompare(b.name));
     const topic=acts.find(a=>a.act_type==='Weekly Realtor Topic');
@@ -15593,7 +15566,7 @@ window.rmV234AddTransactionRule=addRule;
   }
   window.rmV267GetWeeklyCallState=fetchState;
   function rowHtml(r,i){
-    const status=r.due?'Call needed this week':r.connected?'Reached this week':'Attempted this week · not reached';
+    const status=r.connected?'Meaningful Go-To conversation held':r.due?'Call needed this week':'Attempted · conversation still needed';
     const owner=r.owner==='Nyny'?'Nyny':'Amanda',encoded=encodeURIComponent(r.name);
     return '<div class="v267-row core-'+(r.due?'yellow':'green')+'"><div class="v267-rank">'+(i+1)+'</div><div><div class="v267-name">'+esc(r.name)+'</div><div class="v267-why">'+esc(status)+'</div><div class="v267-meta">'+esc(owner)+(r.phone?' · '+esc(r.phone):' · Phone missing: open Profile to update')+(r.lastCall?' · '+esc(r.lastCall.act_date)+' · '+esc(r.lastCall.outcome||'Call logged'):'')+'</div></div><div class="v267-actions"><select class="v267-owner" aria-label="Relationship owner for '+esc(r.name)+'" data-n="'+encoded+'" data-previous="'+owner+'" onchange="rmV267SetOwner(this.dataset.n,this.value,this)"><option value="Amanda"'+(owner==='Amanda'?' selected':'')+'>Amanda</option><option value="Nyny"'+(owner==='Nyny'?' selected':'')+'>Nyny</option></select>'+(owner==='Nyny'?'<button data-n="'+encoded+'" onclick="rmV267ConfirmOwner(this.dataset.n,this)">Confirm Nyny</button>':'')+'<button class="primary" data-n="'+encoded+'" onclick="rmV267Open(this.dataset.n,\'CALL\')">Log weekly call</button><button data-n="'+encoded+'" onclick="rmV267Update(this.dataset.n)">Profile</button></div></div>';
   }
@@ -15647,10 +15620,10 @@ window.rmV234AddTransactionRule=addRule;
   function render(state){
     const host=queueHost();if(!host)return false;
     const due=state.rows.filter(r=>r.due).length,attempted=state.rows.length-due,reached=state.rows.filter(r=>r.connected).length;
-    host.innerHTML='<div id="v267BuyerAgentQueue"><div class="v267-rule"><div><b>Weekly Realtor Calls · Week of '+esc(state.week)+'</b><span>Review all eligible C agents who sent a lead in the last 90 days and have no active contract. Their current RM owner is shown and can be changed here. Share this week’s sales-training topic. No answer + follow-up text completes this week’s task. It becomes due again next Monday. Attempts and actual conversations are tracked separately.</span></div><button onclick="rmV267RefreshSmartCalls(true)">Refresh</button></div>'+
+    host.innerHTML='<div id="v267BuyerAgentQueue"><div class="v267-rule"><div><b>Weekly Realtor Calls · Week of '+esc(state.week)+'</b><span>Review eligible C partners with a lead or closing in the rolling 90-day window and no active contract. Discuss named buyers, what the agent heard, the Go-To topic and specific help; log the response and dated next action. No answer plus follow-up text completes the attempt task, not the meaningful-conversation goal. The next weekly task begins Monday.</span></div><button onclick="rmV267RefreshSmartCalls(true)">Refresh</button></div>'+
       (!state.snapshotAvailable?'<div class="v267-empty">Active contract snapshot is unavailable. This list is provisional; refresh after the transaction import before calling.</div>':'')+
       '<div class="v267-rule"><div><b>This week’s sales-training topic</b><div>'+esc(state.topic||'No topic saved for this week. Add the topic from sales training before making calls.')+'</div></div><button onclick="rmWeeklySetTopic()">Set weekly topic</button></div>'+
-      '<div class="v267-summary">'+[[state.rows.length,'All eligible agents'],[due,'Still need a call'],[attempted,'Call attempted'],[reached,'Actually reached']].map(x=>'<div class="v267-stat"><strong>'+x[0]+'</strong><span>'+x[1]+'</span></div>').join('')+'</div><div class="v267-section"><div class="v267-section-head"><b>All agents · calls needed first</b><span>'+state.activeContracts+' with active contracts excluded</span></div><div class="v267-list">'+(state.rows.map(rowHtml).join('')||'<div class="v267-empty">No eligible C agents found.</div>')+'</div></div></div>';
+      '<div class="v267-summary">'+[[state.rows.length,'All eligible agents'],[due,'Call attempts due'],[attempted,'Attempt recorded'],[reached,'Meaningful conversations'],[state.rows.length-reached,'Go-To follow-up needed']].map(x=>'<div class="v267-stat"><strong>'+x[0]+'</strong><span>'+x[1]+'</span></div>').join('')+'</div><div class="v267-section"><div class="v267-section-head"><b>All agents · calls needed first</b><span>'+state.activeContracts+' with active contracts excluded</span></div><div class="v267-list">'+(state.rows.map(rowHtml).join('')||'<div class="v267-empty">No eligible C agents found.</div>')+'</div></div></div>';
     return true;
   }
   window.rmWeeklySetTopic=async function(){
@@ -16357,6 +16330,8 @@ async function renderOfficial(force){
     // The scorecard's 20% count is the full active Power BI roster, not the separate 90-day retained subset.
     const activePartners=sourceRows.filter(Boolean),activePartnerCount=total,activePct=Math.min(100,(activePartnerCount/200)*100),activePts=activePct/100*20;
     const target=danielTierMilestone(now),tierScore=danielTierCountScore(counts,target);
+    const operational=window.CoreOperatingPlan?.portfolio(profiles,localDateStr(now));
+    const op=v=>v===null||v===undefined?'Unavailable':String(v);
     const weighted=Math.round((tierScore.total+ratioPts+activePts)*10)/10;
 
     window.rmV429ScoreData={weighted:weighted,tierPoints:tierScore.total,ratioPoints:ratioPts,activePoints:activePts,active:active,activePartners:activePartners,activePartnerCount:activePartnerCount,matchedAgentCount:sourceRows.length,unmatchedAgentCount:Math.max(0,total-sourceRows.length),monthlyLeadCount:monthlyLeadCount,projectedLeadCount:projectedLeadCount,leadsPerActiveAgent:referralRate,ratioTarget:ratioTarget,monthLeads:scoredMonthLeads,syncedMonthLeadCount:scoredMonthLeads.length,counts:counts,total:total,target:target,sourceStamp:(meta&&meta.imported_at?String(meta.imported_at).slice(0,10):'latest synced portfolio')};
@@ -16365,7 +16340,9 @@ async function renderOfficial(force){
       {label:'9/30 Target',Channel:2,A:14,B:21},
       {label:'10/31 Target',Channel:2,A:16,B:24},
       {label:'11/30 Target',Channel:3,A:18,B:27},
-      {label:'12/31 Goal',Channel:4,A:20,B:30}
+      {label:'12/31 Goal',Channel:4,A:20,B:30},
+      {label:'Q1 2027',Channel:2,A:21,B:24},
+      {label:'2027 YE',Channel:5,A:25,B:35}
     ];
     const html='<div class="rm-weighted-head"><div><div class="rm-weighted-kicker">RM SCORECARD · REFERRAL VERIFICATION PENDING</div>'
       +'<div class="rm-weighted-title">Portfolio Scorecard Estimate · Awaiting Data Verification</div><div class="rm-v4-source">50% Tier Growth · 30% Active Agent-to-Lead Ratio · 20% Active Agent Count · source '+E(sourceStamp)+'</div></div>'
@@ -16375,7 +16352,8 @@ async function renderOfficial(force){
       +account('A Partners',counts.A,'rm-account-a',target.A+' current target','A')
       +account('B Partners',counts.B,'rm-account-b',target.B+' current target','B')
       +account('C Partners',counts.C,'rm-account-c','pipeline','C')
-      +account('Active Agents',total,'rm-account-total','current Power BI A/B/C roster','active')+'</div>'
+      +account('Active Agents',total,'rm-account-total','current Power BI A/B/C roster','active')+'</div>'+
+      (operational?'<div class="rm-score-focus" style="padding:12px;border:1px solid #E5DDF0;border-radius:10px;margin:8px 0"><b>2027 operational portfolio · rolling activity</b><div>'+op(operational.active)+' / 200 active · '+op(operational.A)+' / 25 A incl. Channel · '+op(operational.Channel)+' / 5 Channel · '+op(operational.B)+' / 35 B · '+op(operational.AplusB)+' / 60 A+B</div><small>Q1: 21 A incl. 2 Channel and 24 B. Rolling 90-day lead or closing; not the performance roster. '+operational.missingDates+' profiles lack dated activity.</small></div>':'')
       +'<div class="rm-weighted-grid">'
       +metric('Tier Growth · 50%',tierScore.total,50,counts.Channel+' Channel · '+counts.A+' A · '+counts.B+' B','tier')
        +metric('Active Agent-to-Lead · 30%',ratioPts,30,monthlyLeadCount+' active-agent referral leads MTD · '+projectedLeadCount+' projected ÷ '+total+' Power BI A/B/C agents = '+referralRate.toFixed(2)+' leads/agent; 1.15 target, every lead counts including C-tier','leads')
@@ -19293,7 +19271,7 @@ window.v390CopyLeadershipBrief=async function(){
   if(!x||!x.snapshotAvailable){toast('Refresh the shared Power BI report before copying the brief.','error');return;}
   const gap=t=>Math.max(0,Number(x.goals?.[t]||0)-Number(x.tiers?.[t]||0));
   const lines=['Portfolio review with Daniel · '+String(x.snapshotDate||'').slice(0,10),
-    '2026 year-end goals: Channel '+x.tiers.Channel+'/'+x.goals.Channel+' ('+gap('Channel')+' to go); A '+x.tiers.A+'/'+x.goals.A+' ('+gap('A')+' to go); B '+x.tiers.B+'/'+x.goals.B+' ('+gap('B')+' to go).',
+    'Current milestone ('+(x.goals.label||'approved target')+'): Channel '+x.tiers.Channel+'/'+x.goals.Channel+' ('+gap('Channel')+' to go); A '+x.tiers.A+'/'+x.goals.A+' ('+gap('A')+' to go); B '+x.tiers.B+'/'+x.goals.B+' ('+gap('B')+' to go).',
     'Referral activity: '+x.leadsMTD+' leads this month; '+x.active+' active agents; projected monthly leads per agent '+Number(x.projectedRatio||0).toFixed(2)+'.',
     'Health: '+x.red+' red ('+x.redMissingHistory+' with no logged meaningful touch to verify); '+x.yellow+' yellow; '+x.missingNextMove+' without a documented next move.',
     'Tier movement ('+x.period+'): '+x.cToB+' C to B, '+x.bToA+' B to A, '+x.aToChannel+' A to Channel.',
@@ -22154,7 +22132,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 
 
-<script defer src="./ui/core-weekly-review.js?v=4"></script>
+<script defer src="./ui/core-weekly-review.js?v=20261215-final"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.2/dist/umd/supabase.js"></script>
 <script defer src="./ui/shared-relationship-history.js?v=20261208-clean-notes"></script>
 <script defer src="./ui/director-hub.js?v=20261208-partner-intelligence"></script>
