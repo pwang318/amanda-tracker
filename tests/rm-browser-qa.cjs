@@ -268,7 +268,12 @@ async function setup(page){
    assert(layout.sw<=layout.w+2&&layout.items.every(n=>n.right<=layout.vw+2&&n.height>=44),'Primary destinations fit on '+width+'px phone: '+JSON.stringify(layout));
    for(const [route,selector] of [['week','#rmDailyDesk'],['scorecard','#view-scorecard .v254-scorecard-shell'],['log','#rmSimpleLog'],['standard','#rmCorePortfolio']]){
     await nav.locator('[data-rm-main="'+route+'"]').tap();
-    const panel=mobile.locator(selector);await panel.waitFor({state:'visible'});
+    const panel=mobile.locator(selector);
+    if(route==='standard'){
+     const goals=mobile.locator('#view-standard details.rm-compact-disclosure').filter({has:panel});
+     if(await goals.getAttribute('open')===null)await goals.locator(':scope > summary').tap();
+    }
+    await panel.waitFor({state:'visible'});
     assert(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+2&&e.getBoundingClientRect().right<=innerWidth+2),'Mobile '+route+' fits '+width+'px');
    }
    console.log('PASS '+width+'px RM navigation, Today, scorecard, activity and operating standard');
