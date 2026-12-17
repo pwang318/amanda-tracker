@@ -11,8 +11,9 @@ assert(!index.includes('Work Mack’s weekly listing-agent update list.'),'No st
 assert(index.includes("const level=String(r.powerbi_level||r.tier||'').trim().toUpperCase()"),'Tier drilldowns must match Power BI classification');
 assert(daily.includes("window.rmOpenProspectList=openProspectList"),'All prospect links share the verified opener');
 assert(daily.includes("addWorkTile('Daily prospecting'"),'Single Today prospecting action is available');
-assert(daily.includes('New Realtor prospecting · view call list'), 'Single prospect section identifies actual call list');
-assert(daily.includes('<summary>New Realtor prospecting · view call list</summary>'), 'Prospect shortcut must not show an unrelated assignment count');
+// 973966e consolidated prospecting into the single 'Daily prospecting' tile, which opens the verified call list.
+assert(/addWorkTile\('Daily prospecting'[^\n]*/.test(daily)&&daily.includes('openProspectList'),'Single prospect action opens the actual call list');
+assert(/addWorkTile\('Daily prospecting'[^\n]*calls left/.test(daily), 'Prospect shortcut shows the cold-call count, not an unrelated assignment count');
 assert(!daily.includes('New Realtor prospect list <small>Assigned outreach</small>'), 'Legacy misleading zero-count label must be absent');
 assert(daily.includes('id="execMoreMetrics"><summary>'),'Supplementary metric tiles must be accessible');
 assert(daily.includes("categoryRows.push(['Catch-up assignments'"),'Catch-up list remains separate');
@@ -20,10 +21,14 @@ const routes=[];
 const start=daily.indexOf('function openTask(q){'),end=daily.indexOf('function taskList(',start);
 assert(start>=0&&end>start,'Task routing must exist');
 const elements={};
-const element=id=>elements[id]??={hidden:true,before(){},scrollIntoView(){}};
-const openTask=new Function('window','$','safe','openManagementTemplate',daily.slice(start,end)+'return openTask;')({
+// Inert DOM stand-in: known properties are real values; anything else is a harmless callable stub.
+function fakeEl(){const store={hidden:true,innerHTML:'',textContent:'',value:'',style:{},dataset:{}};return new Proxy(store,{get(t,k){if(k in t||typeof k==='symbol')return t[k];return t[k]=fakeFn();}});}
+function fakeFn(){const fn=function(){return fakeEl();};return new Proxy(fn,{get(t,k){if(k in t)return t[k];return t[k]=fakeFn();}});}
+const element=id=>elements[id]??=fakeEl();
+// The sliced region also registers a delegated click listener; give it an inert document.
+const openTask=new Function('window','$','safe','openManagementTemplate','document',daily.slice(start,end)+'return openTask;')({
  openContactModal:name=>routes.push('agent:'+name),
-},element,String,(type,q)=>routes.push(type+':'+q.agent_name));
+},element,String,(type,q)=>routes.push(type+':'+q.agent_name),{addEventListener(){},createElement:()=>fakeEl()});
 const makeHost=()=>{const controls={};return {innerHTML:'',querySelector:id=>(controls[id]||={onclick:null})}};
 const home=makeHost(),scorePage=makeHost();
 const model={
@@ -53,7 +58,9 @@ const helpers=new Function('window','document','esc','console',score.slice(helpe
  const live=helpers.liveScoreFromNative();
  assert(Math.abs(live.total-62.325)<0.02,'Roadmap must use the actual weighted score formula');
  helpers.renderPathTo85(live);
- assert(scorePage.innerHTML.includes('113'),'Scenario must correctly calculate projected leads for 85%+');
+ // Scorecard rule (Dec 2026): 80% minimum performance and 100 monthly referred leads.
+ assert(/86 referrals would reach 80%/.test(scorePage.innerHTML.replace(/<[^>]+>/g,'')),'Scenario must calculate projected leads for the 80% threshold');
+ assert(scorePage.innerHTML.includes('Monthly referral minimum: 100'),'100 monthly referred leads minimum is shown');
  assert.equal(home.innerHTML,'','The roadmap appears on Scorecard only');
  scorePage.querySelector('[data-rm85-action="growth"]').onclick();
  scorePage.querySelector('[data-rm85-action="prospects"]').onclick();
