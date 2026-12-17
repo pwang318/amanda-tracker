@@ -20,9 +20,7 @@ assert.ok(/class="rx-tile[^]*data-rx=/.test(ui));
 // Placement: inside Protect and grow, never above Must complete; no reconciliation admin on Today.
 assert.ok(/protect and grow/i.test(ui.slice(ui.indexOf('function place'),ui.indexOf('function section'))));
 assert.ok(!/rmExecutionPlan'\)/.test(ui.slice(ui.indexOf('function section'),ui.indexOf('function paint'))),'section is not prepended to the plan');
-const rp=ui.slice(ui.indexOf('function runPanel'),ui.indexOf('function table'));
-assert.ok(rp.includes('hubOpen()')&&rp.includes("$('directorHub').prepend"),'manual reconciliation lives only in the unlocked Director Hub');
-assert.ok(!rp.includes('rmReactivationToday'),'reconciliation panel is not attached to Amanda Today');
+['runPanel','R.reconcile(','autoRunIfNew','rmReactExecute','rmReactPreview','Run reconciliation'].forEach(x=>assert.ok(!ui.includes(x),'no reconciliation control or trigger in the RM tracker: '+x));
 // Card fields and actions.
 ['Phone · Email','Previous LP','Historical production','Latest referral · closing','Previous conversation history','Reason for reactivation','Recommended strategy','Next required action','Follow-up date','>Call<','>Text<','>Email<','Edit contact','Log conversation'].forEach(t=>assert.ok(ui.includes(t),t));
 // LP reintroduction requires readiness, and readiness requires a meaningful conversation.
@@ -60,6 +58,6 @@ assert.equal(R.plan(ctx,{index:R.buildReportIndex(['X'])},{today:'2026-12-08'}).
 // Malformed or partial uploads never trigger mass reassignment.
 assert.equal(R.validateReport({headers:['Agent'],index:R.buildReportIndex(['A'])},null,{}).ok,false);
 assert.equal(R.validateReport({index:R.buildReportIndex(Array.from({length:60},(_,i)=>'N'+i+' Z'))},{named:140},{}).ok,false);
-const big={assignments:Array.from({length:10},(_,i)=>({agent_name:'P'+i+' Q',lp:'Gavin'})),profiles:[],leads:[],ledger:[],openTasks:[]};
+const big={assignments:Array.from({length:10},(_,i)=>({agent_name:'P'+i+' Q',lp:'Gavin'})),profiles:Array.from({length:10},(_,i)=>({agent_name:'P'+i+' Q',relationship_type:'realtor'})),leads:[],ledger:[],openTasks:[]};
 assert.ok(R.plan(big,{index:R.buildReportIndex(['X Y'])},{today:'2026-12-08'}).blocked,'more than 60% of LP relationships cannot move in one run');
 console.log('rm reactivation tests passed');

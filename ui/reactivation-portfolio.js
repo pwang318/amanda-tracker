@@ -1,10 +1,9 @@
 /*
- * Amanda · Reactivation on the Today page (inside "Protect and grow"), plus the Director Hub's
- * manual Power BI reconciliation control.
+ * Amanda · Reactivation on the Today page (inside "Protect and grow").
  * Data comes from the shared reconciliation ledger (ui/powerbi-reactivation.js). Reactivation counts
  * are kept apart from production, recovery, prospecting and strategic partner counts on purpose.
- * Amanda never sees reconciliation administration: agents arrive here automatically after each
- * complete Power BI upload.
+ * Amanda never sees or runs reconciliation: agents arrive here after the LP tracker verifies a
+ * Power BI upload and the database applies each eligible transfer (see ui/powerbi-reactivation.js).
  */
 (function(){
  'use strict';
@@ -301,48 +300,9 @@
   }catch(e){b.disabled=false;msg.style.color='#b0452c';msg.textContent=e.message||String(e);}
  }
 
- /* Director Hub only (PIN-unlocked): review and run the reconciliation manually. */
- function hubOpen(){const hub=$('directorHub');return !!(hub&&!hub.hidden&&!$('dhPin')&&hub.offsetParent!==null);}
- function runPanel(){
-  const existing=$('rmReactRun');
-  if(!hubOpen()){if(existing)existing.remove();return;}
-  if(existing)return;css();
-  const box=document.createElement('section');box.id='rmReactRun';
-  box.innerHTML='<div class="rx-title" style="font-weight:800;font-size:15px;color:#24144f">Power BI → Reactivation reconciliation</div><div style="font-size:12px;color:#6d6280;margin:3px 0 8px">Runs automatically after every complete Power BI upload. Use this to preview or re-run it manually.</div><button type="button" id="rmReactPreview" style="border:1px solid #cfc3e6;background:#fff;border-radius:9px;padding:7px 11px;font-weight:800;font-size:11.5px;cursor:pointer">Preview</button> <button type="button" id="rmReactExecute" disabled style="border:1px solid #66547e;background:#66547e;color:#fff;border-radius:9px;padding:7px 11px;font-weight:800;font-size:11.5px;cursor:pointer">Run reconciliation</button><div id="rmReactRunOut" style="margin-top:8px"></div>';
-  $('directorHub').prepend(box);
-  $('rmReactPreview').onclick=()=>run(true);$('rmReactExecute').onclick=()=>run(false);
- }
- function table(o){
-  const p=o.plan,after=o.verifiedAfter||p.after;
-  const rows=R.LPS.map(l=>'<tr><td>'+l+'</td><td>'+p.before[l]+'</td><td>'+after[l]+'</td></tr>').join('');
-  const list=(arr,f)=>arr.length?'<ul>'+arr.map(f).join('')+'</ul>':'<p>None</p>';
-  return (o.check.errors.length?'<p style="color:#b0452c"><b>Not run:</b> '+o.check.errors.map(esc).join('<br>')+'</p>':'')+(p.blocked?'<p style="color:#b0452c">'+esc(p.blocked)+'</p>':'')+
-  '<div style="font-size:12px">Report: '+o.report.size+' named agents'+(o.report.asOf?' · activity through '+fmt(o.report.asOf):'')+'</div>'+
-  '<table><tr><th>Portfolio</th><th>Before</th><th>After</th></tr>'+rows+'<tr><td><b>Total LP</b></td><td><b>'+p.lpTotal+'</b></td><td><b>'+(o.verifiedTotal!=null?o.verifiedTotal:p.lpTotalAfter)+'</b></td></tr><tr><td>Amanda · Reactivation (this run)</td><td></td><td>'+(o.result?o.result.moved:p.moves).filter(m=>m.route!=='director').length+'</td></tr><tr><td>Nyny · strategic (this run)</td><td></td><td>'+(o.result?o.result.moved:p.moves).filter(m=>m.route==='director').length+'</td></tr></table>'+
-  '<details open><summary>'+(o.result?'Transferred':'Will transfer')+' ('+(o.result?o.result.moved.length:p.moves.length)+')</summary>'+list(o.result?o.result.moved:p.moves,m=>'<li>'+esc(m.name)+' · '+esc(m.previous_lp||m.lp)+' → Unassigned · RM '+esc(m.previous_rm||m.rm||'—')+' → '+esc(m.new_rm||m.newRm)+(m.route==='director'?' (strategic)':' · outreach '+fmt(m.task_date))+(m.archived?' · archived':'')+'</li>')+'</details>'+
-  '<details open><summary>Duplicate records merged ('+(p.duplicates||[]).reduce((n,d)=>n+d.retire.length,0)+')</summary>'+list((p.duplicates||[]).flatMap(d=>d.retire.map(r=>({r,keep:d.keep}))),x=>'<li>'+esc(x.r.agent_name)+' ('+esc(x.r.lp)+') → merged into '+esc(x.keep.agent_name)+' ('+esc(x.keep.lp)+')</li>')+'</details>'+
-  '<details><summary>Protected ('+p.protected.length+')</summary>'+list(p.protected,m=>'<li>'+esc(m.name)+' ('+esc(m.lp)+'): '+esc(m.reasons.join('; '))+'</li>')+'</details>'+
-  '<details><summary>Name matches to confirm ('+p.uncertain.length+')</summary>'+list(p.uncertain,m=>'<li>'+esc(m.name)+' ('+esc(m.lp)+'): '+esc(m.note)+'</li>')+'</details>'+
-  (o.result&&(o.result.errors.length||o.result.skipped.length)?'<details open><summary>Issues ('+(o.result.errors.length+o.result.skipped.length)+')</summary>'+list(o.result.errors.concat(o.result.skipped),m=>'<li>'+esc(m.name)+': '+esc(m.error||m.why)+'</li>')+'</details>':'');
- }
- const strategicCheck=(name,p)=>{try{return typeof wp18StrategicLabel==='function'&&wp18StrategicLabel(name,p||{})?'Strategic partner ('+wp18StrategicLabel(name,p||{})+')':'';}catch(e){return '';}};
- async function run(dry){
-  const out=$('rmReactRunOut'),exe=$('rmReactExecute');out.textContent=dry?'Comparing assignments with the latest Power BI upload…':'Running reconciliation…';exe.disabled=true;
-  try{
-   const o=await R.reconcile(api,{dryRun:dry,strategicCheck});
-   out.innerHTML=table(o);
-   if(dry){exe.disabled=!(o.check.ok&&!o.plan.blocked&&o.plan.moves.length);const toA=o.plan.moves.filter(m=>m.route!=='director').length;exe.textContent='Run reconciliation ('+toA+' to Amanda, '+(o.plan.moves.length-toA)+' to Nyny)';}
-   else{exe.textContent='Done';await load(true);paint();}
-  }catch(e){out.innerHTML='<p style="color:#b0452c">'+esc(e.message||String(e))+'</p>';}
- }
-
- let autoTried=false;
- async function auto(){
-  if(autoTried)return;autoTried=true;
-  try{const o=await R.autoRunIfNew(api,{strategicCheck});if(o&&o.result){console.info('Power BI reactivation reconciliation ran automatically',o.result);await load(true);paint();}}
-  catch(e){console.warn('Automatic Power BI reconciliation skipped:',e.message);}
- }
- async function refresh(force){await load(force);paint();runPanel();}
+ /* Reconciliation is a Director/system responsibility: it runs only in the LP tracker after a verified
+    Power BI upload (core/reactivation-hook.js). Amanda's tracker never plans or runs it. */
+ async function refresh(force){await load(force);paint();}
  let observed=null;
  function watchGrid(){
   const grid=$('execCategoryGrid');if(!grid||observed===grid)return;observed=grid;
@@ -350,7 +310,7 @@
  }
  function tick(){
   if(document.hidden)return;
-  runPanel();watchGrid();
+  watchGrid();
   if(document.body.dataset.rmTab==='week'||$('view-week')?.classList.contains('active')){const box=$('rmReactivationToday');if(!box||!box.isConnected||!box.innerHTML)paint();else place(box);if(Date.now()-state.at>120000)refresh(false);}
  }
  document.addEventListener('click',ev=>{
@@ -359,7 +319,7 @@
   if(t.dataset.rxOne){drawer('today',t.dataset.rxOne);return;}
   drawer(t.dataset.rx);
  });
- window.rmReactivation={refresh,load,state:()=>state,open:drawer,run,todayFive};
- const start=()=>{refresh(true);setInterval(tick,2000);setTimeout(auto,20000);};
+ window.rmReactivation={refresh,load,state:()=>state,open:drawer,todayFive};
+ const start=()=>{refresh(true);setInterval(tick,2000);};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();

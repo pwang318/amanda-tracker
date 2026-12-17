@@ -6,7 +6,7 @@ function setup({read,portfolio,morning=async()=>({rows:[{Category:'Follow-up','A
  const ctx={console:{warn(){}},AbortController,setTimeout:(fn,ms)=>{const id=setTimeout(fn,ms/1000);id.unref();return id},clearTimeout,document:{hidden:true},
   $:id=>els[id],window:{rmV440GetPortfolioData:portfolio,rmV462LoadMorningRows:morning},
   sbFetch:read,COACHING_START:'2026-11-09',iso:()=> '2026-12-08',addDays:()=> '2026-12-29',mount(){},activeFor(){return []},render(){paints.push({activities:[...ctx.activities],queue:[...ctx.queue],fullVerified:ctx.fullVerified,work:[...ctx.fullWork]})},
-  paintWaiting(){},refreshBusinessResults:async()=>{},blocks:[],activities:[],queue:[],completedQueue:[],sourceWarnings:[],supplementVerified:{},supplementDay:null,fullWork:[],fullVerified:false,loaded:false,working:false,lastVerifiedRefresh:null};
+  paintWaiting(){},refreshBusinessResults:async()=>{},blocks:[],activities:[],queue:[],completedQueue:[],outreachProfiles:[],sourceWarnings:[],supplementVerified:{},supplementDay:null,fullWork:[],fullVerified:false,loaded:false,working:false,lastVerifiedRefresh:null};
  vm.createContext(ctx);
  // Use a controlled substitute for the DOM painter; test the same actual refresh orchestration.
  const block=src.slice(start,end).replace(/function paintWaiting\([\s\S]*?\nfunction refresh\(/,'function refresh(');
