@@ -118,7 +118,7 @@ function freshLine(){const f=freshness();return '<p class="fresh">Velocify refer
 let current='home';
 function buildShell(){
   if(document.getElementById('rm27Nav'))return;
-  document.body.classList.add('rm27');
+  document.body.classList.add('rm27-on');
   const nav=document.createElement('nav');nav.id='rm27Nav';nav.setAttribute('aria-label','RM Tracker');
   nav.innerHTML=TABS.map(([k,l])=>'<button type="button" data-rm27tab="'+k+'">'+esc(l)+(k==='daily'?'<span class="rm27-count" id="rm27DailyCount" hidden></span>':'')+'</button>').join('');
   const crumb=document.createElement('div');crumb.id='rm27Crumb';
@@ -131,6 +131,9 @@ function buildShell(){
   const orig=window.switchTab;
   window.switchTab=function(name){const r=orig.apply(this,arguments);try{syncNav(document.body.getAttribute('data-rm-tab')||name);}catch(e){}return r;};
   document.addEventListener('click',onClick);
+  // Keep the protected Director Hub entry (PIN-gated) reachable: move it from the hidden legacy nav into this bar.
+  const adopt=()=>{const d=document.getElementById('directorHubNav');if(d&&d.parentNode!==nav){d.style.cssText='';d.className='rm27-dh';nav.appendChild(d);}return !!d;};
+  if(!adopt()){let n=0;const t=setInterval(()=>{if(adopt()||++n>60)clearInterval(t);},500);}
 }
 function syncNav(name){
   const prim=String(name).startsWith('rm27')?name.slice(4):LEGACY_PARENT[name]||null;

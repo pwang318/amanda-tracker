@@ -261,20 +261,27 @@ async function setup(page){
   console.log('PASS compact native logging, straightforward booking, held meeting with optional follow-up, and mobile layout');
   for(const width of [320,390,430]){
    await mobile.setViewportSize({width,height:844});
-   const nav=mobile.locator('.tabs.rmGroupedNav');
+   // 2027 redesign: five primary tabs replace the grouped legacy nav; every legacy workspace stays reachable from its area.
+   const nav=mobile.locator('#rm27Nav');
    await nav.waitFor({state:'visible'});
-   const layout=await nav.evaluate(el=>({w:el.clientWidth,sw:el.scrollWidth,items:[...el.querySelectorAll(':scope > [data-rm-main]')].filter(n=>n.getBoundingClientRect().width>0).map(n=>({key:n.dataset.rmMain,width:n.getBoundingClientRect().width,right:n.getBoundingClientRect().right,height:n.getBoundingClientRect().height})),vw:innerWidth}));
-   for(const key of ['week','log','tuesday','portfolio','contacts','pipeline','scorecard','standard'])assert(layout.items.some(n=>n.key===key),'Primary workspace '+key+' present');
-   assert(layout.sw<=layout.w+2&&layout.items.every(n=>n.right<=layout.vw+2&&n.height>=44),'Primary destinations fit on '+width+'px phone: '+JSON.stringify(layout));
-   for(const [route,selector] of [['week','#rmDailyDesk'],['scorecard','#view-scorecard .v254-scorecard-shell'],['log','#rmSimpleLog'],['standard','#rmCorePortfolio']]){
-    await nav.locator('[data-rm-main="'+route+'"]').tap();
+   const layout=await nav.evaluate(el=>({w:el.clientWidth,sw:el.scrollWidth,vw:innerWidth,items:[...el.querySelectorAll('[data-rm27tab]')].map(n=>({key:n.dataset.rm27tab,right:n.getBoundingClientRect().right,height:n.getBoundingClientRect().height}))}));
+   assert.deepEqual(layout.items.map(n=>n.key),['home','directory','retention','daily','reporting'],'Exactly five primary tabs');
+   assert(layout.sw<=layout.w+2&&layout.items.every(n=>n.right<=layout.vw+2&&n.height>=44),'Primary tabs fit on '+width+'px phone: '+JSON.stringify(layout));
+   for(const [area,route,selector] of [['daily','week','#rmDailyDesk'],['reporting','scorecard','#view-scorecard .v254-scorecard-shell'],['daily','log','#rmSimpleLog'],['reporting','standard','#rmCorePortfolio']]){
+    await nav.locator('[data-rm27tab="'+area+'"]').tap();
+    const entry=mobile.locator('#view-rm27'+area+' [data-legacy="'+route+'"]').first();
+    await mobile.locator('#view-rm27'+area+' [data-legacy="'+route+'"]').first().waitFor({state:'attached'});
+    const holder=mobile.locator('#view-rm27'+area+' details:has([data-legacy="'+route+'"])');
+    if(await holder.count()&&await holder.first().getAttribute('open')===null)await holder.first().locator(':scope > summary').tap();
+    await entry.tap();
     const panel=mobile.locator(selector);
     if(route==='standard'){
      const goals=mobile.locator('#view-standard details.rm-compact-disclosure').filter({has:panel});
      if(await goals.getAttribute('open')===null)await goals.locator(':scope > summary').tap();
     }
     await panel.waitFor({state:'visible'});
-    assert(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+2&&e.getBoundingClientRect().right<=innerWidth+2),'Mobile '+route+' fits '+width+'px');
+    const fit=await panel.evaluate(e=>({sw:e.scrollWidth,cw:e.clientWidth,r:e.getBoundingClientRect().right,vw:innerWidth,doc:document.documentElement.scrollWidth,wide:[...e.querySelectorAll('*')].filter(x=>x.getBoundingClientRect().right>e.getBoundingClientRect().right+1||x.scrollWidth>x.clientWidth+2&&x.clientWidth>0).slice(0,4).map(x=>x.tagName+'#'+x.id+'.'+x.className+':'+Math.round(x.getBoundingClientRect().right)+':'+x.textContent.slice(0,40))}));
+    assert(fit.sw<=fit.cw+2&&fit.r<=fit.vw+2,'Mobile '+route+' fits '+width+'px '+JSON.stringify(fit));
    }
    console.log('PASS '+width+'px RM navigation, Today, scorecard, activity and operating standard');
   }
