@@ -82,7 +82,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('independent owners persisted',saved&&saved.owners==='2');
   const plan=(await pool.query("select status from rm_business_plans where agent_key=rm2027_key($1)",[target.agent_name])).rows[0];
   check('business planning action updated planning status',plan&&plan.status==='invited',plan&&plan.status);
-  const cs=(await pool.query("select recovery_status, reduced_activity_reason from rm_recovery_cases where agent_name=$1 and closed_at is null",[target.agent_name])).rows[0];
+  const cs=(await pool.query("select recovery_status, reduced_activity_reason from rm_recovery_cases where rm2027_key(agent_name)=rm2027_key($1) and closed_at is null",[target.agent_name])).rows[0];
   check('critical case progressed with documented reason',cs&&cs.recovery_status!=='action_needed'&&cs.reduced_activity_reason==='Market slowdown',cs&&JSON.stringify(cs));
   // history survives refresh
   await p.reload();await p.waitForFunction(()=>window.RM2027&&window.RM2027.state.loaded,null,{timeout:60000});
