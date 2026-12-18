@@ -138,7 +138,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   for(const h of ['Tier goals','Tier pipeline','New partner ramp','Loan partner coverage','Agent voice','Workload by relationship manager'])check('retention shows '+h,rtext.includes(h.toUpperCase())||rtext.includes(h));
   // tier pipeline thresholds from data
   const tp=await p.evaluate(()=>{const s=window.RM2027.state;const c=(s.data.config||[]).find(x=>x.key==='tier_min_closings');return c&&c.value;});
-  check('tier cut-offs come from config (A 4, B 2)',tp&&tp.A===4&&tp.B===2,JSON.stringify(tp));
+  check('tier cut-offs come from config (Channel 10, A 4, B 2)',tp&&tp.A===4&&tp.B===2&&tp.Channel===10,JSON.stringify(tp));
   // workload: no owner has more than the daily cap of system first steps on any future day
   const cap=await pool.query("select max(n) m from (select owner,due_date,count(*) n from rm_next_actions where status='open' and due_date>current_date and (idempotency_key like 'case:%:initial' or idempotency_key like 'case:%:director') group by 1,2) x");
   check('first steps phased at or below 8 per owner per business day',Number(cap.rows[0].m||0)<=8,'max '+cap.rows[0].m);

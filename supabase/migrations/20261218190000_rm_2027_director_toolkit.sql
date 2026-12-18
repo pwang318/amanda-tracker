@@ -7,7 +7,7 @@
 insert into public.rm_retention_config(key,value) values
   ('first_steps_per_day','8'::jsonb),
   ('lp_roster','["Gavin","Isaak","Karen","Osgood","Said"]'::jsonb),
-  ('tier_min_closings','{"A":4,"B":2}'::jsonb),
+  ('tier_min_closings','{"Channel":10,"A":4,"B":2}'::jsonb),
   ('daily_goals','{"cold_calls":25,"conversations":8,"new_meetings":1,"break_bread":1}'::jsonb),
   ('holidays','["2026-12-24","2026-12-25","2026-12-31","2027-01-01","2027-01-18","2027-02-15","2027-05-31","2027-06-18","2027-07-05","2027-09-06","2027-10-11","2027-11-11","2027-11-25","2027-11-26","2027-12-24","2027-12-31"]'::jsonb)
 on conflict (key) do nothing;
