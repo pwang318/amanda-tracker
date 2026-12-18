@@ -44,7 +44,11 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('active tile opens matching records',(await p.$$eval('#rm27Drawer tbody tr',r=>r.length))===Number(db.a));await p.click('#rm27Drawer [data-close]');
   await p.selectOption('[data-scope]','mine');await p.waitForTimeout(300);
   check('Home shows Must do today (transaction calls, campaign touches, follow-ups)',await p.$eval('#view-rm27home .card.mustdo',e=>/Must do today/.test(e.innerText)).catch(()=>false));
-  check('Today board worklist loads into Daily Work',await p.evaluate(()=>!window.RM2027.state.err.morning&&Array.isArray((window.RM2027.state.data.morning||{}).rows)));
+  check('Today board worklist loads into Daily Work',await p.evaluate(()=>{const M=window.RM2027.state.data.morning;return !window.RM2027.state.err.morning&&!!M&&!!M.exec&&M.exec.loaded&&Array.isArray(M.tx.calls);}));
+  check('must-do matches the Today board exactly (no completed or pre-cutoff items)',await p.evaluate(()=>{const M=window.RM2027.state.data.morning,E=M.exec,w=window.RM2027.worklist('Amanda');
+    const n=g=>w.filter(i=>i.g===g&&i.legacy).length;
+    const bad=w.some(i=>i.legacy&&(!i.agent||/^none\b/i.test(i.agent)));
+    return n('transaction')===M.tx.calls.length&&n('weekly')===E.weekly.length&&!bad&&w.filter(i=>i.legacy&&i.g!=='transaction'&&i.g!=='weekly'&&!i.react).every(i=>!i.due||i.due>='2026-12-07'||i.g==='campaign');}),'tx '+0);
   await p.selectOption('[data-scope]','team');await p.waitForTimeout(300);
   // info control
   await p.click('#view-rm27home [data-info="active"]');check('info control explains metric/source/exclusions/refresh',await p.$eval('#view-rm27home .pop',e=>/How it is calculated/.test(e.innerText)&&/Exclusions/.test(e.innerText)&&/Last successful refresh/.test(e.innerText)));

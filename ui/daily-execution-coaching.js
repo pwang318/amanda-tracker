@@ -553,6 +553,12 @@ let rmTxnCache=null,rmTxnCacheTime=0,rmTxnFetch=null;
 const rmTxnTag=(notes,key)=>{const match=String(notes||'').match(new RegExp('\\['+key+':([^\\]]*)\\]','i'));return match?match[1].trim():''};
 const rmTxnKey=val=>String(val||'').trim().toLowerCase().replace(/\s+/g,' ');
 const rmTxnValidName=val=>{const n=rmTxnKey(val).replace(/[^a-z0-9]/g,'');return Boolean(n)&&!['none','nonenone','na','null','unknown','tbd','fsbo','unrepresented','noagent'].includes(n)};
+// Outstanding imported CTC / new-contract calls (same completion rules as the Today board counters).
+if(typeof window!=='undefined')window.rmReadOpenTransactionCalls=async function(force=false){
+ const state=await rmReadLatestTransactions(force);const out=[];
+ for(const kind of ['contract','ctc'])for(const f of (state[kind]&&state[kind].files)||[])for(const r of f.roles||[])if(!r.done)out.push({kind,agent:r.agent,role:r.role,client:f.client,property:f.property,closeDate:f.closeDate,id:f.id});
+ return {calls:out,summary:{ctc:state.ctc&&{count:state.ctc.count,outstanding:state.ctc.outstanding},contract:state.contract&&{count:state.contract.count,outstanding:state.contract.outstanding}}};
+};
 async function rmReadLatestTransactions(force=false){
  if(rmTxnFetch)return rmTxnFetch;
  if(!force&&rmTxnCache&&Date.now()-rmTxnCacheTime<45000)return rmTxnCache;
@@ -1595,6 +1601,13 @@ function render(){
  $('execSecondaryMetrics').innerHTML=metricRows.filter(x=>!mainMetricKeys.has(x[2])&&!outcomeKeys.has(x[2])).map(metricMarkup).join('');
  detailGroups=sections.concat(categoryRows);
  detailGroups.push(exactPlans);
+ // Read-only publication of the exact open work this board shows, so other views (RM 2027 Home/Daily Work)
+ // display the same items and never resurface work this board already treats as complete.
+ try{
+  window.rmExecOpenWork={date:d,loadedAt:Date.now(),loaded,verified:{...supplementVerified},warnings:sourceWarnings.slice(),
+   overdue:savedLate.slice(),review:reviewLate.slice(),dueToday:need.slice(),weekly:weekly.slice(),campaigns:categoryRows[0][1].slice()};
+  window.dispatchEvent(new CustomEvent('rm-exec-open-work'));
+ }catch(e){}
  const campaignShortcut=$('execCampaignShortcut');
  const campaignShortcutStatus=$('execCampaignShortcutStatus');
  if(campaignShortcut&&campaignShortcutStatus){

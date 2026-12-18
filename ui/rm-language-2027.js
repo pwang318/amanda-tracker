@@ -39,7 +39,7 @@
     return out;
   }
   /* Caveat / disclaimer sentences are dropped from what is displayed (stored text is unchanged). */
-  const DISCLAIMER=/have a real conversation|compliance review|need(?:s)? compliance|not proof|is not reactivation|never guess|no fake|not a real (?:zero|0)|nothing shown is a real|do not delete the (?:record|agent)|never deletes|not a weekly call|conversations? alone never|never by a conversation|does not verify retention|not a completed contact|is not a confirmed contact|not a separate commitment was closed|not proof of causation|leave blank unless|only what the realtor|shared voluntarily|without compliance/i;
+  const DISCLAIMER=/have a real conversation|attempts, not reactivation|not reactivation|attempts, not a|compliance review|need(?:s)? compliance|not proof|is not reactivation|never guess|no fake|not a real (?:zero|0)|nothing shown is a real|do not delete the (?:record|agent)|never deletes|not a weekly call|conversations? alone never|never by a conversation|does not verify retention|not a completed contact|is not a confirmed contact|not a separate commitment was closed|not proof of causation|leave blank unless|only what the realtor|shared voluntarily|without compliance/i;
   function clean(s){
     if(!s||!DISCLAIMER.test(s))return s;
     const bits=String(s).split(/((?<=[.;!?])\s+|\s+·\s+)/); // keep separators
