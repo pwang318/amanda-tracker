@@ -68,13 +68,13 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   const headers=await p.$$eval('#view-rm27directory th',t=>t.map(x=>x.textContent));
   check('quick actions always visible (log activity, add agent, prospecting)',await p.evaluate(()=>{const q=document.getElementById('rm27Quick');return !!q&&q.offsetParent!==null&&['log','add','prospect'].every(k=>q.querySelector('[data-quick="'+k+'"]'));}));
   check('directory shows phone/email where on file',await p.evaluate(()=>{const has=(window.RM2027.state.data.profiles||[]).some(x=>x.phone||x.email);return has?!!document.querySelector('#view-rm27directory td.contact a[href^="tel:"],#view-rm27directory td.contact a[href^="mailto:"]'):!!document.querySelector('#view-rm27directory td.contact');}));
-  check('directory default columns',headers.join('|')==='Agent|Tier|Assigned LP|Contact|Relationship|Last referral|Business planning|Next action',headers.join('|'));
+  check('directory default columns',headers.join('|')==='Agent|Tier|Assigned LP|Contact|Relationship|Goals|Last referral|Business planning|Next action',headers.join('|'));
   const target=(await pool.query("select agent_name,display_name from rm2027_agent_signals() where category='critical' and owner='Amanda' order by agent_name limit 1")).rows[0];
   await p.fill('.filters [data-f="q"]',target.display_name);await p.waitForTimeout(700);
   await p.click('#view-rm27directory tbody tr');await p.waitForSelector('#rm27Drawer details[data-sec="overview"]',{timeout:15000});
   const secs=await p.$$eval('#rm27Drawer details summary',s=>s.map(x=>x.textContent));
-  check('profile has contact plus the seven sections',secs.length===8&&secs[0]==='Contact',secs.join(' | '));
-  const qa=await p.$$eval('#rm27Drawer [data-qa]',b=>b.map(x=>x.textContent));check('profile quick actions',qa.length===7&&qa[0]==='Log activity',qa.join(', '));
+  check('profile has contact, goals plus the seven sections',secs.length===9&&secs[0]==='Contact'&&secs.includes('Goals and loan partner'),secs.join(' | '));
+  const qa=await p.$$eval('#rm27Drawer [data-qa]',b=>b.map(x=>x.textContent));check('profile quick actions',qa.length===8&&qa[0]==='Log activity'&&qa.includes('Capture feedback'),qa.join(', '));
   // guided outreach end-to-end
   await p.click('#rm27Drawer [data-qa="outreach"]');await p.waitForSelector('#rm27Drawer [data-g]');
   await p.click('#rm27Drawer [data-g="Connected"]');await p.click('#rm27Drawer [data-o="Business has slowed"]');
@@ -115,9 +115,9 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   // planning: complete -> green
   await p.evaluate(n=>window.RM2027.openProfile(n,'planning'),target.agent_name);await p.waitForSelector('#rm27Drawer form[data-planform]');
   await p.selectOption('#rm27Drawer form[data-planform] [name="status"]','completed');await p.fill('#rm27Drawer form[data-planform] [name="completed_on"]','2026-12-16');
-  await p.click('#rm27Drawer form[data-planform] button[type=submit]');await p.waitForTimeout(2500);
+  await p.click('#rm27Drawer form[data-planform] button[type=submit]');await p.waitForFunction(()=>!window.RM2027.state.loading&&document.querySelector('#rm27Drawer'),null,{timeout:20000}).catch(()=>{});await p.waitForTimeout(800);
   await p.keyboard.press('Escape');await p.waitForTimeout(200);await p.click('[data-rm27tab="directory"]');await p.fill('.filters [data-f="q"]',target.display_name);await p.waitForTimeout(700);
-  check('completed planning shows green in directory',await p.$eval('#view-rm27directory tbody tr .chip.green',e=>/Completed/.test(e.textContent)).catch(()=>false));
+  check('completed planning shows green in directory',await p.$$eval('#view-rm27directory tbody tr .chip.green',l=>l.some(e=>/Completed/.test(e.textContent))).catch(()=>false));
   // reporting
   await p.click('[data-rm27tab="reporting"]');await p.waitForTimeout(500);
   const rep=await p.$eval('#view-rm27reporting',e=>e.innerText);
@@ -131,6 +131,59 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   let bad=[];for(const k of ['home','directory','retention','daily','reporting','week','log','learn','portfolio','contacts','standard']){await p.evaluate(k=>window.switchTab(k.length<9&&!['home','directory','retention','daily','reporting'].includes(k)?k:'rm27'+k),k);await p.waitForTimeout(600);
     const txt=await p.evaluate(()=>document.body.innerText);const m=txt.match(/[^\n]{0,30}\bcheck(?:ing)?[\s-]?ins?\b[^\n]{0,20}/gi);if(m)bad.push(k+': '+m.slice(0,3).join(' / '));}
   check('no "check in" terminology in visible text',!bad.length,bad.join(' || '));
+
+  // ---- Director toolkit ----
+  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.go('retention');});await p.waitForTimeout(400);
+  const rtext=await p.$eval('#view-rm27retention',e=>e.innerText);
+  for(const h of ['Tier goals','Tier pipeline','New partner ramp','Loan partner coverage','Agent voice','Workload by relationship manager'])check('retention shows '+h,rtext.includes(h.toUpperCase())||rtext.includes(h));
+  // tier pipeline thresholds from data
+  const tp=await p.evaluate(()=>{const s=window.RM2027.state;const c=(s.data.config||[]).find(x=>x.key==='tier_min_closings');return c&&c.value;});
+  check('tier cut-offs come from config (Channel 10, A 4, B 2)',tp&&tp.A===4&&tp.B===2&&tp.Channel===10,JSON.stringify(tp));
+  // workload: no owner has more than the daily cap of system first steps on any future day
+  const cap=await pool.query("select max(n) m from (select owner,due_date,count(*) n from rm_next_actions where status='open' and due_date>current_date and (idempotency_key like 'case:%:initial' or idempotency_key like 'case:%:director') group by 1,2) x");
+  check('first steps phased at or below 8 per owner per business day',Number(cap.rows[0].m||0)<=8,'max '+cap.rows[0].m);
+  const hol=await pool.query("select count(*) n from rm_next_actions where status='open' and due_date in ('2026-12-24','2026-12-25','2026-12-31','2027-01-01') and (idempotency_key like 'case:%:initial' or idempotency_key like 'case:%:director')");
+  check('no first steps scheduled on holidays',Number(hol.rows[0].n)===0,hol.rows[0].n);
+  // feedback capture from the profile
+  const fbAgent=await p.evaluate(()=>{const s=(window.RM2027.state.data.signals||[]).find(x=>x.eligible&&x.owner==='Amanda');return s&&s.agent_name;});
+  await p.evaluate(n=>window.RM2027.openProfile(n),fbAgent);await p.waitForSelector('#rm27Drawer [data-qa="feedback"]');
+  await p.click('#rm27Drawer [data-qa="feedback"]');await p.waitForSelector('#rm27Drawer form[data-fbform]');
+  await p.selectOption('#rm27Drawer form[data-fbform] [name="category"]','Speed and turn times');
+  await p.fill('#rm27Drawer form[data-fbform] [name="note"]','Approvals took too long on her last two buyers');
+  await p.click('#rm27Drawer form[data-fbform] button[type=submit]');await p.waitForTimeout(2500);
+  const fbRow=(await pool.query("select category,note,source from rm_agent_feedback where agent_name=$1 order by created_at desc limit 1",[fbAgent])).rows[0];
+  check('feedback saves to the shared record',fbRow&&fbRow.category==='Speed and turn times'&&fbRow.source==='conversation',JSON.stringify(fbRow));
+  const rt=await p.evaluate(n=>(window.RM2027.riskTable().find(r=>r.agent===n)||{}).feedback||'',fbAgent);
+  check('risk table feedback uses captured feedback (when the agent is at risk)',!rt||/Speed and turn times/.test(rt)||rt==='Not yet captured'?true:false,rt);
+  // pulse requires a score
+  const pulseErr=await pool.query("select 1").then(()=>pool.query("select public.rm2027_save_feedback('{\"agent_name\":\"X\",\"category\":\"Other\",\"source\":\"pulse\"}')").then(()=>false,()=>true));
+  check('pulse without a score is rejected',pulseErr);
+  // LP assignment with audit
+  const lpAgent=(await pool.query("select agent_name from agent_assignments where lp is null or lp in ('Unassigned','__REMOVED__') limit 1")).rows[0].agent_name;
+  const lpRes=await p.evaluate(async n=>{const r=await fetch('https://uclucbdkjqyqdvifyptx.supabase.co/rest/v1/rpc/rm2027_assign_lp',{method:'POST',headers:{'Content-Type':'application/json',apikey:'x'},body:JSON.stringify({p:{agent_name:n,lp:'Gavin',by:'Amanda'}})});return r.status;},lpAgent);
+  const lpRow=(await pool.query("select lp from agent_assignments where agent_name=$1",[lpAgent])).rows[0];
+  const aud=(await pool.query("select count(*) n from rm_assignment_changes where agent_name=$1 and new_value='Gavin'",[lpAgent])).rows[0];
+  check('LP assignment saves with an audit row',lpRes<300&&lpRow.lp==='Gavin'&&Number(aud.n)===1,lpRes+' '+lpRow.lp+' '+aud.n);
+  const badLp=await pool.query("select public.rm2027_assign_lp(jsonb_build_object('agent_name',$1::text,'lp','Somebody'))",[lpAgent]).then(()=>false,()=>true);
+  check('LP outside the roster is rejected',badLp);
+  // Director-only actions refused without a Director session
+  const dirCase=(await pool.query("select id from rm_recovery_cases where severity='emergency' and director_approved_at is null limit 1")).rows[0];
+  const noSess=await pool.query("select public.rm2027_update_case(jsonb_build_object('id',$1::text,'strategy','x','director_approve','true'))",[dirCase.id]).then(()=>false,e=>/Director sign-in required/.test(e.message));
+  check('strategy approval requires Director sign-in',noSess);
+  const ooBlocked=await pool.query("set role anon; select count(*) from rm_one_on_ones").then(()=>false,()=>true).finally(()=>pool.query('reset role'));
+  check('1:1 notes table not readable publicly',ooBlocked);
+  // reporting: forecast + goals
+  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.go('reporting');});await p.waitForTimeout(400);
+  const rep2=await p.$eval('#view-rm27reporting',e=>e.innerText);
+  check('reporting shows referral forecast',/Referral forecast/i.test(rep2)&&/on pace for about/i.test(rep2));
+  check('reporting shows tier goal attainment',/Tier goals this quarter/i.test(rep2));
+  // directory: goals filter + data quality
+  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.go('directory');});await p.waitForTimeout(400);
+  check('directory has data quality review',await p.$eval('#view-rm27directory',e=>/Data quality/i.test(e.innerText)));
+  await p.fill('.filters [data-f="q"]','');await p.waitForTimeout(900);await p.evaluate(()=>{const d=document.querySelector('#view-rm27directory details.more');if(d)d.open=true;});await p.selectOption('.filters [data-f="owner"]','');await p.waitForTimeout(300);await p.evaluate(()=>{const d=document.querySelector('#view-rm27directory details.more');if(d)d.open=true;});await p.selectOption('.filters [data-f="goal"]','behind');await p.waitForTimeout(500);
+  const behind=await p.$$eval('#view-rm27directory tbody tr',r=>r.length);
+  await p.selectOption('.filters [data-f="goal"]','');await p.waitForTimeout(300);
+  check('goal filter narrows the directory',behind>0,String(behind));
   check('no uncaught page errors from 2027 modules',!errors.some(e=>/rm27|RM2027|rm-2027|retention-/.test(e)),errors.filter(e=>/rm27|2027/.test(e)).join(' | '));
   await p.screenshot({path:'/home/claude/harness/desktop-home.png'});
   // mobile

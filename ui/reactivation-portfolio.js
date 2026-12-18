@@ -38,7 +38,7 @@
      api.get('agent_assignments?select=agent_name,lp,rm,level,closed_past_year&lp=neq.__REMOVED__&limit=5000'),
      api.get('agent_profiles?select=agent_name,lp_outreach_status,do_not_contact,relationship_status,email,phone,brokerage,personal_notes,powerbi_level,closes_past_year,total_leads_past_year,latest_lead_date,latest_close_date,last_meaningful_contact_date,next_growth_opportunity,high_potential_flag,satisfaction_rating&limit=5000'),
      api.get('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&act_date=gte.'+lookback+'&order=act_date.desc&limit=10000'),
-     api.get('velocify_leads?select=referral_partner_name,status,date_added,buyer_name&date_added=gte.'+lookback+'&order=date_added.desc&limit=5000').catch(()=>[])
+     api.get('velocify_leads?select=referral_partner_name,status,date_added&date_added=gte.'+lookback+'&order=date_added.desc&limit=5000').catch(()=>[])
     ]);
    }
    const by=(list,field)=>{const m=new Map();(Array.isArray(list)?list:[]).forEach(x=>{const k=R.canonicalKey(x[field]);if(!k)return;if(!m.has(k))m.set(k,[]);m.get(k).push(x);});return m;};
