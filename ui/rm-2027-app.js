@@ -81,7 +81,10 @@ const SOURCES={
   pipeline:()=>rpc('rm2027_agent_pipeline'),
   feedback:()=>all('rm_agent_feedback?select=*&order=feedback_date.desc,created_at.desc'),
   rampMeetings:()=>all('amanda_activities?act_type=eq.New%20Realtor%20Meeting&act_date=gte.'+new Date(Date.now()-200*864e5).toISOString().slice(0,10)+'&select=agent_name,act_date'),
-  coldToday:()=>api('amanda_activities?act_type=eq.Cold%20Calls&act_date=eq.'+todayISO()+'&select=id')
+  coldToday:()=>api('amanda_activities?act_type=eq.Cold%20Calls&act_date=eq.'+todayISO()+'&select=id'),
+  coreCounts:()=>api('rm_core_monthly_counts?select=*&order=month.asc'),
+  prospecting:()=>api('rm_prospecting_time?select=*&day=gte.'+new Date(Date.now()-40*864e5).toISOString().slice(0,10)),
+  monthMembers:()=>all('rm_tier_month_members?select=month,agent_key,tier,owner&month=gte.'+RM27Tiers.addMonths(monthStart(todayISO()),-13))
 };
 async function load(force){
   if(S.loading&&!force)return S.loading;
@@ -828,8 +831,20 @@ function goalDrill(id){
   if(kind==='move'){const ms=selMonth(),mv=RM27Tiers.movements(S.data.tierMoves,ms,RM27Tiers.monthEnd(ms)),l=mv[arg]||[];
     const keys=new Set(rows.map(x=>x.agent_key));const inScope=m=>S.goalScope==='team'||keys.has(key(m.agent_name));
     return listDrawer({up:'Promotions',down:'Demotions',removed:'Removed from the report',added:'Added to the report'}[arg],l.filter(inScope).map(m=>({agent:m.agent_name,tier:m.to_tier||'—',owner:(S.byName.get(key(m.agent_name))||{}).owner,detail:(m.from_tier||'no tier')+' → '+(m.to_tier||'no tier')+' · '+fmtD(String(m.migration_date||m.created_at).slice(0,10))})),scopeNote);}
+  if(kind==='own'){const om=ownMoves(selMonth())||{in:[],out:[],changed:[]},l=om[arg]||[];return listDrawer({in:'Moved into this portfolio',out:'Moved out of this portfolio',changed:'Ownership changes'}[arg],l.map(({p,c})=>{const s=S.byKey.get(c.agent_key)||{};return {agent:s.agent_name||c.agent_key,display:s.display_name,tier:c.tier,owner:c.owner,detail:p.owner+' → '+c.owner};}),scopeNote);}
   if(kind==='risk'){const l=RM27Tiers.opportunities(rows,pm).filter(o=>o.types.includes('at_risk'));return listDrawer('At risk of dropping a tier',l.map(o=>({...r(o.row),detail:o.label})),scopeNote);}
   if(kind==='mismatch'){const l=(S.data.tierPortfolio||[]).filter(x=>x.level_mismatch);return listDrawer('Power BI level differs from closings',l.map(x=>({...r(x),detail:'Power BI level '+x.powerbi_level+' · closings say '+x.tier})),'Power BI is the source of truth. These need a look at the next upload.');}
+}
+function prospMin(day){const d=day||todayISO(),rm=S.scope==='team'?null:EMP;const l=(S.data.prospecting||[]).filter(x=>String(x.day).slice(0,10)===d&&(!rm||x.rm===rm));return S.data.prospecting?(l.length?l.reduce((a,x)=>a+x.minutes,0):null):null;}
+function businessDays(from,to){let n=0;const hol=new Set(cfgVal('holidays',[]));for(let d=new Date(from+'T12:00:00Z');d.toISOString().slice(0,10)<=to;d.setUTCDate(d.getUTCDate()+1)){const w=d.getUTCDay(),k=d.toISOString().slice(0,10);if(w&&w<6&&!hol.has(k))n++;}return n;}
+function ownMoves(ms){
+  const pms=RM27Tiers.addMonths(ms,-1),prev=(S.data.monthMembers||[]).filter(m=>String(m.month).slice(0,10)===pms);
+  if(!prev.length)return null;
+  const curList=ms<monthStart(todayISO())?(S.data.monthMembers||[]).filter(m=>String(m.month).slice(0,10)===ms):(S.data.tierPortfolio||[]);
+  if(!curList.length)return null;
+  const cur=new Map(curList.map(m=>[m.agent_key,m])),sc=S.goalScope||'team',inL=[],outL=[],chg=[];
+  prev.forEach(p=>{const c=cur.get(p.agent_key);if(!c||c.owner===p.owner)return;chg.push({p,c});if(sc!=='team'){if(c.owner===sc)inL.push({p,c});if(p.owner===sc)outL.push({p,c});}});
+  return {in:inL,out:outL,changed:chg};
 }
 function scopeLabel(){return S.goalScope==='team'?'CORE Team':S.goalScope+'’s portfolio';}
 
@@ -843,7 +858,7 @@ function vToday(){
   return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':'')+
    '<div class="card">'+(S.scope==='team'?'':coreStatus(wl))+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
-   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ cold-call attempts'+(cold==null?'':' · '+cold+' logged today')+'</span></div><div class="row"><button class="btn sm" data-legacy="week">Open Today board</button><button class="btn ghost sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
+   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ cold-call attempts'+(cold==null?'':' · '+cold+' logged today')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="week">Open Today board</button><button class="btn ghost sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['week','tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>'+
    (S.err.sync?'<p class="warn">Recovery cases could not be refreshed. <button class="lnk" data-act="reload">Try again</button></p>':'')+freshLine();
 }
@@ -874,15 +889,21 @@ function vScorecard(){
   const rp=ramp(),newMeet=(S.data.newRealtor||[]).filter(a=>a.act_type==='New Realtor Meeting'&&a.act_date>=ms).length;
   const plansMonth=(S.data.plans||[]).filter(p=>p.status==='completed'&&p.completed_on>=ms).length;
   const firstRefs=rp.filter(x=>x.first&&x.first>=ms).length;
-  const st=(label,actual,goal,how)=>{const a=actual==null?null:Number(actual),g=goal==null?null:Number(goal),p=a!=null&&g?Math.min(100,Math.round(a/g*100)):null;
-    return '<tr><td><b>'+esc(label)+'</b><details class="how"><summary>How it’s measured</summary>'+esc(how)+'</details></td><td>'+(a==null?'<span class="muted">Not available</span>':esc(actual))+'</td><td>'+(g==null?'—':esc(goal))+'</td><td>'+(a!=null&&g!=null?Math.max(0,g-a):'—')+'</td><td>'+(p==null?'—':p+'%')+'</td></tr>';};
-  const standards=st('Daily cold-call attempts',cold,25,'Cold-call attempts logged today on the Today board (prospecting goal: 60 minutes a day).')+
+  const onboarding=rp.filter(x=>x.age<=90&&!x.refs&&(S.scope==='team'||x.owner===EMP||!x.owner)).length;
+  const dg=cfgVal('daily_goals',{}),meetGoal=dg.new_meetings!=null?Number(dg.new_meetings)*businessDays(ms,me):null;
+  const sg=cfgVal('standards_goals',{}),reactGoal=sg&&sg.reactivations!=null?Number(sg.reactivations):null;
+  const tg=inp.goal,tc=inp.tiers,promoGoal=tg&&tc?Math.max(0,(tg.channel+tg.a_ex_channel)-(tc.Channel+tc.A))+Math.max(0,tg.b-tc.B):null;
+  const mins=prospMin();
+  const st=(label,actual,goal,how)=>{const a=actual==null||typeof actual==='string'?null:Number(actual),g=goal==null?null:Number(goal),p=a!=null&&g?Math.min(100,Math.round(a/g*100)):null;
+    return '<tr><td><b>'+esc(label)+'</b><details class="how"><summary>How it’s measured</summary>'+esc(how)+'</details></td><td>'+(typeof actual==='string'?'<span class="muted">'+esc(actual)+'</span>':a==null?'<span class="muted">Not available</span>':esc(actual))+'</td><td>'+(g==null?'—':esc(goal))+'</td><td>'+(a!=null&&g!=null?Math.max(0,g-a):'—')+'</td><td>'+(p==null?'—':p+'%')+'</td></tr>';};
+  const standards=st('Daily prospecting minutes',mins==null?0:mins,60,'Prospecting minutes logged today on Today’s Work.')+st('Daily cold-call attempts',cold,25,'Cold-call attempts logged today on the Today board (prospecting goal: 60 minutes a day).')+
     st('Monthly referred leads (team)',teamLeads,100,'Verified Realtor referrals this month across the CORE Team (Velocify, duplicates and test leads removed).')+
     st('Relationship retention (A/B/Channel with a referral in 90 days)',ab.length?abRetained:null,ab.length||null,'A/B/Channel partners with a referral in the last 90 days.')+
-    st('Relationship development (promotions this month)',mv.up.length,null,'Tier promotions recorded this month from Power BI uploads.')+
-    st('Relationship recovery (verified reactivations)',react,null,'A new verified referral after 90+ days without one.')+
-    st('Follow-through (promised actions done on time)',actsDue.length?onTime:null,actsDue.length||null,'Promised partner actions due this month that were completed on or before the due date.')+
-    st('New relationships: new Realtor meetings',newMeet,null,'New Realtor meetings logged this month.')+
+    st('Relationship development (promotions this month)',mv.up.length,promoGoal,'Tier promotions recorded this month from Power BI uploads. Goal: partners still needed to reach this month’s A/Channel and B goals.')+
+    st('Relationship recovery (verified reactivations)',react,reactGoal,'A new verified referral after 90+ days without one. Goal set by the Director in Director Hub.')+
+    st('Follow-through (promised actions done on time)',actsDue.length?onTime:'Nothing due yet',actsDue.length||null,'Promised partner actions due this month that were completed on or before the due date.')+
+    st('New relationships: new Realtor meetings',newMeet,meetGoal,'New Realtor meetings logged this month. Goal: '+(dg.new_meetings??1)+' per business day.')+
+    st('New relationships: onboarding',onboarding,null,'New partners met in the last 90 days who have not referred yet.')+
     st('New relationships: 2027 plans completed',plansMonth,null,'Business planning meetings completed this month.')+
     st('New relationships: first referrals',firstRefs,null,'New partners (met in the last 180 days) whose first referral came this month.');
   const band=b=>{const n=S.data.signals?scoped().filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
@@ -915,15 +936,19 @@ function vGoals(){
   const oppRows=opps.slice(0,40).map(o=>{const n=oppNext(o),p=o.pipe||{};return '<tr class="click" data-agent="'+esc(o.row.agent_name)+'"><td><b>'+esc(nm(o.row.display_name))+'</b><br><span class="muted">'+esc(o.label)+'</span></td><td>'+tierPill(o.tier)+'</td><td>'+o.closes+'</td><td>'+(o.needed!=null&&o.needed>0?o.needed+' to '+(o.type==='at_risk'?'hold '+o.tier:o.target):'—')+'</td><td>'+[(p.active_contracts?p.active_contracts+' contract'+(p.active_contracts===1?'':'s'):''),(p.closing_this_month?p.closing_this_month+' this month':''),(p.preapproved?p.preapproved+' preapproved':''),(p.expiring_60?p.expiring_60+' ageing out':'')].filter(Boolean).join(' · ')+'</td><td>'+esc(o.row.lp||'—')+'</td><td>'+esc(n.text)+'</td><td>'+esc(fmtD(n.due))+'</td></tr>';}).join('');
   const P=(window.CoreOperatingPlan||{}).PLAN,q1=P&&P.q1,fb=(S.data.pipeline||{}).funded_by_month||{},q1Funded=['2027-01','2027-02','2027-03'].reduce((a,k)=>a+(fb[k]||0),0);
   const teamC=RM27Tiers.counts(S.data.tierPortfolio||[]),q1Refs=S.data.referrals?(S.data.referrals||[]).filter(r=>r.referral_date>='2027-01-01'&&r.referral_date<='2027-03-31').length:null;
-  const nr='<span class="muted">Not yet reported</span>';
-  const core=q1?[['Relationship-sourced leads',nr+' <span class="muted">(Realtor referrals so far: '+(q1Refs??'—')+')</span>',q1.relationshipLeads],['Total file starts',nr,q1.starts],['Funded loans (verified)',t>='2027-01-01'?q1Funded:'<span class="muted">Starts January 1</span>',q1.funded],['Preapproval-to-contract events',nr,q1.preToContract+'%'],
-    ['A/Channel partners (incl. Channel)',teamC.combinedA+' <span class="muted">('+teamC.Channel+' Channel)</span>',q1.A+' incl. '+q1.Channel+' Channel'],['B partners',teamC.B,q1.B],['Current-client introductions (monthly)',nr,P.referrals.currentMonthly],['Past-client introductions (monthly)',nr,P.referrals.pastMonthly]]:[];
+  const nr='<span class="muted">Not yet reported</span>',cc=(S.data.coreCounts||[]).filter(x=>String(x.month).slice(0,10)>='2027-01-01'&&String(x.month).slice(0,10)<='2027-03-01');
+  const csum=k=>{const l=cc.filter(x=>x.metric===k);return l.length?l.reduce((a,x)=>a+Number(x.value),0):null;};
+  const clatest=k=>{const l=cc.filter(x=>x.metric===k).sort((a,b)=>String(b.month).localeCompare(String(a.month)));return l.length?l[0]:null;};
+  const relLeads=csum('relationship_leads'),starts=csum('file_starts'),pre=csum('preapprovals'),preC=csum('preapproval_contracts'),ratio=pre?Math.round((preC||0)/pre*100):null;
+  const intro=k=>{const x=clatest(k);return x?x.value+' <span class="muted">('+new Date(String(x.month).slice(0,10)+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+')</span>':nr;};
+  const core=q1?[['Relationship-sourced leads',(relLeads==null?nr:relLeads)+' <span class="muted">(Realtor referrals so far: '+(q1Refs??'—')+')</span>',q1.relationshipLeads],['Total file starts',starts==null?nr:starts,q1.starts],['Funded loans (verified)',t>='2027-01-01'?q1Funded:'<span class="muted">Starts January 1</span>',q1.funded],['Preapproval-to-contract events',ratio==null?nr:ratio+'% <span class="muted">('+(preC||0)+' of '+pre+')</span>',q1.preToContract+'%'],
+    ['A/Channel partners (incl. Channel)',teamC.combinedA+' <span class="muted">('+teamC.Channel+' Channel)</span>',q1.A+' incl. '+q1.Channel+' Channel'],['B partners',teamC.B,q1.B],['Current-client introductions (monthly)',intro('current_client_intros'),P.referrals.currentMonthly],['Past-client introductions (monthly)',intro('past_client_intros'),P.referrals.pastMonthly]]:[];
   const revs=(S.data.goalRevisions||[]).filter(r=>String(r.month).slice(0,10)===ms);
   return '<section class="hero slim"><div><h2>Monthly Goals</h2><p class="sub">'+esc(scopeLabel())+'</p></div><div class="row noprint"><select data-gmonth aria-label="Month">'+months.map(m=>'<option value="'+m+'"'+(m===ms?' selected':'')+'>'+esc(mName(m))+'</option>').join('')+'</select><select data-gscope aria-label="Scope"><option value="team"'+(S.goalScope==='team'?' selected':'')+'>CORE Team</option><option value="Amanda"'+(S.goalScope==='Amanda'?' selected':'')+'>Amanda’s portfolio</option></select></div></section>'+
    (S.data.tierPortfolio?'':'<p class="warn">Tier portfolio unavailable — '+esc(S.err.tierPortfolio||'not loaded')+'</p>')+
    '<div class="card"><div class="cardhead"><h3>'+esc(mName(ms))+' tier goals</h3><span class="muted">'+(g?esc(g.source):'No goal for this month')+(frozen?' · month-end':'')+'</span></div>'+
    '<div class="gtiles">'+tile('Channel (10+ closings)','Channel',cur.Channel,S.goalScope==='team'&&g?g.channel:null,prev&&prev.Channel,pj.Channel)+tile('A excluding Channel (4–9)','A',cur.A,S.goalScope==='team'&&g?g.a_ex_channel:null,prev&&prev.A,pj.A)+tile('A/Channel combined','combinedA',cur.combinedA,S.goalScope==='team'&&g?g.combinedA:null,prev&&prev.Channel+prev.A,pj.combinedA)+tile('B (2–3 closings)','B',cur.B,S.goalScope==='team'&&g?g.b:null,prev&&prev.B,pj.B)+'</div>'+
-   '<div class="gfacts"><span>Net tier growth <b>'+(growthPrev==null?'—':(growthNow-growthPrev>=0?'+':'')+(growthNow-growthPrev))+'</b>'+(prev?' <span class="muted">vs '+esc(prev.src)+'</span>':'')+'</span><span><a href="#" data-gdrill="move:up">Promotions <b>'+up+'</b></a></span><span><a href="#" data-gdrill="move:down">Demotions <b>'+down+'</b></a></span><span><a href="#" data-gdrill="move:removed">Removed <b>'+removed+'</b></a></span><span><a href="#" data-gdrill="move:added">Added <b>'+added+'</b></a></span><span><a href="#" data-gdrill="risk:x">At risk of dropping a tier <b>'+atRisk+'</b></a></span>'+((S.data.tierPortfolio||[]).some(x=>x.level_mismatch)?'<span><a href="#" data-gdrill="mismatch:x" class="err">Power BI level mismatches <b>'+(S.data.tierPortfolio||[]).filter(x=>x.level_mismatch).length+'</b></a></span>':'<span class="muted">Power BI levels match closings ✓</span>')+'</div>'+
+   '<div class="gfacts"><span>Net tier growth <b>'+(growthPrev==null?'—':(growthNow-growthPrev>=0?'+':'')+(growthNow-growthPrev))+'</b>'+(prev?' <span class="muted">vs '+esc(prev.src)+'</span>':'')+'</span><span><a href="#" data-gdrill="move:up">Promotions <b>'+up+'</b></a></span><span><a href="#" data-gdrill="move:down">Demotions <b>'+down+'</b></a></span><span><a href="#" data-gdrill="move:removed">Removed <b>'+removed+'</b></a></span><span><a href="#" data-gdrill="move:added">Added <b>'+added+'</b></a></span>'+(()=>{const om=ownMoves(ms);if(!om)return '';return S.goalScope==='team'?'<span><a href="#" data-gdrill="own:changed">Ownership changes <b>'+om.changed.length+'</b></a></span>':'<span><a href="#" data-gdrill="own:in">Moved in <b>'+om.in.length+'</b></a></span><span><a href="#" data-gdrill="own:out">Moved out <b>'+om.out.length+'</b></a></span>';})()+'<span><a href="#" data-gdrill="risk:x">At risk of dropping a tier <b>'+atRisk+'</b></a></span>'+((S.data.tierPortfolio||[]).some(x=>x.level_mismatch)?'<span><a href="#" data-gdrill="mismatch:x" class="err">Power BI level mismatches <b>'+(S.data.tierPortfolio||[]).filter(x=>x.level_mismatch).length+'</b></a></span>':'<span class="muted">Power BI levels match closings ✓</span>')+'</div>'+
    '<details><summary>Goal schedule and revisions</summary><div class="tw"><table><thead><tr><th>Month</th><th>Channel</th><th>A excl. Channel</th><th>B</th><th>Source</th></tr></thead><tbody>'+(goalsRows()||RM27Tiers.DEFAULT_GOALS).map(r=>'<tr'+(String(r.month).slice(0,10)===ms?' class="sel"':'')+'><td>'+esc(mName(String(r.month).slice(0,10)))+'</td><td>'+r.channel+'</td><td>'+r.a_ex_channel+'</td><td>'+r.b+'</td><td>'+esc(r.source||'')+'</td></tr>').join('')+'</tbody></table></div>'+
      (revs.length?'<p class="muted">Revisions for '+esc(mName(ms))+': '+revs.map(r=>esc(fmtD(String(r.revised_at).slice(0,10))+' by '+r.revised_by+' — '+r.reason)).join(' · ')+'</p>':'')+
      '<p><button class="btn ghost sm" data-goaledit="'+ms+'">Change '+esc(mName(ms))+' goals (Director)</button></p></details></div>'+
@@ -1010,6 +1035,7 @@ document.addEventListener('submit',async e=>{
   else if(f.dataset.prefform){fn='rm2027_save_preferences';p={...data,agent_name:f.dataset.prefform};}
   else if(f.dataset.fbform){fn='rm2027_save_feedback';p={...data,agent_name:f.dataset.fbform,source:f.dataset.fbsrc||'conversation',by:EMP,client_key:'rm27fb-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)};}
   else if(f.dataset.goalform){e.preventDefault();btn.disabled=true;try{if(!window.RM27DirectorSession)throw new Error('Director sign-in is not available');await window.RM27DirectorSession.withSession(tok=>rpc('rm2027_set_tier_goal',{p:{...data,month:f.dataset.goalform,by:'Nyny',session:tok}}));toast_('Goals saved','success');closeDrawer();await load(true);rerender();}catch(err){btn.disabled=false;toast_('Not saved: '+err.message,'error');}return;}
+  else if(f.hasAttribute('data-prospform')){fn='rm2027_log_prospecting';p={minutes:Number(data.minutes||0),rm:EMP};}
   else if(f.dataset.lpform){fn='rm2027_assign_lp';p={lp:data.lp,agent_name:f.dataset.lpform,by:EMP};}
   else return;
   e.preventDefault();btn.disabled=true;const old=btn.textContent;btn.textContent='Saving…';
