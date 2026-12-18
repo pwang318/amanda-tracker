@@ -8565,6 +8565,8 @@ function danielTierFromProduction(profile){
 }
 function danielTierMilestone(at){
   const d=at instanceof Date?at:new Date(at||Date.now()),ymd=localDateStr(d);
+  // 2027: monthly schedule shared with the RM 2027 views (A target here includes Channel, as this scorecard counts A with Channel).
+  if(ymd>='2027-01-01'&&window.RM27Tiers){const g=window.RM27Tiers.goalFor(ymd,window.RM27TierGoalRows||null);if(g)return {Channel:g.channel,A:g.combinedA,B:g.b,label:new Date(g.month+'T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'})+' goal',date:window.RM27Tiers.monthEnd(g.month)};}
   if(ymd<='2026-09-30')return DANIEL_TIER_TARGETS.sep;
   if(ymd<='2026-10-31')return DANIEL_TIER_TARGETS.oct;
   if(ymd<='2026-11-30')return DANIEL_TIER_TARGETS.nov;
@@ -22141,11 +22143,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script defer src="./ui/partner-health-signals.js?v=20261203-compact&copy=partners-20261208"></script>
 <script defer src="./ui/partner-tier-watch.js?v=1"></script>
 <script defer src="./ui/relationship-activity-fields.js?v=20261208-minimal-log2"></script>
-<link rel="stylesheet" href="./ui/rm-2027.css?v=20261218-rm2027n">
-<script defer src="./ui/retention-risk-2027.js?v=20261218-rm2027n"></script>
-<script defer src="./ui/retention-actions-2027.js?v=20261218-rm2027n"></script>
-<script defer src="./ui/rm-language-2027.js?v=20261218-rm2027n"></script>
-<script defer src="./ui/rm-2027-app.js?v=20261218-rm2027n"></script>
+<link rel="stylesheet" href="./ui/rm-2027.css?v=20261218-rm2027o">
+<script defer src="./ui/retention-risk-2027.js?v=20261218-rm2027o"></script>
+<script defer src="./ui/retention-actions-2027.js?v=20261218-rm2027o"></script>
+<script defer src="./ui/rm-language-2027.js?v=20261218-rm2027o"></script>
+<script defer src="./ui/operating-plan-2027.js?v=20261218a"></script>
+<script defer src="./ui/rm-tier-goals-2027.js?v=20261218a"></script>
+<script defer src="./ui/rm-2027-app.js?v=20261218-rm2027o"></script>
 </body>
 <style id="rm-daily-path-style-v1">
 .rm-daily-path{margin:0 0 14px;padding:15px 18px;background:#fff;border:1px solid #DED4EC;border-left:4px solid #7651AE;border-radius:13px;color:#322543}
