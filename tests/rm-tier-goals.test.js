@@ -58,4 +58,8 @@ eq(sc.rows.map(r=>r.weight),[15,15,20,30,20],'weights unchanged: Channel 15, A 1
 eq(sc.passing,80,'passing goal 80%');
 ok(sc.rows.every(r=>typeof r.how==='string'&&r.how.length>10),'every category explains its calculation');
 eq(T.scorecard({tiers,goal,leadsMTD:null,activeAgents:153,dayOfMonth:18,daysInMonth:31}).total,null,'no total when a category is unavailable (never a fabricated score)');
+{const rows=[{agent_key:'d',display_name:'D',closes:3,tier:'B',do_not_contact:true},{agent_key:'s',display_name:'S',closes:9,tier:'A',relationship_type:'strategic_partner'},{agent_key:'i',display_name:'I',closes:3,tier:'B',relationship_status:'inactive'}];
+const o=T.opportunities(rows,new Map());
+eq(o.map(x=>x.row.agent_key),['i'],'do-not-contact and strategic partners are counted in tiers but never targeted; inactive Realtors still are');
+eq(T.counts(rows).B,2,'tier counts include every Realtor in the Power BI upload');}
 console.log(n+' tier-goal tests passed');
