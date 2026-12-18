@@ -107,6 +107,8 @@ function btn(text,click,primary=false){const b=E('button',text);b.type='button';
 function panel(title){const s=E('section');s.className='dhPanel';if(title)s.append(E('h2',title));return s}
 function note(text){const p=E('p',text);p.className='dhNotice';return p}
 function setStatus(text){status.textContent=text||'';const local=body?.querySelector('.dhFormStatus');if(local)local.textContent=text||''}
+// Lets Director-only actions elsewhere on this site reuse the unlocked session (memory only; cleared on lock).
+try{window.rmDirectorSession=()=>sessionToken||null;}catch(_){}
 function clearPrivate(){epoch++;scoreDetailKey=null;accountSearch='';sessionToken=null;clearTimeout(lockTimer);items=[];shared=null;bar.replaceChildren();body.replaceChildren();setStatus('')}
 function resetLockTimer(){clearTimeout(lockTimer);lockTimer=setTimeout(()=>{clearPrivate();if(!root.hidden){login();setStatus('Session locked after inactivity.')}},30*60*1000)}
 async function request(op,data={}){

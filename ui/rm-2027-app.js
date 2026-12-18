@@ -51,7 +51,7 @@ const SOURCES={
   batches:()=>api('powerbi_import_batches?select=as_of,created_at,status,row_count,file_name&order=created_at.desc&limit=1'),
   importLog:()=>api('powerbi_import_log?select=imported_at,source_app,rows_processed&order=imported_at.desc&limit=400'),
   velocity:()=>api('velocify_leads?select=created_at&order=created_at.desc&limit=1'),
-  profiles:()=>all('agent_profiles?select=agent_name,display_name,phone,email,brokerage,address,birthday,business_anniversary,last_meaningful_contact_date,partner_goals,communication_preference'),
+  profiles:()=>all('agent_profiles?select=agent_name,display_name,phone,email,brokerage,address,closes_past_year,total_leads_past_year,latest_close_date,birthday,business_anniversary,last_meaningful_contact_date,partner_goals,communication_preference'),
   queue:()=>all('rm_work_queue?owner=eq.Amanda&status=eq.open&select=id,agent_name,activity_type,reason,source,work_date,week_start&order=work_date.asc'),
   snapshots:()=>api('rm_monthly_snapshots?select=*&order=month.desc&limit=24'),
   tierMoves:()=>api('tier_migrations?select=*&order=migration_date.desc.nullslast&limit=200'),
@@ -71,6 +71,9 @@ const SOURCES={
     return {exec:window.rmExecOpenWork,tx,react};
   },
   recentActs:()=>all('amanda_activities?act_date=gte.'+new Date(Date.now()-120*864e5).toISOString().slice(0,10)+'&act_type=neq.Cold%20Calls&select=agent_name,act_date'),
+  targets:()=>api('rm_tier_targets?select=*'),
+  feedback:()=>all('rm_agent_feedback?select=*&order=feedback_date.desc,created_at.desc'),
+  rampMeetings:()=>all('amanda_activities?act_type=eq.New%20Realtor%20Meeting&act_date=gte.'+new Date(Date.now()-200*864e5).toISOString().slice(0,10)+'&select=agent_name,act_date'),
   coldToday:()=>api('amanda_activities?act_type=eq.Cold%20Calls&act_date=eq.'+todayISO()+'&select=id')
 };
 async function load(force){
@@ -78,6 +81,7 @@ async function load(force){
   S.loading=(async()=>{
     S.syncResult=null;
     try{S.syncResult=await rpc('rm2027_sync_cases');S.err.sync=null;}catch(e){S.err.sync=e.message;}
+    try{S.phaseResult=await rpc('rm2027_phase_first_steps');}catch(e){S.err.phase=e.message;}
     const names=Object.keys(SOURCES);
     const res=await Promise.allSettled(names.map(n=>SOURCES[n]()));
     res.forEach((r,i)=>{const n=names[i];if(r.status==='fulfilled'){S.data[n]=r.value;S.err[n]=null;}else{S.err[n]=r.reason&&r.reason.message||'Could not load';if(!(n in S.data))S.data[n]=null;}});
@@ -264,7 +268,7 @@ function taskRow(i){
     '<button class="btn sm" data-outreach="'+esc(i.agent)+'"'+(i.action?' data-completes="'+esc(i.action.id)+'"':'')+'>Log</button>'+(i.action?'<button class="lnk" data-done="'+esc(i.action.id)+'" title="Mark done">Done</button>':'');
   const late=i.due<todayISO();
   const note=i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(String(i.reason||'').replace(/\s*\[[A-Z_]+:[^\]]*\]/g,'')):'';
-  return '<div class="task g-'+i.g+'">'+avatar(i.agent,i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(nm(i.agent))+'</a>'+tierPill(i.tier)+(i.more?'<small class="muted" title="Other open items for this agent are folded into this one"> +'+i.more+' more</small>':'')+'</div>'+
+  return '<div class="task g-'+i.g+'">'+avatar(dn(i.agent),i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(dn(i.agent))+'</a>'+tierPill(i.tier)+(i.more?'<small class="muted" title="Other open items for this agent are folded into this one"> +'+i.more+' more</small>':'')+'</div>'+
     '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div></div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div></div>';
 }
 
@@ -336,7 +340,7 @@ function escClose(e){if(e.key==='Escape')closeDrawer();}
 function closeDrawer(){const d=document.getElementById('rm27Drawer');if(d)d.remove();document.removeEventListener('keydown',escClose);}
 
 /* ---------- Agent Directory ---------- */
-const F={q:'',tier:'',lp:'',owner:'',risk:'',plan:'',active:'current',cat:''};
+const F={q:'',tier:'',lp:'',owner:'',risk:'',plan:'',active:'current',cat:'',goal:''};
 function dirRows(){
   return (S.data.signals||[]).filter(s=>{
     if(F.active==='current'&&s.category==='excluded'&&!/inactive relationship/i.test(s.exclusion||''))return false;
@@ -344,7 +348,9 @@ function dirRows(){
     if(F.q&&!key(s.display_name+' '+s.agent_name).includes(key(F.q)))return false;
     if(F.tier&&(s.tier||'None')!==F.tier)return false;if(F.lp&&(s.lp||'None')!==F.lp)return false;if(F.owner&&(s.owner||'None')!==F.owner)return false;
     if(F.risk&&s.category!==F.risk)return false;if(F.plan&&((S.planBy.get(s.agent_key)||{}).status||'not_approached')!==F.plan)return false;
-    if(F.cat&&(s.relationship_type||'realtor')!==F.cat)return false;return true;
+    if(F.cat&&(s.relationship_type||'realtor')!==F.cat)return false;
+    if(F.goal){const g=goalFor(s);if(!g)return false;if(F.goal==='on'?!g.on:F.goal==='behind'?g.on:!g.miss.includes(F.goal))return false;}
+    return true;
   }).sort((a,b)=>(Risk.CATEGORIES[a.category].rank-Risk.CATEGORIES[b.category].rank)||String(a.display_name).localeCompare(b.display_name));
 }
 function opt(v,l,sel){return '<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(l)+'</option>';}
@@ -356,15 +362,16 @@ function vDirectory(){
    '<input type="search" placeholder="Search agents" data-f="q" value="'+esc(F.q)+'" aria-label="Search agents">'+
    '<select data-f="tier" aria-label="Tier">'+opt('','All tiers',F.tier)+uniq(s=>s.tier||'None').map(v=>opt(v,v,F.tier)).join('')+'</select>'+
    '<select data-f="risk" aria-label="Relationship risk">'+opt('','All risk levels',F.risk)+Object.keys(Risk.CATEGORIES).map(k=>opt(k,Risk.CATEGORIES[k].label,F.risk)).join('')+'</select>'+
-   '<details class="more"'+(F.lp||F.owner||F.plan||F.cat||F.active!=='current'?' open':'')+'><summary>More filters</summary><div class="filters">'+   '<select data-f="lp" aria-label="Loan Partner">'+opt('','All LPs',F.lp)+uniq(s=>s.lp||'None').map(v=>opt(v,v,F.lp)).join('')+'</select>'+
+   '<details class="more"'+(F.lp||F.owner||F.plan||F.cat||F.goal||F.active!=='current'?' open':'')+'><summary>More filters</summary><div class="filters">'+   '<select data-f="lp" aria-label="Loan Partner">'+opt('','All LPs',F.lp)+uniq(s=>s.lp||'None').map(v=>opt(v,v,F.lp)).join('')+'</select>'+
    '<select data-f="owner" aria-label="Relationship owner">'+opt('','All RMs',F.owner)+uniq(s=>s.owner||'None').map(v=>opt(v,v,F.owner)).join('')+'</select>'+
    '<select data-f="plan" aria-label="Business planning">'+opt('','All planning statuses',F.plan)+Object.keys(PLAN).map(k=>opt(k,PLAN[k][0],F.plan)).join('')+'</select>'+
    '<select data-f="active" aria-label="Status">'+opt('current','Current roster',F.active)+opt('active','Active partners',F.active)+opt('inactive','Not currently active',F.active)+opt('all','Everything incl. archived',F.active)+'</select>'+
+   '<select data-f="goal" aria-label="Tier goals">'+opt('','All goal statuses',F.goal)+opt('on','On track',F.goal)+opt('behind','Behind (any)',F.goal)+Object.keys(MISS_LABEL).map(k=>opt(k,'Behind: '+MISS_LABEL[k],F.goal)).join('')+'</select>'+
    '<select data-f="cat" aria-label="Partner category">'+opt('','All categories',F.cat)+uniq(s=>s.relationship_type||'realtor').map(v=>opt(v,v.replace(/_/g,' '),F.cat)).join('')+'</select></div></details></div>'+
-   '<p class="muted">'+rows.length+' agents</p><div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Agent</th><th>Tier</th><th class="hide-sm">Assigned LP</th><th class="hide-sm">Contact</th><th>Relationship</th><th>Last referral</th><th class="hide-sm">Business planning</th><th class="hide-sm">Next action</th></tr></thead><tbody>'+
+   '<p class="muted">'+rows.length+' agents</p><div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Agent</th><th>Tier</th><th class="hide-sm">Assigned LP</th><th class="hide-sm">Contact</th><th>Relationship</th><th>Goals</th><th>Last referral</th><th class="hide-sm">Business planning</th><th class="hide-sm">Next action</th></tr></thead><tbody>'+
    rows.slice(0,400).map(s=>{const p=S.planBy.get(s.agent_key),ps=p?p.status:'not_approached',n=S.nextBy.get(s.agent_key);
-     return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'—')+'</td><td class="hide-sm">'+esc(s.lp||'—')+'</td><td class="hide-sm contact">'+contactCell(S.profBy.get(key(s.agent_name)))+'</td><td><span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span>'+(s.active_partner?'':' <span class="muted" style="font-size:11.5px">not active</span>')+'</td><td>'+(s.last_referral?esc(fmtD(s.last_referral))+'<br><span class="muted">'+s.days_since_referral+' days</span>':'<span class="muted">None verified</span>')+'</td><td class="hide-sm"><span class="chip '+PLAN[ps][1]+'">'+esc(PLAN[ps][0])+'</span></td><td class="hide-sm">'+(n?esc(L.relabel(n.title))+'<br><span class="muted">'+esc(n.owner)+' · '+esc(fmtD(n.due_date))+'</span>':'<span class="muted">—</span>')+'</td></tr>';}).join('')+
-   '</tbody></table>'+(rows.length>400?'<p class="muted">Showing the first 400. Narrow the search to see more.</p>':'')+'</div>'+tools('directory');
+     return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'—')+'</td><td class="hide-sm">'+esc(s.lp||'—')+'</td><td class="hide-sm contact">'+contactCell(S.profBy.get(key(s.agent_name)))+'</td><td><span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span>'+(s.active_partner?'':' <span class="muted" style="font-size:11.5px">not active</span>')+'</td><td>'+goalChip(goalFor(s))+'</td><td>'+(s.last_referral?esc(fmtD(s.last_referral))+'<br><span class="muted">'+s.days_since_referral+' days</span>':'<span class="muted">None verified</span>')+'</td><td class="hide-sm"><span class="chip '+PLAN[ps][1]+'">'+esc(PLAN[ps][0])+'</span></td><td class="hide-sm">'+(n?esc(L.relabel(n.title))+'<br><span class="muted">'+esc(n.owner)+' · '+esc(fmtD(n.due_date))+'</span>':'<span class="muted">—</span>')+'</td></tr>';}).join('')+
+   '</tbody></table>'+(rows.length>400?'<p class="muted">Showing the first 400. Narrow the search to see more.</p>':'')+'</div>'+dataQualityCard()+tools('directory');
 }
 
 function contactCell(p){p=p||{};const ph=String(p.phone||'').trim(),em=String(p.email||'').trim();
@@ -385,11 +392,12 @@ async function openProfile(name,openSection){
   const mx=Math.max(1,...months.map(x=>x[1]));
   const sec=(id,title,body)=>'<details data-sec="'+id+'"'+(openSection===id||(!openSection&&(id==='overview'||id==='contact'))?' open':'')+'><summary>'+esc(title)+'</summary>'+body+'</details>';
   const dl=pairs=>'<dl class="kv">'+pairs.filter(x=>x).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+v+'</dd>').join('')+'</dl>';
-  const body='<div class="qa noprint">'+[['logact','Log activity'],['outreach','Log outreach'],['meeting','Schedule meeting'],['planning','Business planning'],['personal','Personal touchpoint'],['commitment','Add commitment'],['concern','Flag concern']].map(([k,l])=>'<button data-qa="'+k+'" data-name="'+esc(s.agent_name)+'">'+l+'</button>').join('')+'</div>'+
+  const body='<div class="qa noprint">'+[['logact','Log activity'],['outreach','Log outreach'],['meeting','Schedule meeting'],['planning','Business planning'],['personal','Personal touchpoint'],['commitment','Add commitment'],['concern','Flag concern'],['feedback','Capture feedback']].map(([k,l])=>'<button data-qa="'+k+'" data-name="'+esc(s.agent_name)+'">'+l+'</button>').join('')+'</div>'+
    (s.do_not_contact?'<section><p class="err"><b>Do not contact.</b> '+esc(prof.outreach_suppressed_reason||'Outreach is suppressed for this agent.')+'</p></section>':'')+
    sec('contact','Contact',dl([['Phone',prof.phone?'<a href="tel:'+esc(String(prof.phone).replace(/[^0-9+]/g,''))+'">'+esc(prof.phone)+'</a>':'<span class="muted">Not on file</span>'],['Email',prof.email?'<a href="mailto:'+esc(prof.email)+'">'+esc(prof.email)+'</a>':'<span class="muted">Not on file</span>'],['Brokerage',esc(prof.brokerage||'—')],['Address',prof.address?esc(prof.address):'<span class="muted">Not on file</span>']])+'<p><button class="lnk" data-legacy="contacts">Edit contact details</button></p>')+
    sec('overview','Relationship overview',dl([['Relationship risk','<span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span> '+esc(s.category==='excluded'?s.exclusion:Risk.explain(s))],['Active partner',s.active_partner?'Yes':'No'],['Last verified referral',s.last_referral?esc(fmtD(s.last_referral))+' ('+s.days_since_referral+' days)':'None verified'],['Last closing (Power BI)',esc(fmtD(s.latest_close))],['Last meaningful conversation',esc(fmtD(prof.last_meaningful_contact_date))],['Relationship owner',esc(s.owner||'Unassigned')],['Assigned LP',esc(s.lp||'—')],['Category',esc((s.relationship_type||'realtor').replace(/_/g,' '))],['Documented reason for slowdown',esc(prof.reduced_activity_reason||'Not documented yet')]]))+
    sec('planning','Business planning',planForm(s,plan))+
+   sec('goals','Goals and loan partner',goalSection(s)+lpProfileForm(s))+
    sec('production','Production and trends',dl([['Tier (Power BI)',esc(s.tier||'—')],['Closings past year',esc(prof.closes_past_year??'—')],['Leads past year',esc(prof.total_leads_past_year??'—')],['Referrals last 30 days',esc(s.referrals_30)],['Referrals prior 90 days',esc(s.referrals_prior_90)+' (avg '+esc(s.prior_monthly_avg)+'/month)']])+
      '<div class="bar" aria-label="Verified referrals by month">'+months.map(([k,n])=>'<div style="text-align:center"><i style="height:'+Math.round(n/mx*48+2)+'px" title="'+n+'"></i><small class="muted">'+k.slice(5)+'</small></div>').join('')+'</div>'+
      (moves.length?'<p class="muted">Tier movement: '+moves.map(x=>esc((x.from_tier||'no tier')+' → '+(x.to_tier||'no tier')+' '+fmtD(String(x.migration_date||x.created_at).slice(0,10)))).join(' · ')+'</p>':''))+
@@ -485,6 +493,7 @@ function quickAction(kind,name){
   const s=S.byName.get(key(name));if(!s)return;
   if(kind==='outreach')return openOutreach(name);
   if(kind==='planning')return openProfile(name,'planning');
+  if(kind==='feedback')return openFeedback(name,'conversation');
   const cfg={meeting:{t:'Schedule meeting',k:'meeting',type:'break_bread',title:'Coffee or lunch meeting',strategy:'Strengthen team connection'},personal:{t:'Personal touchpoint',k:'action',type:'personal_touch',title:'Personal touchpoint',strategy:'Strengthen team connection'},commitment:{t:'Add commitment',k:'commitment',type:'resources',title:'',strategy:'Help grow their business'},concern:{t:'Flag concern',k:'resolution',type:'resolve_concern',title:'Resolve the Realtor\'s concern',strategy:'Listen and resolve'}}[kind];
   const v=openDrawer(cfg.t+' · '+nm(s.display_name),'<form class="pad" style="padding:14px" data-quick="'+kind+'">'+
    (kind==='meeting'?'<label>Meeting type<br><select name="title">'+['Coffee or lunch meeting','Team or office meeting','Business planning meeting','LP introduction meeting','Education or event'].map(x=>opt(x,x,'')).join('')+'</select></label>':'<label>Specific action<br><input name="title" style="width:100%" required value="'+esc(cfg.title)+'"></label>')+
@@ -525,7 +534,8 @@ function vRetention(){
      [['plan:completed',done,'Agents completed (unique)'],['plan:invited',inv,'Invited / awaiting response'],['plan:scheduled',sch,'Meetings scheduled'],['',eligible.length?Math.round(done/eligible.length*100)+'%':'—','Completion rate (of '+eligible.length+' eligible)'],['',approached?Math.round(done/approached*100)+'%':'—','Conversion (completed ÷ approached)']].map(([d,n,l])=>'<div class="tile"'+(d?' role="button" tabindex="0" data-drill="'+d+'"':'')+'><b>'+n+'</b><span>'+esc(l)+'</span></div>').join('')+
      '</div><p class="muted">'+totalMeet+' total planning meetings (repeat meetings counted here, not in unique completions). Filter the Agent Directory by planning status for the full list.</p><button class="btn ghost sm" data-dirplan>Open planning list in Agent Directory</button></div>'+
    '<details class="card"><summary>Growth opportunities ('+opps.length+')</summary>'+(opps.length?opps.map(([k,t])=>{const s=S.byKey.get(k)||{agent_name:k};return '<p><a href="#" data-agent="'+esc(s.agent_name)+'">'+esc(nm(s.display_name||s.agent_name))+'</a> — '+esc(t)+'</p>';}).join(''):'<p class="muted">None documented yet. Growth opportunities come from planning meetings and outreach outcomes.</p>')+'</details>'+
-   '<details class="card"><summary>Verified reactivations (last 90 days)</summary>'+(()=>{const l=reactivated(new Date(Date.parse(todayISO())-90*864e5).toISOString().slice(0,10),todayISO());return l.length?l.map(x=>'<p><a href="#" data-agent="'+esc(x.s.agent_name)+'">'+esc(nm(x.s.display_name))+'</a> — referral '+esc(fmtD(x.date))+' after '+x.gap+' days</p>').join(''):'<p class="muted">None verified.</p>';})()+'</details>'+tools('retention');
+   '<details class="card"><summary>Verified reactivations (last 90 days)</summary>'+(()=>{const l=reactivated(new Date(Date.parse(todayISO())-90*864e5).toISOString().slice(0,10),todayISO());return l.length?l.map(x=>'<p><a href="#" data-agent="'+esc(x.s.agent_name)+'">'+esc(nm(x.s.display_name))+'</a> — referral '+esc(fmtD(x.date))+' after '+x.gap+' days</p>').join(''):'<p class="muted">None verified.</p>';})()+'</details>'+
+   goalsCard()+pipelineCard()+rampCard()+lpCard()+voiceCard()+workloadCard()+tools('retention');
 }
 
 /* ---------- Daily Work ---------- */
@@ -569,7 +579,8 @@ function vReporting(){
     '<dt>A/B/C distribution</dt><dd>'+(tiers?['Channel','A','B','C'].map(k=>'<a href="#" data-drill="tier:'+k+'">'+k+' '+tiers[k]+'</a>').join(' · ')+' = '+total+' agents in the Power BI report':'<span class="err">Unavailable</span>')+'</dd>'+
     '<dt>vs Nov 19 baseline</dt><dd>'+(tiers?'Baseline 128 agents (20 A · 21 B · 87 C). Now '+total+' ('+(total-128>=0?'+':'')+(total-128)+' net portfolio growth): A '+signed(tiers.A-20)+' · B '+signed(tiers.B-21)+' · C '+signed(tiers.C-87):'—')+'</dd>'+
     '<dt>Tier movement this month</dt><dd>'+(moves.length?moves.map(m=>esc(nm(m.agent_name)+' '+(m.from_tier||'no tier')+' → '+(m.to_tier||'no tier'))).join(' · '):'None recorded')+'</dd>'+
-    '<dt>New Realtor relationships</dt><dd>'+num(cnt('New Realtor Meeting'),'meet:New Realtor Meeting')+' new Realtor meetings</dd></dl>'+
+    '<dt>New Realtor relationships</dt><dd>'+num(cnt('New Realtor Meeting'),'meet:New Realtor Meeting')+' new Realtor meetings</dd>'+
+    '<dt>Referral forecast</dt><dd>'+forecastHtml()+'</dd></dl>'+
     (months.length?'<details><summary>Monthly history (Power BI tier mix, referred leads)</summary><div class="tw"><table><thead><tr><th>Month</th><th>Channel</th><th>A</th><th>B</th><th>C</th><th>Total</th><th>Referred leads</th></tr></thead><tbody>'+months.map(m=>'<tr><td>'+esc(m.month)+'</td><td>'+m.Channel+'</td><td>'+m.A+'</td><td>'+m.B+'</td><td>'+m.C+'</td><td>'+m.total+'</td><td>'+(S.data.referrals?refsBetween(m.month+'-01',monthEnd(m.month+'-01')).n:'—')+'</td></tr>').join('')+'</tbody></table></div></details>':'')+'</div>'+
   '<div class="card"><h3 class="q"><span class="qn">2</span>Which Realtors are slowing down or at risk?</h3><p>'+BANDS.map(b=>'<a href="#" data-drill="risk:'+b+':team">'+esc(Risk.CATEGORIES[b].label)+' '+sig.filter(s=>s.category===b).length+'</a>').join(' · ')+'</p>'+
     '<div class="tw"><table><thead><tr><th>Agent</th><th>Tier</th><th>Days since last referral</th><th>Feedback</th><th>Recovery strategy</th><th>Next action</th><th>Owner</th><th>Due date</th></tr></thead><tbody>'+riskRows.map(r=>'<tr class="click" data-agent="'+esc(r.agent)+'" data-sec="retention">'+[nm(r.display),r.tier,r.days,r.feedback,r.strategy,r.next,r.owner,fmtD(r.due)].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></div>'+
@@ -581,6 +592,10 @@ function vReporting(){
   '<div class="card"><h3 class="q"><span class="qn">4</span>Which relationships are we recovering?</h3><p>'+Object.keys(CASE_STATUS).map(k=>esc(CASE_STATUS[k])+' '+num(cases.filter(c=>c.recovery_status===k).length,'cases:'+k)).join(' · ')+'</p>'+
     '<p>Verified reactivations this month: '+num(S.data.referrals?react.length:null,'rreact')+' <span class="muted">(new referral after 90+ days without one)</span></p></div>'+
   '<div class="card"><h3 class="q"><span class="qn">5</span>How are we developing and growing partnerships?</h3><p>2027 business planning: <a href="#" data-drill="plan:completed">'+plans.filter(p=>p.status==='completed').length+' agents completed</a> · <a href="#" data-drill="plan:scheduled">'+plans.filter(p=>p.status==='scheduled').length+' scheduled</a> · <a href="#" data-drill="plan:invited">'+plans.filter(p=>p.status==='invited').length+' invited</a> · '+plans.reduce((n,p)=>n+Number(p.total_meetings||0),0)+' total meetings</p>'+
+    (()=>{const T=targetsMap(),gs=(S.data.signals||[]).filter(x=>x.eligible).map(x=>goalFor(x,T)).filter(Boolean),on=gs.filter(g=>g.on).length,rp=ramp(),wr=rp.filter(x=>x.first),md=median(wr.map(x=>x.days)),fb=(S.data.feedback||[]).filter(f=>f.source==='pulse'&&f.feedback_date>=quarterStart(todayISO())),avg=fb.length?(fb.reduce((a,f)=>a+f.sentiment,0)/fb.length).toFixed(1):null;
+      return '<p>Tier goals this quarter: <b>'+on+' of '+gs.length+'</b> agents on track'+(gs.length?' ('+Math.round(on/gs.length*100)+'%)':'')+' · '+['A','B','C'].map(k=>{const l=gs.filter(g=>g.tier===k||(k==='A'&&g.tier==='Channel'));return k+' '+l.filter(g=>g.on).length+'/'+l.length;}).join(' · ')+'</p>'+
+        '<p>New partner ramp: '+rp.length+' met in the last 180 days, '+wr.length+' referred'+(md!=null?', median '+md+' days to first referral':'')+'.</p>'+
+        '<p>Agent pulse this quarter: '+(avg?avg+' / 5 from '+fb.length+' agents':'none logged yet')+'.</p>';})()+
     '<p>Relationship development this month: '+['Break Breads','Team Meeting','Partner Meeting','Co-hosted Event'].map(ty=>esc(ty)+' '+num(cnt(ty),'meet:'+ty)).join(' · ')+'</p></div>'+
   snapshotsHtml()+tools('reporting');
 }
@@ -590,7 +605,7 @@ function monthlyTiers(){const by=new Map();(S.data.importLog||[]).forEach(r=>{co
 function riskTable(){
   return (S.data.signals||[]).filter(s=>s.category==='critical'||s.category==='emergency'||s.category==='early_warning'||s.category==='needs_attention').sort((a,b)=>b.days_since_referral-a.days_since_referral).map(s=>{
     const c=S.caseBy.get(key(s.agent_name)), nx=S.nextBy.get(s.agent_key), fb=S.feedbackBy.get(s.agent_key);
-    return {agent:s.agent_name,display:s.display_name,tier:s.tier||'—',days:s.days_since_referral,feedback:fb?fb.learned:(c&&c.reduced_activity_reason)||'Not yet captured',strategy:c&&c.strategy||'Not yet set',next:nx?L.relabel(nx.title):'—',owner:nx?nx.owner:s.owner||'—',due:nx?nx.due_date:null,category:s.category};});
+    return {agent:s.agent_name,display:s.display_name,tier:s.tier||'—',days:s.days_since_referral,feedback:(()=>{const lf=latestFeedback(s.agent_key);return lf?lf.category+(lf.note?': '+lf.note:''):fb?fb.learned:(c&&c.reduced_activity_reason)||'Not yet captured';})(),strategy:c&&c.strategy||'Not yet set',next:nx?L.relabel(nx.title):'—',owner:nx?nx.owner:s.owner||'—',due:nx?nx.due_date:null,category:s.category};});
 }
 function snapshotsHtml(){const sn=S.data.snapshots||[];return '<details class="card"><summary>Monthly snapshots ('+sn.length+')</summary>'+(sn.length?'<div class="tw"><table><thead><tr><th>Month</th><th>Captured</th><th>Active partners</th><th>Referred leads</th><th>Early</th><th>Needs attention</th><th>Critical</th><th>Emergency</th><th>Plans completed</th></tr></thead><tbody>'+sn.map(x=>{const m=x.metrics||{},r=m.risk||{};return '<tr><td>'+esc(String(x.month).slice(0,7))+'</td><td>'+esc(fmtT(x.captured_at))+'</td><td>'+esc(m.active_partners)+'</td><td>'+esc(m.referred_leads_mtd)+'</td><td>'+esc(r.early_warning)+'</td><td>'+esc(r.needs_attention)+'</td><td>'+esc(r.critical)+'</td><td>'+esc(r.emergency)+'</td><td>'+esc(m.business_plans_completed)+'</td></tr>';}).join('')+'</tbody></table></div>':'')+'<p class="muted">Saved automatically each month, starting December 2026.</p></details>';}
 function exportCsv(){
@@ -600,12 +615,188 @@ function exportCsv(){
 }
 
 /* ---------- events ---------- */
+/* ---------- Director toolkit: tier goals, tier pipeline, workload, LP coverage, agent voice, ramp, forecast, data quality ---------- */
+const FB_CATS=['Rates and pricing','Service and communication','Speed and turn times','Attention and relationship','Working with another lender','Market slowdown','Personal or business change','Positive feedback','Other'];
+const NO_LP=v=>!v||/^(unassigned|__removed__|none)$/i.test(String(v).trim());
+function cfgVal(k,d){const r=(S.data.config||[]).find(x=>x.key===k);return r?r.value:d;}
+function quarterStart(t){const d=new Date(t+'T12:00:00Z');d.setUTCMonth(Math.floor(d.getUTCMonth()/3)*3,1);return d.toISOString().slice(0,10);}
+function quarterEnd(qs){const d=new Date(qs+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+3,0);return d.toISOString().slice(0,10);}
+const dayDiff=(a,b)=>Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/864e5);
+function dn(name){const s=S.byName&&S.byName.get(key(name));return nm((s&&s.display_name)||name);}
+function lastMeaningful(s){
+  const p=S.profBy.get(key(s.agent_name))||{};let best=p.last_meaningful_contact_date||null;
+  (S.data.outreach||[]).forEach(o=>{if(o.agent_key===s.agent_key&&o.meaningful){const d=String(o.created_at).slice(0,10);if(!best||d>best)best=d;}});
+  (S.data.feedback||[]).forEach(f=>{if(f.agent_key===s.agent_key&&(!best||f.feedback_date>best))best=f.feedback_date;});
+  return best;
+}
+function targetsMap(){return new Map((S.data.targets||[]).map(t=>[t.tier,t]));}
+// Goal status for one agent against its tier targets (null when the tier has no target or the agent is not on the roster).
+function goalFor(s,T){
+  T=T||targetsMap();const tg=T.get(s.tier);if(!tg||!s.eligible)return null;
+  const t=todayISO(),qs=quarterStart(t),qe=quarterEnd(qs),frac=Math.min(1,(dayDiff(qs,t)+1)/(dayDiff(qs,qe)+1));
+  const qtd=(S.refsBy.get(s.agent_key)||[]).filter(d=>d>=qs&&d<=t).length, expected=Number(tg.referrals_per_quarter)*frac;
+  const last=lastMeaningful(s), since=last?dayDiff(last,t):null;
+  const plan=S.planBy.get(s.agent_key), planDone=plan&&plan.status==='completed';
+  const pulse=(S.data.feedback||[]).some(f=>f.agent_key===s.agent_key&&f.source==='pulse'&&f.feedback_date>=qs);
+  const miss=[];
+  if(qtd<Math.floor(expected))miss.push('referrals');
+  if(since==null||since>tg.touch_days)miss.push('touch');
+  if(tg.plan_required&&!planDone)miss.push('plan');
+  if(tg.pulse_quarterly&&!pulse)miss.push('pulse');
+  return {tier:s.tier,target:Number(tg.referrals_per_quarter),qtd,expected:Math.round(expected*10)/10,touchDays:tg.touch_days,last,since,planRequired:tg.plan_required,planDone,pulseRequired:tg.pulse_quarterly,pulse,miss,on:miss.length===0};
+}
+const MISS_LABEL={referrals:'referral pace',touch:'touch overdue',plan:'no 2027 plan',pulse:'pulse due'};
+function goalChip(g){if(!g)return '<span class="muted">—</span>';return g.on?'<span class="chip green">On track</span>':'<span class="chip yellow" title="'+esc(g.miss.map(m=>MISS_LABEL[m]).join(', '))+'">Behind</span><br><span class="muted" style="font-size:11.5px">'+esc(g.miss.map(m=>MISS_LABEL[m]).join(' · '))+'</span>';}
+function goalSection(s){
+  const g=goalFor(s);const tg=targetsMap().get(s.tier);
+  if(!tg)return '<p class="muted">No targets are set for '+esc(s.tier?'tier '+s.tier:'agents without a tier')+'.</p>';
+  if(!g)return '<p class="muted">Not on the current roster, so no goals are tracked.</p>';
+  const row=(ok,label,detail)=>'<p>'+(ok?'✓':'•')+' <b>'+esc(label)+'</b> <span class="muted">'+esc(detail)+'</span></p>';
+  return row(!g.miss.includes('referrals'),'Referrals this quarter: '+g.qtd+' of '+g.target,'(on pace means at least '+Math.floor(g.expected)+' by today)')+
+    row(!g.miss.includes('touch'),'Meaningful touch every '+g.touchDays+' days',g.last?'last on '+fmtD(g.last)+' ('+g.since+' days ago)':'none on record')+
+    (g.planRequired?row(g.planDone,'2027 business plan',g.planDone?'completed':'required for tier '+g.tier):'')+
+    (g.pulseRequired?row(g.pulse,'Quarterly pulse',g.pulse?'logged this quarter':'not yet this quarter'):'');
+}
+// Tier pipeline from Power BI closings in the past 12 months against the tier cut-offs in use (A ≥ 4, B ≥ 2 by default).
+function tierPipeline(){
+  const cut=cfgVal('tier_min_closings',{A:4,B:2}),A=Number(cut.A||4),B=Number(cut.B||2);
+  const out={upReady:[],oneToB:[],oneToA:[],down:[]};
+  scoped().filter(s=>s.eligible&&s.relationship_type!=='strategic_partner').forEach(s=>{
+    const p=S.profBy.get(key(s.agent_name));if(!p||p.closes_past_year==null)return;const c=Number(p.closes_past_year),tier=s.tier;
+    if((tier==='C'&&c>=B)||(tier==='B'&&c>=A))out.upReady.push([s,c]);
+    else if(tier==='C'&&c===B-1)out.oneToB.push([s,c]);
+    else if(tier==='B'&&c===A-1)out.oneToA.push([s,c]);
+    if(((tier==='A'&&c<=A)||(tier==='B'&&c<=B))&&(s.days_since_referral==null||s.days_since_referral>=60))out.down.push([s,c]);
+  });
+  Object.values(out).forEach(l=>l.sort((a,b)=>b[1]-a[1]||a[0].display_name.localeCompare(b[0].display_name)));
+  return {A,B,...out};
+}
+function owners(){const set=new Set();(S.data.signals||[]).forEach(s=>{if(s.owner&&s.owner!=='Unassigned')set.add(s.owner);});(S.data.cases||[]).forEach(c=>c.owner&&set.add(c.owner));return [...set].sort();}
+function workload(){
+  const t=todayISO(),we=Act.addBusinessDays(t,4),cap=Number(cfgVal('first_steps_per_day',8));
+  return owners().map(o=>{const ag=(S.data.signals||[]).filter(s=>s.owner===o&&s.eligible),acts=S.openActions.filter(a=>a.owner===o);
+    return {owner:o,agents:ag.length,A:ag.filter(s=>s.tier==='A'||s.tier==='Channel').length,B:ag.filter(s=>s.tier==='B').length,C:ag.filter(s=>s.tier==='C').length,
+      cases:(S.data.cases||[]).filter(c=>c.owner===o).length,today:acts.filter(a=>a.due_date===t).length,week:acts.filter(a=>a.due_date>=t&&a.due_date<=we).length,overdue:acts.filter(a=>a.due_date<t).length,
+      last:acts.filter(a=>/^case:.*:(initial|director)$/.test(a.idempotency_key||'')).reduce((m,a)=>a.due_date>m?a.due_date:m,''),cap};});
+}
+function lpCoverage(){
+  const sig=scoped().filter(s=>s.eligible&&s.relationship_type!=='strategic_partner'),t=todayISO(),from=new Date(Date.parse(t)-90*864e5).toISOString().slice(0,10);
+  const per=new Map();sig.forEach(s=>{const lp=NO_LP(s.lp)?'Unassigned':s.lp;if(!per.has(lp))per.set(lp,{lp,agents:0,ab:0,active:0,refs:0});const r=per.get(lp);r.agents++;if(['A','B','Channel'].includes(s.tier))r.ab++;if(s.active_partner)r.active++;r.refs+=(S.refsBy.get(s.agent_key)||[]).filter(d=>d>=from).length;});
+  const gaps=sig.filter(s=>NO_LP(s.lp)&&(s.active_partner||['A','B','Channel'].includes(s.tier))).sort((a,b)=>(['A','Channel'].includes(a.tier)?0:a.tier==='B'?1:2)-(['A','Channel'].includes(b.tier)?0:b.tier==='B'?1:2)||a.display_name.localeCompare(b.display_name));
+  return {rows:[...per.values()].sort((a,b)=>(a.lp==='Unassigned')-(b.lp==='Unassigned')||b.agents-a.agents),gaps,roster:cfgVal('lp_roster',[])};
+}
+function pulseDue(){const T=targetsMap(),qs=quarterStart(todayISO());return scoped().filter(s=>s.eligible&&(T.get(s.tier)||{}).pulse_quarterly&&!(S.data.feedback||[]).some(f=>f.agent_key===s.agent_key&&f.source==='pulse'&&f.feedback_date>=qs)).sort((a,b)=>(a.tier==='B')-(b.tier==='B')||a.display_name.localeCompare(b.display_name));}
+function latestFeedback(agentKey){return (S.data.feedback||[]).find(f=>f.agent_key===agentKey)||null;}
+// New partners: first New Realtor Meeting in the last 180 days → plan → first referral → active (2+ referrals).
+function ramp(){
+  const t=todayISO(),from=new Date(Date.parse(t)-180*864e5).toISOString().slice(0,10),first=new Map();
+  (S.data.rampMeetings||[]).forEach(a=>{const k=key(a.agent_name);if(!first.has(k)||a.act_date<first.get(k).date)first.set(k,{name:a.agent_name,date:a.act_date});});
+  return [...first.values()].filter(x=>x.date>=from).map(x=>{const s=S.byName.get(key(x.name)),k=s?s.agent_key:key(x.name);
+    const refs=(S.refsBy.get(k)||[]).filter(d=>d>=x.date),plan=S.planBy.get(k),age=dayDiff(x.date,t);
+    const stage=refs.length>=2?'Active (2+ referrals)':refs.length?'First referral':plan&&plan.status==='completed'?'Plan done':'Met';
+    return {name:x.name,display:s?s.display_name:x.name,met:x.date,age,refs:refs.length,first:refs[0]||null,days:refs[0]?dayDiff(x.date,refs[0]):null,plan:plan?plan.status:'not_approached',stage,late:!refs.length&&age>90,owner:s&&s.owner};
+  }).filter(r=>S.scope==='team'||!r.owner||r.owner===EMP).sort((a,b)=>b.met.localeCompare(a.met));
+}
+const median=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=Math.floor(s.length/2);return s.length%2?s[m]:(s[m-1]+s[m])/2;};
+// Forecast: month-end pace from business days, and next month from the last 3 full months (with last year's same month for context).
+function bizDays(a,b){let n=0;for(let d=new Date(a+'T12:00:00Z');d.toISOString().slice(0,10)<=b;d.setUTCDate(d.getUTCDate()+1)){const w=d.getUTCDay();if(w&&w<6)n++;}return n;}
+function addMonths(ms,k){const d=new Date(ms+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+k,1);return d.toISOString().slice(0,10);}
+function forecast(filter){
+  if(!S.data.referrals)return null;const t=todayISO(),ms=monthStart(t),me=monthEnd(ms);
+  const mtd=refsBetween(ms,t,filter).n,el=bizDays(ms,t),tot=bizDays(ms,me),pace=el?Math.round(mtd/el*tot):null;
+  const last3=[1,2,3].map(k=>{const m=addMonths(ms,-k);return refsBetween(m,monthEnd(m),filter).n;});
+  const nm1=addMonths(ms,1),ly=addMonths(nm1,-12),lyN=refsBetween(ly,monthEnd(ly),filter).n,lyCov=(S.data.referrals||[]).some(r=>r.referral_date<=ly);
+  return {mtd,el,tot,pace,next:Math.round(last3.reduce((a,b)=>a+b,0)/3),lo:Math.min(...last3),hi:Math.max(...last3),last3,nextMonth:nm1,lastYear:lyCov?lyN:null};
+}
+function dataQuality(){
+  const sig=(S.data.signals||[]).filter(s=>s.eligible),prof=S.data.profiles||[],byPhone=new Map(),byEmail=new Map(),dups=[];
+  const norm=v=>String(v||'').replace(/\D/g,'').slice(-10);
+  prof.forEach(p=>{const ph=norm(p.phone),em=String(p.email||'').trim().toLowerCase();if(ph.length===10){if(!byPhone.has(ph))byPhone.set(ph,[]);byPhone.get(ph).push(p);}if(em.includes('@')){if(!byEmail.has(em))byEmail.set(em,[]);byEmail.get(em).push(p);}});
+  const seen=new Set();[[byPhone,'phone'],[byEmail,'email']].forEach(([m,why])=>m.forEach((l,v)=>{const names=[...new Set(l.map(p=>p.agent_name))];if(names.length>1){const k=names.sort().join('|');if(!seen.has(k)){seen.add(k);dups.push({names,why,value:v});}}}));
+  const rosterKeys=new Set(sig.map(s=>key(s.agent_name)));
+  return {dups:dups.filter(d=>d.names.some(n=>rosterKeys.has(key(n)))),
+    noTier:sig.filter(s=>s.active_partner&&!s.tier),
+    noPhone:sig.filter(s=>{const p=S.profBy.get(key(s.agent_name));return !p||!String(p.phone||'').trim();}),
+    noEmail:sig.filter(s=>{const p=S.profBy.get(key(s.agent_name));return !p||!String(p.email||'').trim();}),
+    noLp:sig.filter(s=>s.active_partner&&NO_LP(s.lp)&&s.relationship_type!=='strategic_partner'),
+    nickname:sig.filter(s=>s.display_name&&key(s.display_name)!==key(s.agent_name))};
+}
+const nameList=(l,f)=>l.length?'<p>'+l.slice(0,60).map(x=>{const s=f?f(x):x;return '<a href="#" data-agent="'+esc(s.agent_name)+'">'+esc(nm(s.display_name||s.agent_name))+'</a>';}).join(' · ')+(l.length>60?' <span class="muted">+'+(l.length-60)+' more</span>':'')+'</p>':'<p class="muted">None.</p>';
+
+/* --- Cards --- */
+function goalsCard(){
+  const T=targetsMap();if(!T.size)return '<div class="card"><h3>Tier goals</h3>'+(S.err.targets?unavailable('targets'):'<p class="muted">No tier targets set.</p>')+'</div>';
+  const rows=['A','Channel','B','C'].filter(k=>T.has(k)).map(k=>{const l=scoped().filter(s=>s.tier===k&&s.eligible).map(s=>goalFor(s,T)).filter(Boolean),on=l.filter(g=>g.on).length,c=m=>l.filter(g=>g.miss.includes(m)).length,tg=T.get(k);
+    return '<tr><td>'+tierPill(k)+'</td><td>'+esc(tg.referrals_per_quarter)+'/qtr · touch '+tg.touch_days+'d'+(tg.plan_required?' · plan':'')+(tg.pulse_quarterly?' · pulse':'')+'</td><td><a href="#" data-goalf="'+k+':on">'+on+'</a> of '+l.length+(l.length?' <span class="muted">('+Math.round(on/l.length*100)+'%)</span>':'')+'</td><td>'+['referrals','touch','plan','pulse'].map(m=>c(m)?'<a href="#" data-goalf="'+k+':'+m+'">'+esc(MISS_LABEL[m])+' '+c(m)+'</a>':'').filter(Boolean).join(' · ')+'</td></tr>';}).join('');
+  return '<div class="card" id="rm27Goals"><h3>Tier goals · this quarter</h3><div class="tw"><table><thead><tr><th>Tier</th><th>Target</th><th>On track</th><th>Behind on</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+(S.scope==='team'?'':'<p class="muted" style="font-size:12px">Showing your portfolio. Switch to Whole team for everyone.</p>')+'</div>';
+}
+function pipelineCard(){
+  const p=tierPipeline(),li=(l)=>l.length?l.slice(0,25).map(([s,c])=>'<a href="#" data-agent="'+esc(s.agent_name)+'">'+esc(nm(s.display_name))+'</a> <span class="muted">('+c+')</span>').join(' · ')+(l.length>25?' <span class="muted">+'+(l.length-25)+' more</span>':''):'<span class="muted">None</span>';
+  return '<div class="card"><h3>Tier pipeline</h3><p class="muted" style="font-size:12.5px">Closings in the past 12 months (Power BI). A starts at '+p.A+', B at '+p.B+'.</p><dl class="kv">'+
+    '<dt>Qualify for a higher tier now</dt><dd>'+li(p.upReady)+'</dd><dt>1 closing from A</dt><dd>'+li(p.oneToA)+'</dd><dt>1 closing from B</dt><dd>'+li(p.oneToB)+'</dd>'+
+    '<dt>At risk of dropping a tier</dt><dd>'+li(p.down)+'<br><span class="muted" style="font-size:12px">At the minimum for their tier with no referral in 60+ days.</span></dd></dl></div>';
+}
+function workloadCard(){
+  const w=workload();if(!w.length)return '';
+  return '<div class="card"><h3>Workload by relationship manager</h3><div class="tw"><table><thead><tr><th>Owner</th><th>Roster</th><th>A · B · C</th><th>Open cases</th><th>Due today</th><th>Due next 5 days</th><th>Overdue</th><th>First steps scheduled through</th></tr></thead><tbody>'+
+    w.map(r=>'<tr><td><b>'+esc(r.owner)+'</b></td><td>'+r.agents+'</td><td>'+r.A+' · '+r.B+' · '+r.C+'</td><td>'+r.cases+'</td><td>'+r.today+'</td><td>'+r.week+'</td><td>'+(r.overdue?'<span class="err">'+r.overdue+'</span>':'0')+'</td><td>'+(r.last?esc(fmtD(r.last)):'—')+'</td></tr>').join('')+
+    '</tbody></table></div><p class="muted" style="font-size:12px">Recovery first steps are spread at '+esc(w[0].cap)+' per person per business day (holidays skipped), A and B agents first. Dates you change by hand stay put.</p></div>';
+}
+function lpCard(){
+  const c=lpCoverage(),opts=['<option value="">Choose LP…</option>'].concat(c.roster.map(v=>'<option>'+esc(v)+'</option>')).join('');
+  return '<div class="card"><h3>Loan partner coverage</h3><div class="tw"><table><thead><tr><th>Loan partner</th><th>Agents</th><th>A/B</th><th>Active</th><th>Referred leads (90 days)</th></tr></thead><tbody>'+
+    c.rows.map(r=>'<tr><td>'+(r.lp==='Unassigned'?'<span class="err">No LP</span>':'<b>'+esc(r.lp)+'</b>')+'</td><td>'+r.agents+'</td><td>'+r.ab+'</td><td>'+r.active+'</td><td>'+r.refs+'</td></tr>').join('')+'</tbody></table></div>'+
+    '<details'+(c.gaps.length?' open':'')+'><summary>Active or A/B agents with no loan partner ('+c.gaps.length+')</summary>'+(c.gaps.length?c.gaps.slice(0,40).map(s=>'<form class="lprow" data-lpform="'+esc(s.agent_name)+'"><a href="#" data-agent="'+esc(s.agent_name)+'">'+esc(nm(s.display_name))+'</a> '+tierPill(s.tier)+' <select name="lp" required aria-label="Loan partner">'+opts+'</select><button class="btn sm" type="submit">Assign</button></form>').join('')+(c.gaps.length>40?'<p class="muted">+'+(c.gaps.length-40)+' more</p>':''):'<p class="muted">Every active and A/B agent has a loan partner.</p>')+'</details></div>';
+}
+function voiceCard(){
+  const due=pulseDue(),qs=quarterStart(todayISO()),fb=(S.data.feedback||[]).filter(f=>f.feedback_date>=qs&&(S.scope==='team'||((S.byKey.get(f.agent_key)||{}).owner===EMP))),themes={};
+  fb.forEach(f=>themes[f.category]=(themes[f.category]||0)+1);const pulses=fb.filter(f=>f.source==='pulse'),avg=pulses.length?(pulses.reduce((a,f)=>a+f.sentiment,0)/pulses.length).toFixed(1):null;
+  return '<div class="card"><h3>Agent voice</h3><p>'+(avg?'Pulse average this quarter: <b>'+avg+' / 5</b> from '+pulses.length+' agent'+(pulses.length===1?'':'s')+'. ':'No pulse scores yet this quarter. ')+fb.length+' feedback note'+(fb.length===1?'':'s')+' this quarter.</p>'+
+    (Object.keys(themes).length?'<p class="muted">Themes: '+Object.entries(themes).sort((a,b)=>b[1]-a[1]).map(([k,n])=>esc(k)+' '+n).join(' · ')+'</p>':'')+
+    '<details><summary>Quarterly pulse due ('+due.length+')</summary>'+(due.length?due.slice(0,50).map(s=>'<p><a href="#" data-agent="'+esc(s.agent_name)+'">'+esc(nm(s.display_name))+'</a> '+tierPill(s.tier)+' <button class="btn ghost sm" data-fb="'+esc(s.agent_name)+'" data-fbsrc="pulse">Log pulse</button></p>').join(''):'<p class="muted">All pulses logged this quarter.</p>')+'</details>'+
+    (fb.length?'<details><summary>Latest feedback</summary>'+fb.slice(0,15).map(f=>'<p><a href="#" data-agent="'+esc(f.agent_name)+'">'+esc(dn(f.agent_name))+'</a> · '+esc(fmtD(f.feedback_date))+' · '+esc(f.category)+(f.sentiment?' · '+f.sentiment+'/5':'')+(f.note?'<br><span class="muted">'+esc(f.note)+'</span>':'')+'</p>').join('')+'</details>':'')+'</div>';
+}
+function rampCard(){
+  const r=ramp(),withRef=r.filter(x=>x.first),med=median(withRef.map(x=>x.days)),late=r.filter(x=>x.late);
+  return '<div class="card"><h3>New partner ramp · first 90 days</h3><p>'+r.length+' new partners met in the last 180 days · '+withRef.length+' have referred'+(med!=null?' · median <b>'+med+' days</b> from first meeting to first referral':'')+(late.length?' · <span class="err">'+late.length+' past 90 days with no referral</span>':'')+'</p>'+
+    (r.length?'<div class="tw"><table><thead><tr><th>Agent</th><th>Met</th><th>Stage</th><th>2027 plan</th><th>First referral</th><th>Referrals</th></tr></thead><tbody>'+r.slice(0,40).map(x=>'<tr class="click" data-agent="'+esc(x.name)+'"><td><b>'+esc(nm(x.display))+'</b></td><td>'+esc(fmtD(x.met))+' <span class="muted">('+x.age+'d)</span></td><td>'+(x.late?'<span class="chip yellow">No referral yet</span>':esc(x.stage))+'</td><td>'+esc((PLAN[x.plan]||['—'])[0])+'</td><td>'+(x.first?esc(fmtD(x.first))+' <span class="muted">('+x.days+'d)</span>':'—')+'</td><td>'+x.refs+'</td></tr>').join('')+'</tbody></table></div>':(S.err.rampMeetings?unavailable('rampMeetings'):'<p class="muted">No new partner meetings in the last 180 days.</p>'))+'</div>';
+}
+function forecastHtml(){
+  const f=forecast(s=>S.scope==='team'||(s&&s.owner===EMP));if(!f)return '<span class="err">Unavailable</span>';
+  const mName=m=>new Date(m+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',timeZone:'UTC'});
+  return 'This month: '+f.mtd+' so far, on pace for about <b>'+(f.pace??'—')+'</b> ('+f.el+' of '+f.tot+' business days). '+mName(f.nextMonth)+': expect about <b>'+f.next+'</b> (range '+f.lo+'–'+f.hi+', average of the last 3 full months: '+f.last3.slice().reverse().join(', ')+')'+(f.lastYear!=null?'; last year '+mName(f.nextMonth)+' had '+f.lastYear:'')+'.';
+}
+function dataQualityCard(){
+  const q=dataQuality();
+  const dupHtml=q.dups.length?q.dups.slice(0,30).map(d=>'<p>'+d.names.map(n=>'<a href="#" data-agent="'+esc(n)+'">'+esc(nm(n))+'</a>').join(' and ')+' <span class="muted">share a '+esc(d.why)+'</span></p>').join(''):'<p class="muted">None.</p>';
+  const n=q.dups.length+q.noTier.length+q.noLp.length;
+  return '<details class="card"><summary>Data quality ('+n+' to review)</summary>'+
+    '<h4>Possible duplicates ('+q.dups.length+')</h4>'+dupHtml+
+    '<h4>Active partners with no tier ('+q.noTier.length+')</h4>'+nameList(q.noTier)+
+    '<h4>Active partners with no loan partner ('+q.noLp.length+')</h4>'+nameList(q.noLp)+
+    '<h4>Missing phone ('+q.noPhone.length+') · missing email ('+q.noEmail.length+')</h4>'+nameList(q.noPhone)+
+    '<h4>Shown by a preferred name ('+q.nickname.length+')</h4><p class="muted" style="font-size:12px">These agents display a preferred name everywhere in the tracker; the legal name stays on the record.</p>'+nameList(q.nickname,s=>({agent_name:s.agent_name,display_name:nm(s.display_name)+' ('+nm(s.agent_name)+')'}))+
+    '<p><button class="btn ghost sm" data-legacy="contacts">Fix in Contacts</button></p></details>';
+}
+function feedbackForm(name,src){
+  const s=S.byName.get(key(name))||{display_name:name};
+  return '<form data-fbform="'+esc(name)+'" data-fbsrc="'+esc(src)+'"><p class="muted">'+(src==='pulse'?'Quarterly pulse: ask how the partnership is going and what one thing we could do better.':'Capture what the agent told you.')+'</p>'+
+    '<label>Theme <select name="category" required>'+FB_CATS.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label>'+
+    '<label>How satisfied are they? '+(src==='pulse'?'(required)':'(optional)')+' <select name="sentiment"'+(src==='pulse'?' required':'')+'><option value="">—</option>'+[5,4,3,2,1].map(v=>'<option value="'+v+'">'+v+(v===5?' · very satisfied':v===1?' · very unhappy':'')+'</option>').join('')+'</select></label>'+
+    '<label>In their words <textarea name="note" rows="3"></textarea></label><label>Date <input type="date" name="feedback_date" value="'+todayISO()+'" max="'+todayISO()+'"></label>'+
+    '<button class="btn" type="submit">Save '+(src==='pulse'?'pulse':'feedback')+'</button></form>';
+}
+function lpProfileForm(s){const roster=cfgVal('lp_roster',[]);return '<form class="lprow" data-lpform="'+esc(s.agent_name)+'"><b>Loan partner:</b> '+(NO_LP(s.lp)?'<span class="err">None assigned</span>':esc(s.lp))+' <select name="lp" required aria-label="Loan partner"><option value="">Change to…</option>'+roster.filter(v=>v!==s.lp).map(v=>'<option>'+esc(v)+'</option>').join('')+'</select><button class="btn ghost sm" type="submit">Save</button></form>';}
+function openFeedback(name,src){openDrawer((src==='pulse'?'Quarterly pulse · ':'Agent feedback · ')+dn(name),feedbackForm(name,src||'conversation'));}
+
 async function onClick(e){
   const t=e.target;
   const info=t.closest('[data-info]');if(info){e.preventDefault();e.stopPropagation();const tile=info.closest('.tile')||info.parentNode;const old=tile.querySelector('.pop');document.querySelectorAll('.rm27 .pop').forEach(p=>p.remove());if(!old){tile.style.position='relative';tile.insertAdjacentHTML('beforeend',infoHtml(info.dataset.info));}return;}
   if(!t.closest('.pop'))document.querySelectorAll('.rm27 .pop').forEach(p=>p.remove());
   const rx=t.closest('[data-react]');if(rx&&rx.closest('.rm27')){e.preventDefault();try{window.rmReactivation.open('all',rx.dataset.react);}catch(err){window.switchTab('week');}return;}
   if(t.closest('a[data-stop]'))return;
+  const fbb=t.closest('[data-fb]');if(fbb&&fbb.closest('.rm27')){e.preventDefault();return openFeedback(fbb.dataset.fb,fbb.dataset.fbsrc||'conversation');}
+  const gf=t.closest('[data-goalf]');if(gf&&gf.closest('.rm27')){e.preventDefault();const [tr,m]=gf.dataset.goalf.split(':');Object.assign(F,{q:'',tier:tr,risk:'',plan:'',lp:'',owner:S.scope==='team'?'':EMP,active:'current',cat:'',goal:m});return go('directory');}
   const el=t.closest('[data-drill],[data-agent],[data-legacy],[data-go],[data-daily],[data-outreach],[data-done],[data-qa],[data-complete],[data-act],[data-export],[data-print],[data-dirplan]');
   if(!el||!el.closest('.rm27'))return;
   if(el.matches('a'))e.preventDefault();
@@ -621,7 +812,7 @@ async function onClick(e){
   if(el.dataset.export!==undefined)return exportCsv();
   if(el.dataset.print!==undefined)return window.print();
   if(el.dataset.dirplan!==undefined){F.plan='';F.active='current';go('directory');return;}
-  if(el.dataset.done){const ev=prompt('What was completed? (required)');if(!ev||!ev.trim())return;try{await rpc('rm2027_update_action',{p:{id:el.dataset.done,status:'done',evidence:ev,by:EMP}});toast_('Marked done','success');await load(true);rerender();}catch(err){toast_('Not saved: '+err.message,'error');}return;}
+  if(el.dataset.done){const ev=prompt('What was completed? (required)');if(!ev||!ev.trim())return;const act=(S.data.actions||[]).find(x=>x.id===el.dataset.done)||{};try{const pp={id:el.dataset.done,status:'done',evidence:ev,by:EMP};if(act.kind==='director_request'){if(!window.RM27DirectorSession)throw new Error('Director sign-in required');await window.RM27DirectorSession.withSession(tok=>rpc('rm2027_update_action',{p:{...pp,by:'Nyny',session:tok}}));}else await rpc('rm2027_update_action',{p:pp});toast_('Marked done','success');await load(true);rerender();}catch(err){toast_('Not saved: '+err.message,'error');}return;}
   if(el.dataset.complete){const inp=document.querySelector('[data-ev="'+el.dataset.complete+'"]');const ev=inp&&inp.value.trim();if(!ev){inp&&inp.focus();toast_('Describe what was done first','error');return;}
     el.disabled=true;try{await rpc('rm2027_update_action',{p:{id:el.dataset.complete,status:'done',evidence:ev,by:EMP}});toast_('Completed','success');const nmA=document.querySelector('#rm27Drawer [data-qa]');await load(true);rerender();if(nmA)openProfile(nmA.dataset.name,'commitments');}catch(err){el.disabled=false;toast_('Not saved: '+err.message,'error');}}
 }
@@ -641,9 +832,11 @@ document.addEventListener('submit',async e=>{
   if(f.dataset.planform){fn='rm2027_save_business_plan';p={...data,agent_name:f.dataset.planform,by:EMP};}
   else if(f.dataset.caseform){fn='rm2027_update_case';p={...data,id:f.dataset.caseform,by:EMP};}
   else if(f.dataset.prefform){fn='rm2027_save_preferences';p={...data,agent_name:f.dataset.prefform};}
+  else if(f.dataset.fbform){fn='rm2027_save_feedback';p={...data,agent_name:f.dataset.fbform,source:f.dataset.fbsrc||'conversation',by:EMP,client_key:'rm27fb-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)};}
+  else if(f.dataset.lpform){fn='rm2027_assign_lp';p={lp:data.lp,agent_name:f.dataset.lpform,by:EMP};}
   else return;
   e.preventDefault();btn.disabled=true;const old=btn.textContent;btn.textContent='Saving…';
-  try{const r=await rpc(fn,{p});if(!r)throw new Error('Save was not confirmed');toast_('Saved','success');const name=f.dataset.planform||f.dataset.prefform||(document.querySelector('#rm27Drawer [data-qa]')||{}).dataset?.name;const sec=f.closest('details')&&f.closest('details').dataset.sec;await load(true);rerender();if(name)openProfile(name,sec);}
+  try{const r=await rpc(fn,{p});if(!r)throw new Error('Save was not confirmed');toast_('Saved','success');if(f.dataset.fbform)closeDrawer();const name=f.dataset.planform||f.dataset.prefform||(document.querySelector('#rm27Drawer [data-qa]')||{}).dataset?.name;const sec=f.closest('details')&&f.closest('details').dataset.sec;await load(true);rerender();if(name)openProfile(name,sec);}
   catch(err){btn.disabled=false;btn.textContent=old;toast_('Not saved: '+err.message,'error');}
 });
 
