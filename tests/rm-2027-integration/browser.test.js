@@ -66,13 +66,15 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   // directory + profile
   await p.click('[data-rm27tab="directory"]');await p.waitForTimeout(300);
   const headers=await p.$$eval('#view-rm27directory th',t=>t.map(x=>x.textContent));
-  check('directory default columns',headers.join('|')==='Agent|Tier|Assigned LP|Relationship|Last referral|Business planning|Next action',headers.join('|'));
+  check('quick actions always visible (log activity, add agent, prospecting)',await p.evaluate(()=>{const q=document.getElementById('rm27Quick');return !!q&&q.offsetParent!==null&&['log','add','prospect'].every(k=>q.querySelector('[data-quick="'+k+'"]'));}));
+  check('directory shows phone/email where on file',await p.evaluate(()=>{const has=(window.RM2027.state.data.profiles||[]).some(x=>x.phone||x.email);return has?!!document.querySelector('#view-rm27directory td.contact a[href^="tel:"],#view-rm27directory td.contact a[href^="mailto:"]'):!!document.querySelector('#view-rm27directory td.contact');}));
+  check('directory default columns',headers.join('|')==='Agent|Tier|Assigned LP|Contact|Relationship|Last referral|Business planning|Next action',headers.join('|'));
   const target=(await pool.query("select agent_name,display_name from rm2027_agent_signals() where category='critical' and owner='Amanda' order by agent_name limit 1")).rows[0];
   await p.fill('.filters [data-f="q"]',target.display_name);await p.waitForTimeout(700);
   await p.click('#view-rm27directory tbody tr');await p.waitForSelector('#rm27Drawer details[data-sec="overview"]',{timeout:15000});
   const secs=await p.$$eval('#rm27Drawer details summary',s=>s.map(x=>x.textContent));
-  check('profile has the seven sections',secs.length===7,secs.join(' | '));
-  const qa=await p.$$eval('#rm27Drawer [data-qa]',b=>b.map(x=>x.textContent));check('profile quick actions',qa.length===6,qa.join(', '));
+  check('profile has contact plus the seven sections',secs.length===8&&secs[0]==='Contact',secs.join(' | '));
+  const qa=await p.$$eval('#rm27Drawer [data-qa]',b=>b.map(x=>x.textContent));check('profile quick actions',qa.length===7&&qa[0]==='Log activity',qa.join(', '));
   // guided outreach end-to-end
   await p.click('#rm27Drawer [data-qa="outreach"]');await p.waitForSelector('#rm27Drawer [data-g]');
   await p.click('#rm27Drawer [data-g="Connected"]');await p.click('#rm27Drawer [data-o="Business has slowed"]');

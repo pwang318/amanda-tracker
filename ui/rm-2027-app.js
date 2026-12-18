@@ -10,7 +10,7 @@ const URL_=typeof SB_URL!=='undefined'?SB_URL:'', KEY=typeof SB_KEY!=='undefined
 const EMP='Amanda';
 const TABS=[['home','Home'],['directory','Agent Directory'],['retention','Retention & Growth'],['daily','Daily Work'],['reporting','Reporting']];
 const VIEW=k=>'rm27'+k;
-const LEGACY_PARENT={week:'daily',log:'daily',tuesday:'daily',followups:'daily',learn:'daily',portfolio:'directory',pipeline:'directory',contacts:'directory',history:'directory',reconnect:'retention',growth:'retention',scorecard:'reporting',feed:'reporting',standard:'reporting',network:'reporting'};
+const LEGACY_PARENT={week:'daily',log:'daily',tuesday:'daily',followups:'daily',learn:'daily',portfolio:'directory',pipeline:'daily',contacts:'directory',history:'directory',reconnect:'retention',growth:'retention',scorecard:'reporting',feed:'reporting',standard:'reporting',network:'reporting'};
 const LEGACY_LABEL={week:'Today board (calls, CTC, new contracts, prospecting pace)',log:'Log activity (all activity types)',tuesday:'Tuesday Updates',followups:'Follow-ups',learn:'Scripts + Training',portfolio:'Portfolio health',pipeline:'New Agents pipeline',contacts:'Contacts & ownership',history:'Full agent history',reconnect:'Reconnect (reactivation portfolio)',growth:'Tier history',scorecard:'My Scorecard',feed:'Activity feed',standard:'Operating standard',network:'Network activity'};
 const PLAN={not_approached:['Not approached',''],invited:['Invited / awaiting response','yellow'],scheduled:['Scheduled','blue'],completed:['Completed','green'],not_interested:['Not interested',''],deferred:['Deferred','']};
 const CASE_STATUS={action_needed:'Action needed',outreach_underway:'Outreach underway',recovery_plan_active:'Recovery plan active',relationship_improving:'Relationship improving',recovered:'Recovered',closed_nurture:'Closed / long-term nurture'};
@@ -51,7 +51,7 @@ const SOURCES={
   batches:()=>api('powerbi_import_batches?select=as_of,created_at,status,row_count,file_name&order=created_at.desc&limit=1'),
   importLog:()=>api('powerbi_import_log?select=imported_at,source_app,rows_processed&order=imported_at.desc&limit=400'),
   velocity:()=>api('velocify_leads?select=created_at&order=created_at.desc&limit=1'),
-  profiles:()=>all('agent_profiles?select=agent_name,display_name,birthday,business_anniversary,last_meaningful_contact_date,partner_goals,communication_preference'),
+  profiles:()=>all('agent_profiles?select=agent_name,display_name,phone,email,brokerage,address,birthday,business_anniversary,last_meaningful_contact_date,partner_goals,communication_preference'),
   queue:()=>all('rm_work_queue?owner=eq.Amanda&status=eq.open&select=id,agent_name,activity_type,reason,source,work_date,week_start&order=work_date.asc'),
   snapshots:()=>api('rm_monthly_snapshots?select=*&order=month.desc&limit=24'),
   tierMoves:()=>api('tier_migrations?select=*&order=migration_date.desc.nullslast&limit=200'),
@@ -139,6 +139,14 @@ function buildShell(){
   const crumb=document.createElement('div');crumb.id='rm27Crumb';
   const anchor=document.querySelector('.tabs')||document.querySelector('.header');
   anchor.parentNode.insertBefore(nav,anchor.nextSibling);nav.parentNode.insertBefore(crumb,nav.nextSibling);
+  // Always-visible actions: log activity, add an agent, prospecting.
+  const quick=document.createElement('div');quick.id='rm27Quick';
+  quick.innerHTML='<button type="button" class="primary" data-quick="log">+ Log activity</button><button type="button" data-quick="add">+ Add agent</button><button type="button" data-quick="prospect">Prospecting</button>';
+  nav.parentNode.insertBefore(quick,crumb);
+  quick.addEventListener('click',e=>{const b=e.target.closest('[data-quick]');if(!b)return;closeDrawer();
+    if(b.dataset.quick==='log')return window.switchTab('log');
+    if(b.dataset.quick==='prospect')return window.switchTab('pipeline');
+    if(typeof window.openAddAgentModal==='function')window.openAddAgentModal();else window.switchTab('contacts');});
   const first=document.getElementById('view-week');
   TABS.forEach(([k])=>{const v=document.createElement('div');v.className='view';v.id='view-'+VIEW(k);v.innerHTML='<div class="rm27"><p class="muted">Loading…</p></div>';first.parentNode.insertBefore(v,first);});
   nav.addEventListener('click',e=>{const b=e.target.closest('[data-rm27tab]');if(b)go(b.dataset.rm27tab);});
@@ -353,12 +361,15 @@ function vDirectory(){
    '<select data-f="plan" aria-label="Business planning">'+opt('','All planning statuses',F.plan)+Object.keys(PLAN).map(k=>opt(k,PLAN[k][0],F.plan)).join('')+'</select>'+
    '<select data-f="active" aria-label="Status">'+opt('current','Current roster',F.active)+opt('active','Active partners',F.active)+opt('inactive','Not currently active',F.active)+opt('all','Everything incl. archived',F.active)+'</select>'+
    '<select data-f="cat" aria-label="Partner category">'+opt('','All categories',F.cat)+uniq(s=>s.relationship_type||'realtor').map(v=>opt(v,v.replace(/_/g,' '),F.cat)).join('')+'</select></div></details></div>'+
-   '<p class="muted">'+rows.length+' agents</p><div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Agent</th><th>Tier</th><th class="hide-sm">Assigned LP</th><th>Relationship</th><th>Last referral</th><th class="hide-sm">Business planning</th><th class="hide-sm">Next action</th></tr></thead><tbody>'+
+   '<p class="muted">'+rows.length+' agents</p><div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Agent</th><th>Tier</th><th class="hide-sm">Assigned LP</th><th class="hide-sm">Contact</th><th>Relationship</th><th>Last referral</th><th class="hide-sm">Business planning</th><th class="hide-sm">Next action</th></tr></thead><tbody>'+
    rows.slice(0,400).map(s=>{const p=S.planBy.get(s.agent_key),ps=p?p.status:'not_approached',n=S.nextBy.get(s.agent_key);
-     return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'—')+'</td><td class="hide-sm">'+esc(s.lp||'—')+'</td><td><span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span>'+(s.active_partner?'':' <span class="muted" style="font-size:11.5px">not active</span>')+'</td><td>'+(s.last_referral?esc(fmtD(s.last_referral))+'<br><span class="muted">'+s.days_since_referral+' days</span>':'<span class="muted">None verified</span>')+'</td><td class="hide-sm"><span class="chip '+PLAN[ps][1]+'">'+esc(PLAN[ps][0])+'</span></td><td class="hide-sm">'+(n?esc(L.relabel(n.title))+'<br><span class="muted">'+esc(n.owner)+' · '+esc(fmtD(n.due_date))+'</span>':'<span class="muted">—</span>')+'</td></tr>';}).join('')+
+     return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'—')+'</td><td class="hide-sm">'+esc(s.lp||'—')+'</td><td class="hide-sm contact">'+contactCell(S.profBy.get(key(s.agent_name)))+'</td><td><span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span>'+(s.active_partner?'':' <span class="muted" style="font-size:11.5px">not active</span>')+'</td><td>'+(s.last_referral?esc(fmtD(s.last_referral))+'<br><span class="muted">'+s.days_since_referral+' days</span>':'<span class="muted">None verified</span>')+'</td><td class="hide-sm"><span class="chip '+PLAN[ps][1]+'">'+esc(PLAN[ps][0])+'</span></td><td class="hide-sm">'+(n?esc(L.relabel(n.title))+'<br><span class="muted">'+esc(n.owner)+' · '+esc(fmtD(n.due_date))+'</span>':'<span class="muted">—</span>')+'</td></tr>';}).join('')+
    '</tbody></table>'+(rows.length>400?'<p class="muted">Showing the first 400. Narrow the search to see more.</p>':'')+'</div>'+tools('directory');
 }
 
+function contactCell(p){p=p||{};const ph=String(p.phone||'').trim(),em=String(p.email||'').trim();
+  if(!ph&&!em)return '<span class="muted">Not on file</span>';
+  return (ph?'<a href="tel:'+esc(ph.replace(/[^0-9+]/g,''))+'" data-stop>'+esc(ph)+'</a>':'')+(ph&&em?'<br>':'')+(em?'<a href="mailto:'+esc(em)+'" data-stop>'+esc(em)+'</a>':'');}
 /* ---------- Agent profile ---------- */
 async function openProfile(name,openSection){
   const s=S.byName.get(key(name))||(S.data.signals||[]).find(x=>x.agent_key===key(name));
@@ -372,10 +383,11 @@ async function openProfile(name,openSection){
   const plan=S.planBy.get(s.agent_key)||{status:'not_approached'}, cs=S.caseBy.get(key(s.agent_name)), acts=S.openActions.filter(a=>a.agent_key===s.agent_key), outs=(S.data.outreach||[]).filter(o=>o.agent_key===s.agent_key);
   const refs=S.refsBy.get(s.agent_key)||[], months=[];for(let i=5;i>=0;i--){const d=new Date(todayISO()+'T12:00:00Z');d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-i);const k=d.toISOString().slice(0,7);months.push([k,refs.filter(x=>x.startsWith(k)).length]);}
   const mx=Math.max(1,...months.map(x=>x[1]));
-  const sec=(id,title,body)=>'<details data-sec="'+id+'"'+(openSection===id||(!openSection&&id==='overview')?' open':'')+'><summary>'+esc(title)+'</summary>'+body+'</details>';
+  const sec=(id,title,body)=>'<details data-sec="'+id+'"'+(openSection===id||(!openSection&&(id==='overview'||id==='contact'))?' open':'')+'><summary>'+esc(title)+'</summary>'+body+'</details>';
   const dl=pairs=>'<dl class="kv">'+pairs.filter(x=>x).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+v+'</dd>').join('')+'</dl>';
-  const body='<div class="qa noprint">'+[['outreach','Log outreach'],['meeting','Schedule meeting'],['planning','Business planning'],['personal','Personal touchpoint'],['commitment','Add commitment'],['concern','Flag concern']].map(([k,l])=>'<button data-qa="'+k+'" data-name="'+esc(s.agent_name)+'">'+l+'</button>').join('')+'</div>'+
+  const body='<div class="qa noprint">'+[['logact','Log activity'],['outreach','Log outreach'],['meeting','Schedule meeting'],['planning','Business planning'],['personal','Personal touchpoint'],['commitment','Add commitment'],['concern','Flag concern']].map(([k,l])=>'<button data-qa="'+k+'" data-name="'+esc(s.agent_name)+'">'+l+'</button>').join('')+'</div>'+
    (s.do_not_contact?'<section><p class="err"><b>Do not contact.</b> '+esc(prof.outreach_suppressed_reason||'Outreach is suppressed for this agent.')+'</p></section>':'')+
+   sec('contact','Contact',dl([['Phone',prof.phone?'<a href="tel:'+esc(String(prof.phone).replace(/[^0-9+]/g,''))+'">'+esc(prof.phone)+'</a>':'<span class="muted">Not on file</span>'],['Email',prof.email?'<a href="mailto:'+esc(prof.email)+'">'+esc(prof.email)+'</a>':'<span class="muted">Not on file</span>'],['Brokerage',esc(prof.brokerage||'—')],['Address',prof.address?esc(prof.address):'<span class="muted">Not on file</span>']])+'<p><button class="lnk" data-legacy="contacts">Edit contact details</button></p>')+
    sec('overview','Relationship overview',dl([['Relationship risk','<span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span> '+esc(s.category==='excluded'?s.exclusion:Risk.explain(s))],['Active partner',s.active_partner?'Yes':'No'],['Last verified referral',s.last_referral?esc(fmtD(s.last_referral))+' ('+s.days_since_referral+' days)':'None verified'],['Last closing (Power BI)',esc(fmtD(s.latest_close))],['Last meaningful conversation',esc(fmtD(prof.last_meaningful_contact_date))],['Relationship owner',esc(s.owner||'Unassigned')],['Assigned LP',esc(s.lp||'—')],['Category',esc((s.relationship_type||'realtor').replace(/_/g,' '))],['Documented reason for slowdown',esc(prof.reduced_activity_reason||'Not documented yet')]]))+
    sec('planning','Business planning',planForm(s,plan))+
    sec('production','Production and trends',dl([['Tier (Power BI)',esc(s.tier||'—')],['Closings past year',esc(prof.closes_past_year??'—')],['Leads past year',esc(prof.total_leads_past_year??'—')],['Referrals last 30 days',esc(s.referrals_30)],['Referrals prior 90 days',esc(s.referrals_prior_90)+' (avg '+esc(s.prior_monthly_avg)+'/month)']])+
@@ -593,11 +605,13 @@ async function onClick(e){
   const info=t.closest('[data-info]');if(info){e.preventDefault();e.stopPropagation();const tile=info.closest('.tile')||info.parentNode;const old=tile.querySelector('.pop');document.querySelectorAll('.rm27 .pop').forEach(p=>p.remove());if(!old){tile.style.position='relative';tile.insertAdjacentHTML('beforeend',infoHtml(info.dataset.info));}return;}
   if(!t.closest('.pop'))document.querySelectorAll('.rm27 .pop').forEach(p=>p.remove());
   const rx=t.closest('[data-react]');if(rx&&rx.closest('.rm27')){e.preventDefault();try{window.rmReactivation.open('all',rx.dataset.react);}catch(err){window.switchTab('week');}return;}
+  if(t.closest('a[data-stop]'))return;
   const el=t.closest('[data-drill],[data-agent],[data-legacy],[data-go],[data-daily],[data-outreach],[data-done],[data-qa],[data-complete],[data-act],[data-export],[data-print],[data-dirplan]');
   if(!el||!el.closest('.rm27'))return;
   if(el.matches('a'))e.preventDefault();
   if(el.dataset.drill)return drill(el.dataset.drill);
   if(el.dataset.outreach!==undefined){closeDrawer();return openOutreach(el.dataset.outreach,{completes:el.dataset.completes});}
+  if(el.dataset.qa==='logact'){const n=el.dataset.name;closeDrawer();window.switchTab('log');setTimeout(()=>{const i=document.getElementById('agentInput');if(i){i.value=n;i.dispatchEvent(new Event('input',{bubbles:true}));i.focus();}},150);return;}
   if(el.dataset.qa)return quickAction(el.dataset.qa,el.dataset.name);
   if(el.dataset.agent){return openProfile(el.dataset.agent,el.dataset.sec);}
   if(el.dataset.legacy){closeDrawer();return window.switchTab(el.dataset.legacy);}
