@@ -82,7 +82,8 @@ const SOURCES={
   feedback:()=>all('rm_agent_feedback?select=*&order=feedback_date.desc,created_at.desc'),
   rampMeetings:()=>all('amanda_activities?act_type=eq.New%20Realtor%20Meeting&act_date=gte.'+new Date(Date.now()-200*864e5).toISOString().slice(0,10)+'&select=agent_name,act_date'),
   coldToday:()=>api('amanda_activities?act_type=eq.Cold%20Calls&act_date=eq.'+todayISO()+'&select=id'),
-  coreCounts:()=>api('rm_core_monthly_counts?select=*&order=month.asc'),
+  coreQ1:()=>rpc('rm2027_core_actuals',{p_from:'2027-01-01',p_to:'2027-03-31'}),
+  coreMonth:()=>rpc('rm2027_core_actuals',{p_from:monthStart(todayISO()),p_to:RM27Tiers.monthEnd(monthStart(todayISO()))}),
   prospecting:()=>api('rm_prospecting_time?select=*&day=gte.'+new Date(Date.now()-40*864e5).toISOString().slice(0,10)),
   monthMembers:()=>all('rm_tier_month_members?select=month,agent_key,tier,owner&month=gte.'+RM27Tiers.addMonths(monthStart(todayISO()),-13))
 };
@@ -936,12 +937,10 @@ function vGoals(){
   const oppRows=opps.slice(0,40).map(o=>{const n=oppNext(o),p=o.pipe||{};return '<tr class="click" data-agent="'+esc(o.row.agent_name)+'"><td><b>'+esc(nm(o.row.display_name))+'</b><br><span class="muted">'+esc(o.label)+'</span></td><td>'+tierPill(o.tier)+'</td><td>'+o.closes+'</td><td>'+(o.needed!=null&&o.needed>0?o.needed+' to '+(o.type==='at_risk'?'hold '+o.tier:o.target):'—')+'</td><td>'+[(p.active_contracts?p.active_contracts+' contract'+(p.active_contracts===1?'':'s'):''),(p.closing_this_month?p.closing_this_month+' this month':''),(p.preapproved?p.preapproved+' preapproved':''),(p.expiring_60?p.expiring_60+' ageing out':'')].filter(Boolean).join(' · ')+'</td><td>'+esc(o.row.lp||'—')+'</td><td>'+esc(n.text)+'</td><td>'+esc(fmtD(n.due))+'</td></tr>';}).join('');
   const P=(window.CoreOperatingPlan||{}).PLAN,q1=P&&P.q1,fb=(S.data.pipeline||{}).funded_by_month||{},q1Funded=['2027-01','2027-02','2027-03'].reduce((a,k)=>a+(fb[k]||0),0);
   const teamC=RM27Tiers.counts(S.data.tierPortfolio||[]),q1Refs=S.data.referrals?(S.data.referrals||[]).filter(r=>r.referral_date>='2027-01-01'&&r.referral_date<='2027-03-31').length:null;
-  const nr='<span class="muted">Not yet reported</span>',cc=(S.data.coreCounts||[]).filter(x=>String(x.month).slice(0,10)>='2027-01-01'&&String(x.month).slice(0,10)<='2027-03-01');
-  const csum=k=>{const l=cc.filter(x=>x.metric===k);return l.length?l.reduce((a,x)=>a+Number(x.value),0):null;};
-  const clatest=k=>{const l=cc.filter(x=>x.metric===k).sort((a,b)=>String(b.month).localeCompare(String(a.month)));return l.length?l[0]:null;};
-  const relLeads=csum('relationship_leads'),starts=csum('file_starts'),pre=csum('preapprovals'),preC=csum('preapproval_contracts'),ratio=pre?Math.round((preC||0)/pre*100):null;
-  const intro=k=>{const x=clatest(k);return x?x.value+' <span class="muted">('+new Date(String(x.month).slice(0,10)+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+')</span>':nr;};
-  const core=q1?[['Relationship-sourced leads',(relLeads==null?nr:relLeads)+' <span class="muted">(Realtor referrals so far: '+(q1Refs??'—')+')</span>',q1.relationshipLeads],['Total file starts',starts==null?nr:starts,q1.starts],['Funded loans (verified)',t>='2027-01-01'?q1Funded:'<span class="muted">Starts January 1</span>',q1.funded],['Preapproval-to-contract events',ratio==null?nr:ratio+'% <span class="muted">('+(preC||0)+' of '+pre+')</span>',q1.preToContract+'%'],
+  const nr='<span class="muted">Not yet reported</span>',enc='<span class="muted">Needs Encompass report</span>',cq=S.data.coreQ1,cm=S.data.coreMonth,pre27=t<'2027-01-01';
+  const relLeads=cq?cq.relationship_leads:null;
+  const intro=k=>cm?cm[k]+' <span class="muted">('+new Date(monthStart(t)+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+')</span>':nr;
+  const core=q1?[['Relationship-sourced leads',pre27?'<span class="muted">Starts January 1</span>':relLeads==null?nr:relLeads+(cq?' <span class="muted">(Realtor referrals '+cq.realtor_referrals+')</span>':''),q1.relationshipLeads],['Total file starts',enc,q1.starts],['Funded loans (verified)',t>='2027-01-01'?q1Funded:'<span class="muted">Starts January 1</span>',q1.funded],['Preapproval-to-contract events',enc,q1.preToContract+'%'],
     ['A/Channel partners (incl. Channel)',teamC.combinedA+' <span class="muted">('+teamC.Channel+' Channel)</span>',q1.A+' incl. '+q1.Channel+' Channel'],['B partners',teamC.B,q1.B],['Current-client introductions (monthly)',intro('current_client_intros'),P.referrals.currentMonthly],['Past-client introductions (monthly)',intro('past_client_intros'),P.referrals.pastMonthly]]:[];
   const revs=(S.data.goalRevisions||[]).filter(r=>String(r.month).slice(0,10)===ms);
   return '<section class="hero slim"><div><h2>Monthly Goals</h2><p class="sub">'+esc(scopeLabel())+'</p></div><div class="row noprint"><select data-gmonth aria-label="Month">'+months.map(m=>'<option value="'+m+'"'+(m===ms?' selected':'')+'>'+esc(mName(m))+'</option>').join('')+'</select><select data-gscope aria-label="Scope"><option value="team"'+(S.goalScope==='team'?' selected':'')+'>CORE Team</option><option value="Amanda"'+(S.goalScope==='Amanda'?' selected':'')+'>Amanda’s portfolio</option></select></div></section>'+

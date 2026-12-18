@@ -212,7 +212,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('opportunities show each Realtor once',new Set(oppNames).size===oppNames.length,oppNames.length+'');
   const gtxt=await p.$eval('#view-rm27goals',e=>e.textContent);
   check('CORE Q1 plan shown separately with targets',/CORE Team Q1 2027 goals/.test(gtxt)&&/550/.test(gtxt)&&/450/.test(gtxt)&&/80/.test(gtxt)&&/60%/.test(gtxt));
-  check('unreported CORE measures are never shown as zero',/Not yet reported/.test(gtxt));
+  check('CORE measures without a source are never shown as zero',/Needs Encompass report/.test(gtxt));
   // snapshots: current month captured, past month frozen
   const snap=(await pool.query("select count(*) n from rm_tier_month_actuals where month=date_trunc('month',(now() at time zone 'America/New_York'))::date")).rows[0];
   check('current month actuals captured (team, Amanda, Nyny)',Number(snap.n)===3,snap.n);
@@ -253,13 +253,17 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('promotions goal = partners still needed for this month’s goals',/^\d+$/.test(srow('Relationship development')[2]||''),JSON.stringify(srow('Relationship development')));
   check('onboarding tracked separately',!!srow('New relationships: onboarding').length);
   check('follow-through never shows “Not available” for an empty month',!/Not available/.test(srow('Follow-through').join(' ')),JSON.stringify(srow('Follow-through')));
-  await pool.query("insert into rm_core_monthly_counts(month,metric,value) values('2027-01-01','file_starts',120),('2027-01-01','preapprovals',50),('2027-01-01','preapproval_contracts',30),('2027-01-01','current_client_intros',7) on conflict do nothing");
-  await p.evaluate(async()=>{await window.RM2027.reload&&window.RM2027.reload();});
+  await pool.query("insert into core_tasks(task_type,due_date,status,referral_response,referral_name,referral_contact) values('tuesday',(now() at time zone 'America/New_York')::date-1,'completed','named_introduction','Jane Doe','555'),('contract',(now() at time zone 'America/New_York')::date-1,'completed','named_introduction','jane  doe','555'),('pc30',(now() at time zone 'America/New_York')::date-1,'completed','named_introduction','Bob Ray','x'),('pc60',(now() at time zone 'America/New_York')::date-1,'cancelled','named_introduction','Al','')");
+  await p.reload();await p.waitForFunction(()=>window.RM2027&&window.RM2027.state.loaded,null,{timeout:90000});
   await p.evaluate(()=>{window.RM2027.state.goalScope='team';window.RM2027.state.goalMonth='2027-01-01';window.RM2027.go('goals');});await p.waitForTimeout(1500);
-  let q1t=await p.$eval('#view-rm27goals',e=>e.textContent);
-  if(!/120/.test(q1t)){await p.reload();await p.waitForFunction(()=>window.RM2027&&window.RM2027.state.loaded,null,{timeout:90000});await p.evaluate(()=>{window.RM2027.state.goalScope='team';window.RM2027.state.goalMonth='2027-01-01';window.RM2027.go('goals');});await p.waitForTimeout(1500);q1t=await p.$eval('#view-rm27goals',e=>e.textContent);}
-  check('CORE numbers entered in Director Hub show in Q1 goals',/Total file starts120/.test(q1t)&&/60% \(30 of 50\)/.test(q1t)&&/Current-client introductions \(monthly\)7/.test(q1t),q1t.match(/Total file starts[^T]{0,20}/)&&q1t.match(/Total file starts[^T]{0,20}/)[0]);
-  await pool.query("delete from rm_core_monthly_counts");
+  const q1t=await p.$eval('#view-rm27goals',e=>e.textContent);
+  check('client introductions come from LP Tracker calls (unique, cancelled excluded)',/Current-client introductions \(monthly\)1 /.test(q1t)&&/Past-client introductions \(monthly\)1 /.test(q1t),(q1t.match(/Current-client introductions[^P]{0,40}/)||[''])[0]);
+  check('relationship leads come from the Velocify upload (Q1 starts January 1)',/Relationship-sourced leads(Starts January 1|\d+)/.test(q1t));
+  check('file starts and preapproval-to-contract are not entered by hand',/Total file startsNeeds Encompass report/.test(q1t)&&/Preapproval-to-contract eventsNeeds Encompass report/.test(q1t));
+  const ca=(await pool.query("select public.rm2027_core_actuals(date_trunc('month',now())::date,(date_trunc('month',now())+interval '1 month -1 day')::date) a")).rows[0].a;
+  const vd=(await pool.query("select count(distinct upper(trim(lead_key))) n from velocify_leads where date_added::date>=date_trunc('month',now())::date and date_added::date<=(now() at time zone 'America/New_York')::date")).rows[0].n;
+  check('relationship leads = unique Velocify relationship leads this month',ca.relationship_leads===Number(vd),ca.relationship_leads+' vs '+vd);
+  await pool.query("delete from core_tasks");
   await pool.query("delete from rm_tier_month_members");
   const mon=(await pool.query("select date_trunc('month',(now() at time zone 'America/New_York'))::date m")).rows[0].m;
   const pmon=new Date(Date.UTC(mon.getFullYear(),mon.getMonth()-1,1)).toISOString().slice(0,10);
