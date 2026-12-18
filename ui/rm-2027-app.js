@@ -57,11 +57,15 @@ const SOURCES={
   tierMoves:()=>api('tier_migrations?select=*&order=migration_date.desc.nullslast&limit=200'),
   newRealtor:()=>all('amanda_activities?act_type=in.(New%20Realtor%20Meeting,Break%20Breads,Break%20Bread,Business%20Planning,Team%20Meeting,Strategic%20Partner%20Meeting,Partner%20Meeting,Co-hosted%20Event,Retention%20Meeting)&act_date=gte.2026-10-01&select=id,agent_name,act_type,act_date,outcome'),
   morning:async()=>{
-    if(typeof window.rmV462LoadMorningRows!=='function')throw new Error('Today board worklist is not available');
-    try{if(typeof window.wp18FetchData==='function')await window.wp18FetchData();}catch(e){}
-    const res=await window.rmV462LoadMorningRows(todayISO(),{partial:true,skipPortfolio:true});
-    const keep={'Transaction Call':1,'4-Week Campaign':1,'Follow-up':1,'Weekly Realtor Call':1};
-    return {rows:(res&&res.rows||[]).filter(x=>keep[x.Category]),verified:res&&res.verified||{}};
+    // Use the Today board's own open-work list and transaction outcome checks.
+    if(typeof window.rmReadOpenTransactionCalls!=='function'||typeof window.rmRefreshExecutionCoaching!=='function')throw new Error('Today board worklist is not available');
+    const fresh=()=>window.rmExecOpenWork&&window.rmExecOpenWork.date===todayISO()&&window.rmExecOpenWork.loaded;
+    if(!fresh()){try{await window.rmRefreshExecutionCoaching();}catch(e){}}
+    for(let i=0;i<40&&!fresh();i++)await new Promise(r=>setTimeout(r,250));
+    if(!fresh())throw new Error('Today board worklist did not load');
+    const tx=await window.rmReadOpenTransactionCalls();
+    let react=null;try{if(window.rmReactivation&&typeof window.rmReactivation.load==='function'){const st=await window.rmReactivation.load();if(st&&st.loaded&&!st.error)react=st.rows;}}catch(e){}
+    return {exec:window.rmExecOpenWork,tx,react};
   },
   coldToday:()=>api('amanda_activities?act_type=eq.Cold%20Calls&act_date=eq.'+todayISO()+'&select=id')
 };
@@ -201,18 +205,31 @@ function worklist(owner){
     prof.forEach(p=>{const b=String(p.birthday||'').replace('-','/').slice(0,5);const s=S.byName.get(key(p.agent_name));if(!s||s.category==='excluded'||s.owner!==EMP||!soonBday.includes(b))return;
       if(S.openActions.some(a=>a.agent_key===s.agent_key&&a.action_type==='personal_touch'))return;
       items.push({g:'personal',agent:s.agent_name,key:s.agent_key,tier:s.tier,reason:'Birthday '+b,objective:'Recognize their birthday with a personal note',detail:'',owner:EMP,due:t,status:'open',birthday:true});});
-    (S.data.queue||[]).forEach(q=>{if(q.work_date>t)return;items.push({g:/reactivation/i.test(q.source||'')?'development':'operational',agent:q.agent_name,key:key(q.agent_name),reason:(q.source||'Work queue')+(q.reason?' · '+String(q.reason).split(' | ')[0]:''),objective:q.activity_type||'Scheduled relationship work',owner:EMP,due:q.work_date,status:'open',queue:q});});
+    if(!(S.data.morning&&S.data.morning.exec))(S.data.queue||[]).forEach(q=>{if(q.work_date>t)return;items.push({g:/reactivation/i.test(q.source||'')?'development':'operational',agent:q.agent_name,key:key(q.agent_name),reason:(q.source||'Work queue')+(q.reason?' · '+String(q.reason).split(' | ')[0]:''),objective:q.activity_type||'Scheduled relationship work',owner:EMP,due:q.work_date,status:'open',queue:q});});
   }
   if(!owner||owner===EMP){
-    const M=S.data.morning;(M&&M.rows||[]).forEach(x=>{
-      const g=x.Category==='Transaction Call'?'transaction':x.Category==='4-Week Campaign'?'campaign':x.Category==='Follow-up'?'followup':'weekly';
-      const sk=S.byName&&S.byName.get(key(x['Agent / Item']));
-      let obj=x['Next Action']||'';
-      if(g==='campaign'){const w=/Week (\d)/.exec(obj);obj=w?'Week '+w[1]+' relationship touch':'4-week campaign touch';}
-      if(g==='weekly')obj='Weekly sales topic call';
-      if(g==='followup')obj='Promised follow-up';
-      items.push({g,agent:x['Agent / Item'],key:key(x['Agent / Item']),tier:sk&&sk.tier,reason:g==='campaign'?String(x.Notes||'').replace(/^New Realtor Meeting /,'Met '):g==='transaction'?String(x.Notes||'').slice(0,80):'',objective:obj,owner:EMP,due:g==='weekly'?todayISO():String(x['Due Date']||todayISO()).slice(0,10),status:'open',legacy:true});
-    });
+    const M=S.data.morning;
+    if(M&&M.tx)M.tx.calls.forEach(c=>{const sk=S.byName&&S.byName.get(key(c.agent));
+      items.push({g:'transaction',agent:c.agent,key:key(c.agent),tier:sk&&sk.tier,objective:(c.kind==='ctc'?'CTC call':'New contract call')+' · '+c.role+' agent',reason:[c.property,c.closeDate?'closing '+fmtD(c.closeDate).replace(/, \d{4}$/,''):''].filter(Boolean).join(' · '),owner:EMP,due:todayISO(),status:'open',legacy:true});});
+    if(M&&M.exec){
+      const E=M.exec, t0=todayISO();
+      const put=(q,forced)=>{const type=String(q.Category||q.activity_type||'');const name=q.agent_name||q['Agent / Item']||'';
+        const g=forced||(/4.week|campaign|conversion/i.test(type)?'campaign':/weekly realtor|weekly.*call/i.test(type)?'weekly':/reconnect|reactivation/i.test(type+' '+(q.source||''))?'development':/follow.up|partner touch/i.test(type)?'followup':'operational');
+        let obj=q['Next Action']||type||'Scheduled relationship work';
+        if(g==='campaign'){const w=/Week (\d)/.exec(obj+' '+(q.reason||''));obj=w?'Week '+w[1]+' relationship touch':'4-week campaign touch';}
+        if(g==='weekly')obj='Weekly sales topic call';
+        if(g==='followup')obj='Promised follow-up';
+        const sk=S.byName&&S.byName.get(key(name));
+        items.push({g,agent:name,key:key(name),tier:sk&&sk.tier,objective:obj,reason:String(q.reason||'').split(' | ')[0],owner:EMP,due:q.work_date||t0,status:'open',legacy:true,queue:q.id?q:null});};
+      const reactLive=Array.isArray(M.react);
+      E.overdue.concat(E.dueToday,E.review).filter(q=>!(reactLive&&/reactivation/i.test(String(q.source||'')+' '+String(q.activity_type||'')))).forEach(q=>put(q));
+      // Reactivation outreach: same rule as the Today board's Reactivation panel (live accounts with outreach due today or overdue)
+      if(reactLive)M.react.filter(x=>(x.ledger&&(x.ledger.status==='reactivation'||x.ledger.status==='ready_for_lp'))&&(x.open||[]).some(t=>t.work_date&&t.work_date<=t0)).forEach(x=>{
+        const sk=S.byName&&S.byName.get(key(x.name));
+        items.push({g:'development',agent:x.name,key:key(x.name),tier:sk&&sk.tier,objective:'Reactivation outreach',reason:clean(String(x.next||'')),owner:EMP,due:x.open[0].work_date,status:'open',legacy:true,react:true});});
+      E.weekly.forEach(q=>put(q,'weekly'));
+      (E.campaigns||[]).filter(q=>!q.work_date||q.work_date<=t0).forEach(q=>put(q,'campaign'));
+    }
   }
   const seen=new Set();
   return items.filter(i=>{const k=i.key+'|'+i.objective;if(seen.has(k))return false;seen.add(k);return true;})
@@ -220,7 +237,7 @@ function worklist(owner){
 }
 function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=worklist(EMP).filter(i=>i.due<=todayISO()&&i.g!=='weekly').length;el.hidden=!n;el.textContent=n;}
 function taskRow(i){
-  const btn=i.queue||i.legacy?'<button class="btn sm" data-legacy="week">'+(i.g==='transaction'?'Call':'Open')+'</button>':
+  const btn=i.react&&window.rmReactivation?'<button class="btn sm" data-react="'+esc(i.agent)+'">Open</button>':i.queue||i.legacy?'<button class="btn sm" data-legacy="week">'+(i.g==='transaction'?'Call':'Open')+'</button>':
     '<button class="btn sm" data-outreach="'+esc(i.agent)+'"'+(i.action?' data-completes="'+esc(i.action.id)+'"':'')+'>Log</button>'+(i.action?'<button class="lnk" data-done="'+esc(i.action.id)+'" title="Mark done">Done</button>':'');
   const late=i.due<todayISO();
   const note=i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(i.reason):'';
@@ -551,6 +568,7 @@ async function onClick(e){
   const t=e.target;
   const info=t.closest('[data-info]');if(info){e.preventDefault();e.stopPropagation();const tile=info.closest('.tile')||info.parentNode;const old=tile.querySelector('.pop');document.querySelectorAll('.rm27 .pop').forEach(p=>p.remove());if(!old){tile.style.position='relative';tile.insertAdjacentHTML('beforeend',infoHtml(info.dataset.info));}return;}
   if(!t.closest('.pop'))document.querySelectorAll('.rm27 .pop').forEach(p=>p.remove());
+  const rx=t.closest('[data-react]');if(rx&&rx.closest('.rm27')){e.preventDefault();try{window.rmReactivation.open('all',rx.dataset.react);}catch(err){window.switchTab('week');}return;}
   const el=t.closest('[data-drill],[data-agent],[data-legacy],[data-go],[data-daily],[data-outreach],[data-done],[data-qa],[data-complete],[data-act],[data-export],[data-print],[data-dirplan]');
   if(!el||!el.closest('.rm27'))return;
   if(el.matches('a'))e.preventDefault();
@@ -602,6 +620,7 @@ function boot(){
   load().then(()=>{updateBadge();});
   setInterval(()=>{if(document.visibilityState==='visible'&&!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus')){load(true).then(rerender);}},5*60*1000);
 }
+let execTimer=0;window.addEventListener('rm-exec-open-work',()=>{clearTimeout(execTimer);execTimer=setTimeout(async()=>{if(!S.loaded||!window.rmExecOpenWork)return;try{S.data.morning={exec:window.rmExecOpenWork,tx:await window.rmReadOpenTransactionCalls()};S.err.morning=null;}catch(e){}if(current==='home'||current==='daily')rerender();else updateBadge();},400);});
 window.RM2027={load,state:S,go,openProfile,openOutreach,worklist,riskTable};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,0));else setTimeout(boot,0);
 })();
