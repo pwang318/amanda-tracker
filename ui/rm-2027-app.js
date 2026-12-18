@@ -254,6 +254,14 @@ function taskRow(i){
     '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div></div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div></div>';
 }
 
+// Always-visible status of the core call cadences, so they stay in sight even when all done.
+function coreStatus(list){
+  const M=S.data.morning; if(!M||!M.tx||!M.exec)return '';
+  const n=g=>list.filter(i=>i.g===g).length;
+  const calls=k=>M.tx.calls.filter(c=>c.kind===k).length;
+  const part=(label,open)=>'<span class="cs'+(open?' open':'')+'">'+esc(label)+' '+(open?'<b>'+open+' open</b>':'✓')+'</span>';
+  return '<div class="corestat">'+part('New contract calls',calls('contract'))+part('CTC calls',calls('ctc'))+part('4-week campaigns',n('campaign'))+part('Follow-ups',n('followup'))+'</div>';
+}
 /* ---------- Home ---------- */
 function vHome(){
   const sig=scoped(), t=todayISO(), ms=monthStart(t), wl=worklist(S.scope==='team'?null:EMP).filter(i=>i.due<=Act.addBusinessDays(t,2)||i.g==='emergency'||i.g==='critical');
@@ -272,7 +280,7 @@ function vHome(){
   const dueNow=wl.filter(i=>i.due<=t&&i.g!=='weekly').length;
   const mustCounts=MUST_DO.filter(g=>counts[g]&&g!=='weekly').map(g=>counts[g]+' '+GROUP_LABEL[g].toLowerCase()).join(' · ');
   return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
-  (S.scope==='team'?'':'<div class="card mustdo"><div class="cardhead"><h3>Must do today</h3>'+(mustCounts?'<span class="muted">'+esc(mustCounts)+'</span>':'')+'</div>'+
+  (S.scope==='team'?'':'<div class="card mustdo"><div class="cardhead"><h3>Must do today</h3>'+(mustCounts?'<span class="muted">'+esc(mustCounts)+'</span>':'')+'</div>'+coreStatus(wl)+
     (S.err.morning?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':
      must.length?must.slice(0,8).map(taskRow).join('')+(must.length>8?'<p><button class="lnk" data-go="daily">See all '+must.length+'</button></p>':''):'<p class="muted">No transaction calls, campaign touches or follow-ups due.</p>')+(counts.weekly?'<p class="wk"><button class="lnk" data-daily="weekly">'+counts.weekly+' weekly Realtor call'+(counts.weekly===1?'':'s')+' this week →</button></p>':'')+'</div>')+
   '<div class="card"><div class="cardhead"><h3>Relationships to recover and grow</h3>'+(rest.length>4?'<button class="lnk" data-go="daily">Open Daily Work</button>':'')+'</div>'+(rest.length?rest.slice(0,4).map(taskRow).join(''):'<p class="muted">Nothing due right now.</p>')+'</div>'+
@@ -510,7 +518,7 @@ function vDaily(){
   const grp=g=>{const items=list.filter(i=>i.g===g);return '<details class="grp g-'+g+'"'+((MUST_DO.includes(g)&&g!=='weekly')||items.length<=8||dailyFilter===g?' open':'')+'><summary><span class="ic">'+(ICON[g]||ICON.other)+'</span>'+esc(GROUP_LABEL[g])+'<span class="n">'+items.length+'</span></summary>'+items.map(taskRow).join('')+'</details>';};
   return '<section class="hero slim"><div><h2>Daily Work</h2></div>'+scopeToggle()+'</section>'+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':'')+
-   '<div class="card">'+(groups.length?groups.map(grp).join(''):'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
+   '<div class="card">'+(S.scope==='team'?'':coreStatus(list))+(groups.length?groups.map(grp).join(''):'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ calls · 100 referred leads a month · 80% scorecard'+(cold==null?'':' · '+cold+' session'+(cold===1?'':'s')+' today')+'</span></div><div class="row"><button class="btn sm" data-legacy="week">Open Today board</button><button class="btn ghost sm" data-legacy="log">Log calls</button></div></div>'+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['week','tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>';
 }
