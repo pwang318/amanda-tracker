@@ -369,7 +369,7 @@ function vDirectory(){
 
 function contactCell(p){p=p||{};const ph=String(p.phone||'').trim(),em=String(p.email||'').trim();
   if(!ph&&!em)return '<span class="muted">Not on file</span>';
-  return (ph?'<a href="tel:'+esc(ph.replace(/[^0-9+]/g,''))+'" data-stop>'+esc(ph)+'</a>':'')+(ph&&em?'<br>':'')+(em?'<a href="mailto:'+esc(em)+'" data-stop>'+esc(em)+'</a>':'');}
+  return (ph?'<a href="tel:'+esc(ph.replace(/[^0-9+]/g,''))+'" data-stop>'+esc(ph)+'</a>':'')+(em?'<a href="mailto:'+esc(em)+'" data-stop>'+esc(em)+'</a>':'');}
 /* ---------- Agent profile ---------- */
 async function openProfile(name,openSection){
   const s=S.byName.get(key(name))||(S.data.signals||[]).find(x=>x.agent_key===key(name));
