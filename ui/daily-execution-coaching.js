@@ -1604,7 +1604,7 @@ function render(){
  // Read-only publication of the exact open work this board shows, so other views (RM 2027 Home/Daily Work)
  // display the same items and never resurface work this board already treats as complete.
  try{
-  window.rmExecOpenWork={date:d,loadedAt:Date.now(),loaded,verified:{...supplementVerified},warnings:sourceWarnings.slice(),
+  window.rmExecOpenWork={date:d,loadedAt:Date.now(),loaded,complete:Boolean(loaded&&fullVerified&&sourceWarnings.length===0),verified:{...supplementVerified},warnings:sourceWarnings.slice(),
    overdue:savedLate.slice(),review:reviewLate.slice(),dueToday:need.slice(),weekly:weekly.slice(),campaigns:categoryRows[0][1].slice()};
   window.dispatchEvent(new CustomEvent('rm-exec-open-work'));
  }catch(e){}
