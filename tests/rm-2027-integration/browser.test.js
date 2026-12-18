@@ -42,6 +42,10 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   await p.click('#rm27Drawer [data-close]');
   await p.click('#view-rm27home [data-drill="active"]');await p.waitForSelector('#rm27Drawer');
   check('active tile opens matching records',(await p.$$eval('#rm27Drawer tbody tr',r=>r.length))===Number(db.a));await p.click('#rm27Drawer [data-close]');
+  await p.selectOption('[data-scope]','mine');await p.waitForTimeout(300);
+  check('Home shows Must do today (transaction calls, campaign touches, follow-ups)',await p.$eval('#view-rm27home .card.mustdo',e=>/Must do today/.test(e.innerText)).catch(()=>false));
+  check('Today board worklist loads into Daily Work',await p.evaluate(()=>!window.RM2027.state.err.morning&&Array.isArray((window.RM2027.state.data.morning||{}).rows)));
+  await p.selectOption('[data-scope]','team');await p.waitForTimeout(300);
   // info control
   await p.click('#view-rm27home [data-info="active"]');check('info control explains metric/source/exclusions/refresh',await p.$eval('#view-rm27home .pop',e=>/How it is calculated/.test(e.innerText)&&/Exclusions/.test(e.innerText)&&/Last successful refresh/.test(e.innerText)));
   // cases were opened once by sync, not duplicated on reload

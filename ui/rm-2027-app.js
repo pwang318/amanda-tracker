@@ -56,6 +56,13 @@ const SOURCES={
   snapshots:()=>api('rm_monthly_snapshots?select=*&order=month.desc&limit=24'),
   tierMoves:()=>api('tier_migrations?select=*&order=migration_date.desc.nullslast&limit=200'),
   newRealtor:()=>all('amanda_activities?act_type=in.(New%20Realtor%20Meeting,Break%20Breads,Break%20Bread,Business%20Planning,Team%20Meeting,Strategic%20Partner%20Meeting,Partner%20Meeting,Co-hosted%20Event,Retention%20Meeting)&act_date=gte.2026-10-01&select=id,agent_name,act_type,act_date,outcome'),
+  morning:async()=>{
+    if(typeof window.rmV462LoadMorningRows!=='function')throw new Error('Today board worklist is not available');
+    try{if(typeof window.wp18FetchData==='function')await window.wp18FetchData();}catch(e){}
+    const res=await window.rmV462LoadMorningRows(todayISO(),{partial:true,skipPortfolio:true});
+    const keep={'Transaction Call':1,'4-Week Campaign':1,'Follow-up':1,'Weekly Realtor Call':1};
+    return {rows:(res&&res.rows||[]).filter(x=>keep[x.Category]),verified:res&&res.verified||{}};
+  },
   coldToday:()=>api('amanda_activities?act_type=eq.Cold%20Calls&act_date=eq.'+todayISO()+'&select=id')
 };
 async function load(force){
@@ -165,7 +172,9 @@ const ICON={
   prospecting:SVG('M6 3h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 4 5a2 2 0 0 1 2-2Z'),other:SVG('M5 12h14m-6-6 6 6-6 6'),
   active:SVG('M17 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M10 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm11 10v-2a4 4 0 0 0-3-3.9M15 2.1a4 4 0 0 1 0 7.8'),
   leads:SVG('M3 12h4l3 8 4-16 3 8h4'),plans:SVG('M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11'),
-  react:SVG('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7')
+  react:SVG('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7'),
+  transaction:SVG('M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5'),campaign:SVG('M5 5h14v15H5zM5 9h14M9 3v4m6-4v4M9 14l2 2 4-4'),
+  followup:SVG('M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2'),weekly:SVG('M4 5h16v11H8l-4 4z')
 };
 const TIER_TONE={Channel:'ch',A:'a',B:'b',C:'c'};
 function avatar(name,tier){const n=nm(name).replace(/[^A-Za-z '-]/g,'').trim().split(/\s+/);const ini=((n[0]||'?')[0]+(n.length>1?n[n.length-1][0]:'')).toUpperCase();return '<span class="av av-'+(TIER_TONE[tier]||'x')+'" aria-hidden="true">'+esc(ini)+'</span>';}
@@ -174,8 +183,9 @@ function greeting(){const h=Number(new Date().toLocaleString('en-US',{hour:'nume
 const clean=v=>L.clean?L.clean(L.relabel(v)):L.relabel(v);
 
 /* ---------- worklist ---------- */
-const GROUP_ORDER=['emergency','critical','overdue','meeting','planning','personal','development','operational','prospecting','other'];
-const GROUP_LABEL={emergency:'Emergency recovery',critical:'Critical recovery',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action'};
+const GROUP_ORDER=['transaction','campaign','followup','emergency','critical','overdue','weekly','meeting','planning','personal','development','operational','prospecting','other'];
+const MUST_DO=['transaction','campaign','followup','weekly'];
+const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'Emergency recovery',critical:'Critical recovery',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action'};
 function worklist(owner){
   const t=todayISO(), soon=Act.addBusinessDays(t,2), items=[];
   S.openActions.forEach(a=>{
@@ -193,18 +203,29 @@ function worklist(owner){
       items.push({g:'personal',agent:s.agent_name,key:s.agent_key,tier:s.tier,reason:'Birthday '+b,objective:'Recognize their birthday with a personal note',detail:'',owner:EMP,due:t,status:'open',birthday:true});});
     (S.data.queue||[]).forEach(q=>{if(q.work_date>t)return;items.push({g:/reactivation/i.test(q.source||'')?'development':'operational',agent:q.agent_name,key:key(q.agent_name),reason:(q.source||'Work queue')+(q.reason?' · '+String(q.reason).split(' | ')[0]:''),objective:q.activity_type||'Scheduled relationship work',owner:EMP,due:q.work_date,status:'open',queue:q});});
   }
+  if(!owner||owner===EMP){
+    const M=S.data.morning;(M&&M.rows||[]).forEach(x=>{
+      const g=x.Category==='Transaction Call'?'transaction':x.Category==='4-Week Campaign'?'campaign':x.Category==='Follow-up'?'followup':'weekly';
+      const sk=S.byName&&S.byName.get(key(x['Agent / Item']));
+      let obj=x['Next Action']||'';
+      if(g==='campaign'){const w=/Week (\d)/.exec(obj);obj=w?'Week '+w[1]+' relationship touch':'4-week campaign touch';}
+      if(g==='weekly')obj='Weekly sales topic call';
+      if(g==='followup')obj='Promised follow-up';
+      items.push({g,agent:x['Agent / Item'],key:key(x['Agent / Item']),tier:sk&&sk.tier,reason:g==='campaign'?String(x.Notes||'').replace(/^New Realtor Meeting /,'Met '):g==='transaction'?String(x.Notes||'').slice(0,80):'',objective:obj,owner:EMP,due:g==='weekly'?todayISO():String(x['Due Date']||todayISO()).slice(0,10),status:'open',legacy:true});
+    });
+  }
   const seen=new Set();
   return items.filter(i=>{const k=i.key+'|'+i.objective;if(seen.has(k))return false;seen.add(k);return true;})
     .sort((a,b)=>GROUP_ORDER.indexOf(a.g)-GROUP_ORDER.indexOf(b.g)||String(a.due).localeCompare(String(b.due)));
 }
-function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=worklist(EMP).filter(i=>i.due<=todayISO()).length;el.hidden=!n;el.textContent=n;}
+function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=worklist(EMP).filter(i=>i.due<=todayISO()&&i.g!=='weekly').length;el.hidden=!n;el.textContent=n;}
 function taskRow(i){
-  const btn=i.queue?'<button class="btn sm" data-legacy="week">Open</button>':
+  const btn=i.queue||i.legacy?'<button class="btn sm" data-legacy="week">'+(i.g==='transaction'?'Call':'Open')+'</button>':
     '<button class="btn sm" data-outreach="'+esc(i.agent)+'"'+(i.action?' data-completes="'+esc(i.action.id)+'"':'')+'>Log</button>'+(i.action?'<button class="lnk" data-done="'+esc(i.action.id)+'" title="Mark done">Done</button>':'');
   const late=i.due<todayISO();
-  const note=i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday?clean(i.reason):'';
+  const note=i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(i.reason):'';
   return '<div class="task g-'+i.g+'">'+avatar(i.agent,i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(nm(i.agent))+'</a>'+tierPill(i.tier)+'</div>'+
-    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div></div><div class="due'+(late?' late':'')+'"><b>'+(late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div></div>';
+    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div></div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div></div>';
 }
 
 /* ---------- Home ---------- */
@@ -221,9 +242,14 @@ function vHome(){
   const band=b=>{const n=sigOk?sig.filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">Unavailable</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
   const insuff=sigOk?sig.filter(s=>s.category==='insufficient_history').length:0;
   const top=wl.slice(0,5);
-  const dueNow=wl.filter(i=>i.due<=t).length;
-  return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' relationship'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
-  '<div class="card"><div class="cardhead"><h3>Start here</h3>'+(wl.length>5?'<button class="lnk" data-go="daily">Open Daily Work</button>':'')+'</div>'+(top.length?top.map(taskRow).join(''):'<p class="muted">Nothing due right now.</p>')+'</div>'+
+  const must=wl.filter(i=>MUST_DO.includes(i.g)&&i.g!=='weekly'), rest=wl.filter(i=>!MUST_DO.includes(i.g));
+  const dueNow=wl.filter(i=>i.due<=t&&i.g!=='weekly').length;
+  const mustCounts=MUST_DO.filter(g=>counts[g]&&g!=='weekly').map(g=>counts[g]+' '+GROUP_LABEL[g].toLowerCase()).join(' · ');
+  return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
+  (S.scope==='team'?'':'<div class="card mustdo"><div class="cardhead"><h3>Must do today</h3>'+(mustCounts?'<span class="muted">'+esc(mustCounts)+'</span>':'')+'</div>'+
+    (S.err.morning?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':
+     must.length?must.slice(0,8).map(taskRow).join('')+(must.length>8?'<p><button class="lnk" data-go="daily">See all '+must.length+'</button></p>':''):'<p class="muted">No transaction calls, campaign touches or follow-ups due.</p>')+(counts.weekly?'<p class="wk"><button class="lnk" data-daily="weekly">'+counts.weekly+' weekly Realtor call'+(counts.weekly===1?'':'s')+' this week →</button></p>':'')+'</div>')+
+  '<div class="card"><div class="cardhead"><h3>Relationships to recover and grow</h3>'+(rest.length>4?'<button class="lnk" data-go="daily">Open Daily Work</button>':'')+'</div>'+(rest.length?rest.slice(0,4).map(taskRow).join(''):'<p class="muted">Nothing due right now.</p>')+'</div>'+
   '<div class="grid4">'+tile('active',active,'Active partners','active',S.err.signals)+tile('leads',leads,'Referred leads this month','leads',S.err.referrals||S.err.signals)+tile('plans',planDone,'Business plans done','plans',S.err.plans)+tile('react',react,'Reactivated this month','react',S.err.referrals||S.err.signals)+'</div>'+
   '<div class="card" style="margin-top:14px"><div class="cardhead"><h3>Relationship health</h3><button class="info" style="position:static" data-info="risk" aria-label="How risk is calculated">i</button></div><div class="grid4">'+['early_warning','needs_attention','critical','emergency'].map(band).join('')+'</div></div>'+
   (S.err.sync?'<p class="warn">Recovery cases could not be refreshed. <button class="lnk" data-act="reload">Try again</button></p>':'')+freshLine();
@@ -455,8 +481,9 @@ function vDaily(){
   const list=worklist(S.scope==='team'?null:EMP).filter(i=>!dailyFilter||i.g===dailyFilter);
   const groups=GROUP_ORDER.filter(g=>list.some(i=>i.g===g));
   const cold=S.data.coldToday?S.data.coldToday.length:null;
-  const grp=g=>{const items=list.filter(i=>i.g===g);return '<details class="grp g-'+g+'"'+(items.length<=8||dailyFilter===g?' open':'')+'><summary><span class="ic">'+(ICON[g]||ICON.other)+'</span>'+esc(GROUP_LABEL[g])+'<span class="n">'+items.length+'</span></summary>'+items.map(taskRow).join('')+'</details>';};
+  const grp=g=>{const items=list.filter(i=>i.g===g);return '<details class="grp g-'+g+'"'+((MUST_DO.includes(g)&&g!=='weekly')||items.length<=8||dailyFilter===g?' open':'')+'><summary><span class="ic">'+(ICON[g]||ICON.other)+'</span>'+esc(GROUP_LABEL[g])+'<span class="n">'+items.length+'</span></summary>'+items.map(taskRow).join('')+'</details>';};
   return '<section class="hero slim"><div><h2>Daily Work</h2></div>'+scopeToggle()+'</section>'+
+   (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':'')+
    '<div class="card">'+(groups.length?groups.map(grp).join(''):'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ calls · 100 referred leads a month · 80% scorecard'+(cold==null?'':' · '+cold+' session'+(cold===1?'':'s')+' today')+'</span></div><div class="row"><button class="btn sm" data-legacy="week">Open Today board</button><button class="btn ghost sm" data-legacy="log">Log calls</button></div></div>'+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['week','tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>';
