@@ -67,6 +67,7 @@ const SOURCES={
     let react=null;try{if(window.rmReactivation&&typeof window.rmReactivation.load==='function'){const st=await window.rmReactivation.load();if(st&&st.loaded&&!st.error)react=st.rows;}}catch(e){}
     return {exec:window.rmExecOpenWork,tx,react};
   },
+  recentActs:()=>all('amanda_activities?act_date=gte.'+new Date(Date.now()-120*864e5).toISOString().slice(0,10)+'&act_type=neq.Cold%20Calls&select=agent_name,act_date'),
   coldToday:()=>api('amanda_activities?act_type=eq.Cold%20Calls&act_date=eq.'+todayISO()+'&select=id')
 };
 async function load(force){
@@ -231,17 +232,25 @@ function worklist(owner){
       (E.campaigns||[]).filter(q=>!q.work_date||q.work_date<=t0).forEach(q=>put(q,'campaign'));
     }
   }
-  const seen=new Set();
-  return items.filter(i=>{const k=i.key+'|'+i.objective;if(seen.has(k))return false;seen.add(k);return true;})
-    .sort((a,b)=>GROUP_ORDER.indexOf(a.g)-GROUP_ORDER.indexOf(b.g)||String(a.due).localeCompare(String(b.due)));
+  // Completed work: anything logged for the agent on or after the day an item was due (or after a task was created) means it was worked.
+  const lastLog=new Map();(S.data.recentActs||[]).forEach(a=>{const k=key(a.agent_name);if(a.act_date&&(!lastLog.has(k)||a.act_date>lastLog.get(k)))lastLog.set(k,a.act_date);});
+  const worked=i=>{if(i.g==='transaction'||i.react||(i.action&&i.action.kind==='director_request'))return false;const l=lastLog.get(i.key);if(!l)return false;
+    const from=i.action?String(i.action.created_at||'').slice(0,10)||i.due:i.due;return !!from&&l>=from;};
+  const badName=i=>!String(i.agent||'').trim()||/^(none|null|undefined)(\s+(none|null|undefined))?$/i.test(String(i.agent).trim());
+  // One row per agent (transaction calls stay per file); the highest-priority item wins and the rest are counted on it.
+  const sorted=items.filter(i=>!badName(i)&&!worked(i)).sort((a,b)=>GROUP_ORDER.indexOf(a.g)-GROUP_ORDER.indexOf(b.g)||String(a.due).localeCompare(String(b.due)));
+  const keep=new Map(),out=[];
+  sorted.forEach(i=>{const k=i.g==='transaction'?'tx|'+i.key+'|'+i.objective+'|'+i.reason:i.key;
+    if(keep.has(k)){const w=keep.get(k);if(i.g!=='weekly')w.more=(w.more||0)+1;return;}keep.set(k,i);out.push(i);});
+  return out;
 }
 function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=worklist(EMP).filter(i=>i.due<=todayISO()&&i.g!=='weekly').length;el.hidden=!n;el.textContent=n;}
 function taskRow(i){
   const btn=i.react&&window.rmReactivation?'<button class="btn sm" data-react="'+esc(i.agent)+'">Open</button>':i.queue||i.legacy?'<button class="btn sm" data-legacy="week">'+(i.g==='transaction'?'Call':'Open')+'</button>':
     '<button class="btn sm" data-outreach="'+esc(i.agent)+'"'+(i.action?' data-completes="'+esc(i.action.id)+'"':'')+'>Log</button>'+(i.action?'<button class="lnk" data-done="'+esc(i.action.id)+'" title="Mark done">Done</button>':'');
   const late=i.due<todayISO();
-  const note=i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(i.reason):'';
-  return '<div class="task g-'+i.g+'">'+avatar(i.agent,i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(nm(i.agent))+'</a>'+tierPill(i.tier)+'</div>'+
+  const note=i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(String(i.reason||'').replace(/\s*\[[A-Z_]+:[^\]]*\]/g,'')):'';
+  return '<div class="task g-'+i.g+'">'+avatar(i.agent,i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(nm(i.agent))+'</a>'+tierPill(i.tier)+(i.more?'<small class="muted" title="Other open items for this agent are folded into this one"> +'+i.more+' more</small>':'')+'</div>'+
     '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div></div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div></div>';
 }
 

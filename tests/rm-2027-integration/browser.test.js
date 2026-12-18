@@ -45,10 +45,14 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   await p.selectOption('[data-scope]','mine');await p.waitForTimeout(300);
   check('Home shows Must do today (transaction calls, campaign touches, follow-ups)',await p.$eval('#view-rm27home .card.mustdo',e=>/Must do today/.test(e.innerText)).catch(()=>false));
   check('Today board worklist loads into Daily Work',await p.evaluate(()=>{const M=window.RM2027.state.data.morning;return !window.RM2027.state.err.morning&&!!M&&!!M.exec&&M.exec.loaded&&Array.isArray(M.tx.calls);}));
+  check('each agent appears once and nothing already worked is listed',await p.evaluate(()=>{const w=window.RM2027.worklist('Amanda'),S=window.RM2027.state;
+    const k=w.filter(i=>i.g!=='transaction').map(i=>i.key);if(new Set(k).size!==k.length)return false;
+    const last=new Map();(S.data.recentActs||[]).forEach(a=>{const x=String(a.agent_name||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(!last.has(x)||a.act_date>last.get(x))last.set(x,a.act_date);});
+    return Array.isArray(S.data.recentActs)&&w.filter(i=>i.legacy&&!i.react&&i.g!=='transaction').every(i=>{const l=last.get(String(i.agent).toLowerCase().replace(/[^a-z0-9]/g,''));return !l||l<i.due;});}));
   check('must-do matches the Today board exactly (no completed or pre-cutoff items)',await p.evaluate(()=>{const M=window.RM2027.state.data.morning,E=M.exec,w=window.RM2027.worklist('Amanda');
     const n=g=>w.filter(i=>i.g===g&&i.legacy).length;
     const bad=w.some(i=>i.legacy&&(!i.agent||/^none\b/i.test(i.agent)));
-    return n('transaction')===M.tx.calls.length&&n('weekly')===E.weekly.length&&!bad&&w.filter(i=>i.legacy&&i.g!=='transaction'&&i.g!=='weekly'&&!i.react).every(i=>!i.due||i.due>='2026-12-07'||i.g==='campaign');}),'tx '+0);
+    return n('transaction')===M.tx.calls.length&&n('weekly')<=E.weekly.length&&!bad&&w.filter(i=>i.legacy&&i.g!=='transaction'&&i.g!=='weekly'&&!i.react).every(i=>!i.due||i.due>='2026-12-07'||i.g==='campaign');}),'tx '+0);
   await p.selectOption('[data-scope]','team');await p.waitForTimeout(300);
   // info control
   await p.click('#view-rm27home [data-info="active"]');check('info control explains metric/source/exclusions/refresh',await p.$eval('#view-rm27home .pop',e=>/How it is calculated/.test(e.innerText)&&/Exclusions/.test(e.innerText)&&/Last successful refresh/.test(e.innerText)));
