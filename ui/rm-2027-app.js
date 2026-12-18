@@ -206,6 +206,7 @@ function worklist(owner){
   if(!owner||owner===EMP){
     const M=S.data.morning;(M&&M.rows||[]).forEach(x=>{
       const g=x.Category==='Transaction Call'?'transaction':x.Category==='4-Week Campaign'?'campaign':x.Category==='Follow-up'?'followup':'weekly';
+      if(/^\s*((none|null|undefined|n\/a)\s*)*$/i.test(String(x['Agent / Item']||'')))x={...x,'Agent / Item':'Agent name missing'};
       const sk=S.byName&&S.byName.get(key(x['Agent / Item']));
       let obj=x['Next Action']||'';
       if(g==='campaign'){const w=/Week (\d)/.exec(obj);obj=w?'Week '+w[1]+' relationship touch':'4-week campaign touch';}
