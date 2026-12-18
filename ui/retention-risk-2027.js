@@ -9,10 +9,10 @@
   const DEFAULTS=Object.freeze({early_warning_days:14,needs_attention_days:30,critical_days:60,emergency_days:90,
     early_warning_min_prior_referrals:4,early_warning_gap_multiplier:1.5,decline_threshold:0.5,slowdown_min_prior_referrals:3});
   const CATEGORIES=Object.freeze({
-    emergency:{label:'Emergency',range:'90+ days',rank:1},
-    critical:{label:'Critical',range:'60–89 days',rank:2},
-    needs_attention:{label:'Needs attention',range:'30–59 days',rank:3},
-    early_warning:{label:'Early warning',range:'Unusual slowdown',rank:4},
+    emergency:{label:'Critical relationship recovery',range:'90+ days',rank:1},
+    critical:{label:'High-priority recovery',range:'60–89 days',rank:2},
+    needs_attention:{label:'Proactive relationship outreach',range:'30–59 days',rank:3},
+    early_warning:{label:'Unusual slowdown',range:'Below their normal referral pace',rank:4},
     healthy:{label:'Referring normally',range:'',rank:5},
     insufficient_history:{label:'Not enough verified history',range:'',rank:6},
     excluded:{label:'Excluded',range:'',rank:7}

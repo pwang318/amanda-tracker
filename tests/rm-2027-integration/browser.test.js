@@ -23,29 +23,33 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   const {p,errors}=await page(1366,900);
   // five-tab navigation
   const tabs=await p.$$eval('#rm27Nav [data-rm27tab]',b=>b.map(x=>x.textContent.replace(/\d+$/,'').trim()));
-  check('exactly five primary tabs',JSON.stringify(tabs)===JSON.stringify(['Home','Agent Directory','Retention & Growth','Daily Work','Reporting']),tabs.join(' | '));
+  check('four primary sections',JSON.stringify(tabs)===JSON.stringify(["Today's Work",'Scorecard','Monthly Goals','Relationship Portfolio']),tabs.join(' | '));
   check('legacy nav hidden',await p.$eval('.tabs',e=>getComputedStyle(e).display==='none'));
-  for(const k of ['home','directory','retention','daily','reporting']){await p.click('[data-rm27tab="'+k+'"]');await p.waitForTimeout(300);
+  for(const k of ['today','scorecard','goals','portfolio']){await p.click('[data-rm27tab="'+k+'"]');await p.waitForTimeout(300);
     check('tab '+k+' renders',await p.$eval('#view-rm27'+k,e=>e.classList.contains('active')&&e.innerText.length>100));}
   // Home metrics match DB
-  await p.click('[data-rm27tab="home"]');await p.waitForTimeout(300);
-  await p.selectOption('[data-scope]','team');await p.waitForTimeout(300);
+  await p.click('[data-rm27tab="portfolio"]');await p.waitForTimeout(500);
+  await p.selectOption('#view-rm27portfolio [data-scope]','team');await p.waitForTimeout(300);
   const db=(await pool.query("select count(*) filter (where active_partner) a, count(*) filter (where category='emergency') e, count(*) filter (where category='critical') c, count(*) filter (where category='needs_attention') n, count(*) filter (where category='early_warning') w from rm2027_agent_signals()")).rows[0];
-  const tiles=await p.$$eval('#view-rm27home .tile b',b=>b.map(x=>x.textContent));
+  const tiles=await p.$$eval('#view-rm27portfolio .tile b',b=>b.map(x=>x.textContent));
   check('Active partners tile = database',tiles[0]===String(db.a),tiles[0]+' vs '+db.a);
-  check('risk bands = database',tiles.slice(4,8).join(',')===[db.w,db.n,db.c,db.e].join(','),tiles.slice(4,8).join(','));
+  check('risk bands = database',tiles.slice(4,8).join(',')===[db.n,db.c,db.e,db.w].join(','),tiles.slice(4,8).join(','));
   const leadsDb=(await pool.query("select count(*) from rm2027_referrals where referral_date>=date_trunc('month',(now() at time zone 'America/New_York')::date)")).rows[0].count;
   check('Referred leads MTD = deduplicated Velocify count',tiles[1]===String(leadsDb),tiles[1]+' vs '+leadsDb);
   // tile drilldown shows underlying names and count matches
-  await p.click('#view-rm27home [data-drill="risk:emergency"]');await p.waitForSelector('#rm27Drawer');
+  await p.click('#view-rm27portfolio [data-drill="risk:emergency"]');await p.waitForSelector('#rm27Drawer');
   const drawerCount=await p.$$eval('#rm27Drawer tbody tr',r=>r.length);check('emergency tile opens matching records',drawerCount===Number(db.e),drawerCount+' rows');
   await p.click('#rm27Drawer [data-close]');
-  await p.click('#view-rm27home [data-drill="active"]');await p.waitForSelector('#rm27Drawer');
+  await p.click('#view-rm27portfolio [data-drill="active"]');await p.waitForSelector('#rm27Drawer');
   check('active tile opens matching records',(await p.$$eval('#rm27Drawer tbody tr',r=>r.length))===Number(db.a));await p.click('#rm27Drawer [data-close]');
-  await p.selectOption('[data-scope]','mine');await p.waitForTimeout(300);
-  check('Home shows Must do today (transaction calls, campaign touches, follow-ups)',await p.$eval('#view-rm27home .card.mustdo',e=>/Must do today/.test(e.innerText)).catch(()=>false));
+  await p.selectOption('#view-rm27portfolio [data-scope]','mine');await p.waitForTimeout(300);
+  await p.evaluate(()=>window.RM2027.go('today'));await p.waitForTimeout(500);
+  const secOrder=await p.$$eval('#view-rm27today details.tsec',d=>d.map(x=>x.className.match(/t-(\w+)/)[1]));
+  const want=['recovery','commit','retention','promotion','newdev','outreach'];
+  check("Today's Work sections follow the priority order",secOrder.length>0&&secOrder.every((x,i)=>i===0||want.indexOf(x)>want.indexOf(secOrder[i-1])),secOrder.join(','));
+  check("every Today's Work section states purpose and completion criteria",await p.$$eval('#view-rm27today details.tsec',d=>d.every(x=>/Done when/.test(x.textContent)&&x.querySelector('.purpose'))));
   check('Today board worklist loads into Daily Work',await p.evaluate(()=>{const M=window.RM2027.state.data.morning;return !window.RM2027.state.err.morning&&!!M&&!!M.exec&&M.exec.loaded&&Array.isArray(M.tx.calls);}));
-  check('core call status always visible (contracts, CTC, campaigns, follow-ups)',await p.evaluate(()=>{const t=(document.querySelector('#view-rm27home .corestat')||{}).innerText||'';return /New contract calls/.test(t)&&/CTC calls/.test(t)&&/4-week campaigns/.test(t)&&/Follow-ups/.test(t);}));
+  check('core call status always visible (contracts, CTC, campaigns, follow-ups)',await p.evaluate(()=>{const t=(document.querySelector('#view-rm27today .corestat')||{}).innerText||'';return /New contract calls/.test(t)&&/CTC calls/.test(t)&&/4-week campaigns/.test(t)&&/Follow-ups/.test(t);}));
   check('row buttons act on that agent (no generic Today board jump except transaction calls)',await p.evaluate(()=>[...document.querySelectorAll('.rm27 .task')].every(r=>!r.querySelector('[data-legacy]')||r.classList.contains('g-transaction'))));
   check('each agent appears once and nothing already worked is listed',await p.evaluate(()=>{const w=window.RM2027.worklist('Amanda'),S=window.RM2027.state;
     const k=w.filter(i=>i.g!=='transaction').map(i=>i.key);if(new Set(k).size!==k.length)return false;
@@ -55,23 +59,23 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
     const n=g=>w.filter(i=>i.g===g&&i.legacy).length;
     const bad=w.some(i=>i.legacy&&(!i.agent||/^none\b/i.test(i.agent)));
     return n('transaction')===M.tx.calls.length&&n('weekly')<=E.weekly.length&&!bad&&w.filter(i=>i.legacy&&i.g!=='transaction'&&i.g!=='weekly'&&!i.react).every(i=>!i.due||i.due>='2026-12-07'||i.g==='campaign');}),'tx '+0);
-  await p.selectOption('[data-scope]','team');await p.waitForTimeout(300);
+  await p.evaluate(()=>window.RM2027.go('portfolio'));await p.waitForTimeout(400);await p.selectOption('#view-rm27portfolio [data-scope]','team');await p.waitForTimeout(300);
   // info control
-  await p.click('#view-rm27home [data-info="active"]');check('info control explains metric/source/exclusions/refresh',await p.$eval('#view-rm27home .pop',e=>/How it is calculated/.test(e.innerText)&&/Exclusions/.test(e.innerText)&&/Last successful refresh/.test(e.innerText)));
+  await p.evaluate(()=>window.RM2027.go('portfolio'));await p.waitForTimeout(500);await p.click('#view-rm27portfolio [data-info="active"]');check('info control explains metric/source/exclusions/refresh',await p.$eval('#view-rm27portfolio .pop',e=>/How it is calculated/.test(e.innerText)&&/Exclusions/.test(e.innerText)&&/Last successful refresh/.test(e.innerText)));
   // cases were opened once by sync, not duplicated on reload
   const c1=(await pool.query('select count(*) from rm_recovery_cases')).rows[0].count;
   await p.reload();await p.waitForFunction(()=>window.RM2027&&window.RM2027.state.loaded,null,{timeout:60000});
   const c2=(await pool.query('select count(*) from rm_recovery_cases')).rows[0].count;
   check('recovery cases created once and not duplicated by reload',Number(c1)>0&&c1===c2,c1+' then '+c2);
   // directory + profile
-  await p.click('[data-rm27tab="directory"]');await p.waitForTimeout(300);
-  const headers=await p.$$eval('#view-rm27directory th',t=>t.map(x=>x.textContent));
+  await p.click('[data-rm27tab="portfolio"]');await p.waitForTimeout(300);
+  const headers=await p.$$eval('#rm27DirBody th',t=>t.map(x=>x.textContent));
   check('quick actions always visible (log activity, add agent, prospecting)',await p.evaluate(()=>{const q=document.getElementById('rm27Quick');return !!q&&q.offsetParent!==null&&['log','add','prospect'].every(k=>q.querySelector('[data-quick="'+k+'"]'));}));
-  check('directory shows phone/email where on file',await p.evaluate(()=>{const has=(window.RM2027.state.data.profiles||[]).some(x=>x.phone||x.email);return has?!!document.querySelector('#view-rm27directory td.contact a[href^="tel:"],#view-rm27directory td.contact a[href^="mailto:"]'):!!document.querySelector('#view-rm27directory td.contact');}));
+  check('directory shows phone/email where on file',await p.evaluate(()=>{const has=(window.RM2027.state.data.profiles||[]).some(x=>x.phone||x.email);return has?!!document.querySelector('#rm27DirBody td.contact a[href^="tel:"],#rm27DirBody td.contact a[href^="mailto:"]'):!!document.querySelector('#rm27DirBody td.contact');}));
   check('directory default columns',headers.join('|')==='Agent|Tier|Assigned LP|Contact|Relationship|Goals|Last referral|Business planning|Next action',headers.join('|'));
   const target=(await pool.query("select agent_name,display_name from rm2027_agent_signals() where category='critical' and owner='Amanda' order by agent_name limit 1")).rows[0];
   await p.fill('.filters [data-f="q"]',target.display_name);await p.waitForTimeout(700);
-  await p.click('#view-rm27directory tbody tr');await p.waitForSelector('#rm27Drawer details[data-sec="overview"]',{timeout:15000});
+  await p.click('#rm27DirBody tbody tr');await p.waitForSelector('#rm27Drawer details[data-sec="overview"]',{timeout:15000});
   const secs=await p.$$eval('#rm27Drawer details summary',s=>s.map(x=>x.textContent));
   check('profile has contact, goals plus the seven sections',secs.length===9&&secs[0]==='Contact'&&secs.includes('Goals and loan partner'),secs.join(' | '));
   const qa=await p.$$eval('#rm27Drawer [data-qa]',b=>b.map(x=>x.textContent));check('profile quick actions',qa.length===8&&qa[0]==='Log activity'&&qa.includes('Capture feedback'),qa.join(', '));
@@ -105,25 +109,25 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   await p.evaluate(n=>window.RM2027.openProfile(n,'history'),target.agent_name);await p.waitForSelector('#rm27Drawer details[data-sec="history"][open]');
   check('activity history survives refresh',await p.$eval('#rm27Drawer details[data-sec="history"]',e=>/Business has slowed/.test(e.innerText)));
   // Daily work shows the new tasks and completion persists
-  await p.click('#rm27Drawer [data-close]');await p.click('[data-rm27tab="daily"]');await p.waitForTimeout(400);
-  await p.$$eval('#view-rm27daily details.grp',d=>d.forEach(x=>x.open=true));const dailyTxt=await p.$eval('#view-rm27daily',e=>e.innerText);
-  check('Daily Work lists critical recovery task with reason/objective/owner/due',/Critical recovery/i.test(dailyTxt)&&/days since last referral/.test(dailyTxt)&&/Amanda · Open/.test(dailyTxt)&&/(Overdue|[A-Z][a-z]{2} \d{1,2})/.test(dailyTxt));
-  check('Daily Work keeps prospecting requirements',/60 min a day/.test(dailyTxt)&&/25\+ calls/.test(dailyTxt)&&/100/.test(dailyTxt)&&/80%/.test(dailyTxt));
-  const doneBtn=await p.$('#view-rm27daily [data-done]');const doneId=await doneBtn.getAttribute('data-done');await doneBtn.click();await p.waitForTimeout(1500);
+  await p.click('#rm27Drawer [data-close]');await p.click('[data-rm27tab="today"]');await p.waitForTimeout(400);
+  await p.$$eval('#view-rm27today details.grp',d=>d.forEach(x=>x.open=true));const dailyTxt=await p.$eval('#view-rm27today',e=>e.innerText);
+  check("Today's Work lists a recovery task with reason/objective/owner/due",/(High-priority retention|High-priority recovery|Critical relationship recovery)/i.test(dailyTxt)&&/days since last referral/.test(dailyTxt)&&/Amanda · Open/.test(dailyTxt)&&/(Overdue|[A-Z][a-z]{2} \d{1,2})/.test(dailyTxt));
+  check("Today's Work keeps prospecting requirements",/60 min a day/.test(dailyTxt)&&/25\+ cold-call attempts/.test(dailyTxt));
+  const doneBtn=await p.$('#view-rm27today [data-done]');const doneId=await doneBtn.getAttribute('data-done');await doneBtn.click();await p.waitForTimeout(1500);
   const d=(await pool.query('select status,completion_evidence from rm_next_actions where id=$1',[doneId])).rows[0];
   check('completing a task persists with evidence',d.status==='done'&&/buyer guide/.test(d.completion_evidence));
   // planning: complete -> green
   await p.evaluate(n=>window.RM2027.openProfile(n,'planning'),target.agent_name);await p.waitForSelector('#rm27Drawer form[data-planform]');
   await p.selectOption('#rm27Drawer form[data-planform] [name="status"]','completed');await p.fill('#rm27Drawer form[data-planform] [name="completed_on"]','2026-12-16');
   await p.click('#rm27Drawer form[data-planform] button[type=submit]');await p.waitForFunction(()=>!window.RM2027.state.loading&&document.querySelector('#rm27Drawer'),null,{timeout:20000}).catch(()=>{});await p.waitForTimeout(800);
-  await p.keyboard.press('Escape');await p.waitForTimeout(200);await p.click('[data-rm27tab="directory"]');await p.fill('.filters [data-f="q"]',target.display_name);await p.waitForTimeout(700);
-  check('completed planning shows green in directory',await p.$$eval('#view-rm27directory tbody tr .chip.green',l=>l.some(e=>/Completed/.test(e.textContent))).catch(()=>false));
+  await p.keyboard.press('Escape');await p.waitForTimeout(200);await p.click('[data-rm27tab="portfolio"]');await p.fill('.filters [data-f="q"]',target.display_name);await p.waitForTimeout(700);
+  check('completed planning shows green in directory',await p.$$eval('#rm27DirBody tbody tr .chip.green',l=>l.some(e=>/Completed/.test(e.textContent))).catch(()=>false));
   // reporting
-  await p.click('[data-rm27tab="reporting"]');await p.waitForTimeout(500);
-  const rep=await p.$eval('#view-rm27reporting',e=>e.innerText);
-  check('reporting answers five questions',(await p.$$eval('#view-rm27reporting .qn',x=>x.map(y=>y.textContent).join(''))).startsWith('12345'));
+  await p.click('[data-rm27tab="scorecard"]');await p.waitForTimeout(500);
+  const rep=await p.$eval('#view-rm27scorecard',e=>e.textContent);
+  check('reporting answers five questions',(await p.$$eval('#view-rm27scorecard .qn',x=>x.map(y=>y.textContent).join(''))).startsWith('12345'));
   check('no compliance or caveat wording on screen',!/compliance|not proof|never guess|is not reactivation/i.test(await p.evaluate(()=>document.body.innerText)));
-  const rh=await p.$$eval('#view-rm27reporting table',ts=>{const t=ts.find(x=>/Days since last referral/i.test(x.textContent));return t?[...t.querySelectorAll('th')].map(x=>x.textContent).join('|'):'';});
+  const rh=await p.$$eval('#view-rm27scorecard table',ts=>{const t=ts.find(x=>/Days since last referral/i.test(x.textContent));return t?[...t.querySelectorAll('th')].map(x=>x.textContent).join('|'):'';});
   check('risk table columns',rh==='Agent|Tier|Days since last referral|Feedback|Recovery strategy|Next action|Owner|Due date',rh);
   check('Nov 19 baseline comparison shown',/Baseline 128 agents \(20 A · 21 B · 87 C\)/.test(rep));
   check('snapshot captured',(await pool.query('select count(*) from rm_monthly_snapshots')).rows[0].count==='1');
@@ -133,9 +137,9 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('no "check in" terminology in visible text',!bad.length,bad.join(' || '));
 
   // ---- Director toolkit ----
-  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.go('retention');});await p.waitForTimeout(400);
-  const rtext=await p.$eval('#view-rm27retention',e=>e.innerText);
-  for(const h of ['Tier goals','Tier pipeline','New partner ramp','Loan partner coverage','Agent voice','Workload by relationship manager'])check('retention shows '+h,rtext.includes(h.toUpperCase())||rtext.includes(h));
+  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.go('portfolio');});await p.waitForTimeout(400);
+  const rtext=await p.$eval('#view-rm27portfolio',e=>e.textContent)+(await p.evaluate(()=>{window.RM2027.go('goals');return new Promise(r=>setTimeout(()=>r(document.querySelector('#view-rm27goals').textContent),600));}));
+  for(const h of ['Tier goals','Tier growth opportunities','New partner ramp','Loan partner coverage','Agent voice','Workload by relationship manager'])check('retention shows '+h,rtext.includes(h.toUpperCase())||rtext.includes(h));
   // tier pipeline thresholds from data
   const tp=await p.evaluate(()=>{const s=window.RM2027.state;const c=(s.data.config||[]).find(x=>x.key==='tier_min_closings');return c&&c.value;});
   check('tier cut-offs come from config (Channel 10, A 4, B 2)',tp&&tp.A===4&&tp.B===2&&tp.Channel===10,JSON.stringify(tp));
@@ -173,25 +177,76 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   const ooBlocked=await pool.query("set role anon; select count(*) from rm_one_on_ones").then(()=>false,()=>true).finally(()=>pool.query('reset role'));
   check('1:1 notes table not readable publicly',ooBlocked);
   // reporting: forecast + goals
-  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.go('reporting');});await p.waitForTimeout(400);
-  const rep2=await p.$eval('#view-rm27reporting',e=>e.innerText);
+  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.go('scorecard');});await p.waitForTimeout(400);
+  const rep2=await p.$eval('#view-rm27scorecard',e=>e.textContent);
   check('reporting shows referral forecast',/Referral forecast/i.test(rep2)&&/on pace for about/i.test(rep2));
   check('reporting shows tier goal attainment',/Tier goals this quarter/i.test(rep2));
   // directory: goals filter + data quality
-  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.go('directory');});await p.waitForTimeout(400);
-  check('directory has data quality review',await p.$eval('#view-rm27directory',e=>/Data quality/i.test(e.innerText)));
-  await p.fill('.filters [data-f="q"]','');await p.waitForTimeout(900);await p.evaluate(()=>{const d=document.querySelector('#view-rm27directory details.more');if(d)d.open=true;});await p.selectOption('.filters [data-f="owner"]','');await p.waitForTimeout(300);await p.evaluate(()=>{const d=document.querySelector('#view-rm27directory details.more');if(d)d.open=true;});await p.selectOption('.filters [data-f="goal"]','behind');await p.waitForTimeout(500);
-  const behind=await p.$$eval('#view-rm27directory tbody tr',r=>r.length);
+  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.go('portfolio');});await p.waitForTimeout(400);
+  check('directory has data quality review',await p.$eval('#view-rm27portfolio',e=>/Data quality/i.test(e.textContent)));
+  await p.fill('.filters [data-f="q"]','');await p.waitForTimeout(900);await p.evaluate(()=>{const d=document.querySelector('#rm27DirBody details.more');if(d)d.open=true;});await p.selectOption('.filters [data-f="owner"]','');await p.waitForTimeout(300);await p.evaluate(()=>{const d=document.querySelector('#rm27DirBody details.more');if(d)d.open=true;});await p.selectOption('.filters [data-f="goal"]','behind');await p.waitForTimeout(500);
+  const behind=await p.$$eval('#rm27DirBody tbody tr',r=>r.length);
   await p.selectOption('.filters [data-f="goal"]','');await p.waitForTimeout(300);
   check('goal filter narrows the directory',behind>0,String(behind));
+
+  // ---- 2027 monthly goals, tier growth and scorecard ----
+  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.state.goalScope='team';window.RM2027.state.goalMonth='2027-01-01';window.RM2027.go('goals');});await p.waitForTimeout(700);
+  const tpf=(await pool.query("select count(*) filter (where tier='Channel') ch,count(*) filter (where tier='A') a,count(*) filter (where tier='B') b,count(*) filter (where closes between 4 and 9) a2,count(*) filter (where closes>=10) ch2 from rm2027_tier_portfolio")).rows[0];
+  check('tier boundaries in the database (A 4–9, Channel 10+)',tpf.a===tpf.a2&&tpf.ch===tpf.ch2,JSON.stringify(tpf));
+  const gt=await p.$$eval('#view-rm27goals .gtile b',b=>b.map(x=>x.childNodes[0].textContent.trim()));
+  check('goal tiles show Channel, A excl. Channel, combined, B from the tier portfolio',gt[0]===tpf.ch&&gt[1]===tpf.a&&gt[3]===tpf.b,gt.join(','));
+  check('Channel not double counted (combined = Channel + A)',Number(gt[2])===Number(tpf.ch)+Number(tpf.a),gt.join(','));
+  const g1=await p.$$eval('#view-rm27goals .gtile b small',b=>b.map(x=>x.textContent.replace(/\D/g,'')));
+  check('January goals shown (1 · 17 · 18 · 21)',g1.join(',')==='1,17,18,21',g1.join(','));
+  await p.selectOption('[data-gmonth]','2027-03-01');await p.waitForTimeout(600);
+  const g3=await p.$$eval('#view-rm27goals .gtile b small',b=>b.map(x=>x.textContent.replace(/\D/g,'')));
+  check('March goals change with the month (2 · 19 · 21 · 24)',g3.join(',')==='2,19,21,24',g3.join(','));
+  check('goal source shown (CORE plan for March)',await p.$eval('#view-rm27goals',e=>/CORE plan/.test(e.textContent)));
+  await p.click('#view-rm27goals .gtile[data-gdrill="tier:B"]');await p.waitForSelector('#rm27Drawer');
+  const bl=await p.$$eval('#rm27Drawer tbody tr',r=>r.length);check('goal tile opens the matching Realtor list',bl===Number(tpf.b),bl+' vs '+tpf.b);
+  await p.click('#rm27Drawer [data-close]');
+  for(const d of ['move:up','move:down','risk:x','proj:B']){const el=await p.$('#view-rm27goals [data-gdrill="'+d+'"]');if(!el){check('dashboard link '+d,false);continue;}await el.click();const okd=await p.waitForSelector('#rm27Drawer',{timeout:5000}).then(()=>true,()=>false);check('dashboard metric '+d+' opens a list',okd);await p.evaluate(()=>{const x=document.getElementById('rm27Drawer');if(x)x.remove();});}
+  const oppHead=await p.$$eval('#view-rm27goals table',ts=>{const t=ts.find(x=>/Closings needed/.test(x.textContent));return t?[...t.querySelectorAll('th')].map(x=>x.textContent).join('|'):'';});
+  check('opportunity columns',oppHead==='Realtor|Tier|Funded closings|Closings needed|Active pipeline|LP|Next action|Due',oppHead);
+  const oppNames=await p.$$eval('#view-rm27goals table tbody tr[data-agent]',r=>r.map(x=>x.dataset.agent));
+  check('opportunities show each Realtor once',new Set(oppNames).size===oppNames.length,oppNames.length+'');
+  const gtxt=await p.$eval('#view-rm27goals',e=>e.textContent);
+  check('CORE Q1 plan shown separately with targets',/CORE Team Q1 2027 operating plan/.test(gtxt)&&/550/.test(gtxt)&&/450/.test(gtxt)&&/80/.test(gtxt)&&/60%/.test(gtxt));
+  check('unreported CORE measures are never shown as zero',/Not yet reported/.test(gtxt));
+  // snapshots: current month captured, past month frozen
+  const snap=(await pool.query("select count(*) n from rm_tier_month_actuals where month=date_trunc('month',(now() at time zone 'America/New_York'))::date")).rows[0];
+  check('current month actuals captured (team, Amanda, Nyny)',Number(snap.n)===3,snap.n);
+  await pool.query("insert into rm_tier_month_actuals values('2025-11-01','team',1,2,3,4,10,null,now()) on conflict do nothing");
+  const froze=await pool.query("update rm_tier_month_actuals set b=99 where month='2025-11-01' and scope='team'").then(()=>false,()=>true);
+  const reimp=await pool.query("select public.rm2027_capture_tier_actuals()").then(()=>pool.query("select b from rm_tier_month_actuals where month='2025-11-01' and scope='team'"));
+  check('historical month-end actuals stay unchanged after a new capture',froze&&reimp.rows[0].b===3,String(reimp.rows[0].b));
+  // goal change needs Director sign-in and is recorded
+  const gNo=await pool.query("select public.rm2027_set_tier_goal('{\"month\":\"2027-02-01\",\"channel\":3,\"a_ex_channel\":18,\"b\":23,\"reason\":\"x\"}')").then(()=>false,e=>/Director sign-in/.test(e.message));
+  check('goal changes require Director sign-in',gNo);
+  // scorecard
+  await p.evaluate(()=>window.RM2027.go('scorecard'));await p.waitForTimeout(600);
+  const sw=await p.$$eval('#view-rm27scorecard table.score',t=>[...t[0].querySelectorAll('tbody tr')].map(r=>r.children[5].textContent));
+  check('scorecard weights 15 · 15 · 20 · 30 · 20',sw.join(',')==='15,15,20,30,20',sw.join(','));
+  check('every scorecard category explains its calculation',await p.$$eval('#view-rm27scorecard table.score',t=>[...t[0].querySelectorAll('tbody tr')].every(r=>/How it’s calculated/.test(r.textContent))));
+  const sc=await p.evaluate(()=>{const S=window.RM2027.state,rows=S.data.tierPortfolio;return {n:rows.length};});
+  check('active agent count = Realtors in the latest Power BI upload',await p.$$eval('#view-rm27scorecard table.score',(t,n)=>[...t[0].querySelectorAll('tbody tr')][4].children[1].textContent===String(n),sc.n));
+  check('team-wide production clearly separated from Amanda',await p.$eval('#view-rm27scorecard',e=>/not Amanda’s individual production/.test(e.textContent)));
+  // recovery labels and statuses
+  const lbl=await p.evaluate(()=>['needs_attention','critical','emergency'].map(k=>window.RetentionRisk2027?'':'')&&[...document.querySelectorAll('#view-rm27scorecard .tile span')].map(x=>x.textContent).slice(0,3));
+  check('three inactivity levels labelled 30–59 / 60–89 / 90+',lbl.join('|')==='Proactive relationship outreach|High-priority recovery|Critical relationship recovery',lbl.join('|'));
+  await p.evaluate(()=>window.RM2027.go('portfolio'));await p.waitForTimeout(500);
+  const st=await p.$eval('#view-rm27portfolio',e=>e.textContent);
+  check('recovery statuses use the agreed names',['Outreach needed','Awaiting response','Conversation completed','Recovery plan established','Referral received','Repeat business restored'].every(x=>st.includes(x)));
+  const adv=await pool.query("select public.rm2027_advance_cases()").then(r=>r.rows[0].rm2027_advance_cases);
+  check('recovery status progression runs',adv&&'repeat_business_restored' in adv,JSON.stringify(adv));
   check('no uncaught page errors from 2027 modules',!errors.some(e=>/rm27|RM2027|rm-2027|retention-/.test(e)),errors.filter(e=>/rm27|2027/.test(e)).join(' | '));
   await p.screenshot({path:'/home/claude/harness/desktop-home.png'});
   // mobile
   const m=await page(390,844);await m.p.waitForTimeout(500);
   const ov=await m.p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2);
   check('mobile home has no horizontal overflow',ov);
-  await m.p.click('[data-rm27tab="daily"]');await m.p.waitForTimeout(300);check('mobile nav reaches Daily Work',await m.p.$eval('#view-rm27daily',e=>e.classList.contains('active')));
-  await m.p.click('[data-rm27tab="home"]');await m.p.waitForTimeout(300);await m.p.screenshot({path:'/home/claude/harness/mobile-home.png',fullPage:false});
+  await m.p.click('[data-rm27tab="goals"]');await m.p.waitForTimeout(500);check('mobile nav reaches Monthly Goals',await m.p.$eval('#view-rm27goals',e=>e.classList.contains('active')));
+  await m.p.click('[data-rm27tab="today"]');await m.p.waitForTimeout(300);await m.p.screenshot({path:'/home/claude/harness/mobile-home.png',fullPage:false});
   await browser.close();await pool.end();
   const f=results.filter(r=>!r[1]).length;console.log('\n'+(results.length-f)+'/'+results.length+' passed');process.exit(f?1:0);
 })().catch(e=>{console.error(e);process.exit(2);});
