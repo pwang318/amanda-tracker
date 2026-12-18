@@ -46,6 +46,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('Home shows Must do today (transaction calls, campaign touches, follow-ups)',await p.$eval('#view-rm27home .card.mustdo',e=>/Must do today/.test(e.innerText)).catch(()=>false));
   check('Today board worklist loads into Daily Work',await p.evaluate(()=>{const M=window.RM2027.state.data.morning;return !window.RM2027.state.err.morning&&!!M&&!!M.exec&&M.exec.loaded&&Array.isArray(M.tx.calls);}));
   check('core call status always visible (contracts, CTC, campaigns, follow-ups)',await p.evaluate(()=>{const t=(document.querySelector('#view-rm27home .corestat')||{}).innerText||'';return /New contract calls/.test(t)&&/CTC calls/.test(t)&&/4-week campaigns/.test(t)&&/Follow-ups/.test(t);}));
+  check('row buttons act on that agent (no generic Today board jump except transaction calls)',await p.evaluate(()=>[...document.querySelectorAll('.rm27 .task')].every(r=>!r.querySelector('[data-legacy]')||r.classList.contains('g-transaction'))));
   check('each agent appears once and nothing already worked is listed',await p.evaluate(()=>{const w=window.RM2027.worklist('Amanda'),S=window.RM2027.state;
     const k=w.filter(i=>i.g!=='transaction').map(i=>i.key);if(new Set(k).size!==k.length)return false;
     const last=new Map();(S.data.recentActs||[]).forEach(a=>{const x=String(a.agent_name||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(!last.has(x)||a.act_date>last.get(x))last.set(x,a.act_date);});

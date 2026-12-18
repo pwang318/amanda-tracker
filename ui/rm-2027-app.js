@@ -59,9 +59,12 @@ const SOURCES={
   morning:async()=>{
     // Use the Today board's own open-work list and transaction outcome checks.
     if(typeof window.rmReadOpenTransactionCalls!=='function'||typeof window.rmRefreshExecutionCoaching!=='function')throw new Error('Today board worklist is not available');
+    // Wait for the Today board's fully verified list; a partial one would show work as missing.
     const fresh=()=>window.rmExecOpenWork&&window.rmExecOpenWork.date===todayISO()&&window.rmExecOpenWork.loaded;
+    const done=()=>fresh()&&window.rmExecOpenWork.complete;
     if(!fresh()){try{await window.rmRefreshExecutionCoaching();}catch(e){}}
-    for(let i=0;i<40&&!fresh();i++)await new Promise(r=>setTimeout(r,250));
+    // Brief wait for the verified list on first load; after that the 'rm-exec-open-work' listener updates the page when it arrives.
+    for(let i=0;i<(window.rmExecOpenWork?0:40)&&!done();i++)await new Promise(r=>setTimeout(r,250));
     if(!fresh())throw new Error('Today board worklist did not load');
     const tx=await window.rmReadOpenTransactionCalls();
     let react=null;try{if(window.rmReactivation&&typeof window.rmReactivation.load==='function'){const st=await window.rmReactivation.load();if(st&&st.loaded&&!st.error)react=st.rows;}}catch(e){}
@@ -246,7 +249,10 @@ function worklist(owner){
 }
 function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=worklist(EMP).filter(i=>i.due<=todayISO()&&i.g!=='weekly').length;el.hidden=!n;el.textContent=n;}
 function taskRow(i){
-  const btn=i.react&&window.rmReactivation?'<button class="btn sm" data-react="'+esc(i.agent)+'">Open</button>':i.queue||i.legacy?'<button class="btn sm" data-legacy="week">'+(i.g==='transaction'?'Call':'Open')+'</button>':
+  // Every button acts on this agent: Log opens guided outreach for them; transaction calls go to the call log on the Today board.
+  const btn=i.react&&window.rmReactivation?'<button class="btn sm" data-react="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>':
+    i.g==='transaction'?'<button class="btn sm" data-legacy="week">Call</button>':
+    i.queue||i.legacy?'<button class="btn sm" data-outreach="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>':
     '<button class="btn sm" data-outreach="'+esc(i.agent)+'"'+(i.action?' data-completes="'+esc(i.action.id)+'"':'')+'>Log</button>'+(i.action?'<button class="lnk" data-done="'+esc(i.action.id)+'" title="Mark done">Done</button>':'');
   const late=i.due<todayISO();
   const note=i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(String(i.reason||'').replace(/\s*\[[A-Z_]+:[^\]]*\]/g,'')):'';
@@ -259,8 +265,9 @@ function coreStatus(list){
   const M=S.data.morning; if(!M||!M.tx||!M.exec)return '';
   const n=g=>list.filter(i=>i.g===g).length;
   const calls=k=>M.tx.calls.filter(c=>c.kind===k).length;
-  const part=(label,open)=>'<span class="cs'+(open?' open':'')+'">'+esc(label)+' '+(open?'<b>'+open+' open</b>':'✓')+'</span>';
-  return '<div class="corestat">'+part('New contract calls',calls('contract'))+part('CTC calls',calls('ctc'))+part('4-week campaigns',n('campaign'))+part('Follow-ups',n('followup'))+'</div>';
+  const ok=M.exec.complete!==false;
+  const part=(label,open,verified)=>'<span class="cs'+(open?' open':!verified?' wait':'')+'">'+esc(label)+' '+(open?'<b>'+open+' open</b>':verified?'✓':'· checking…')+'</span>';
+  return '<div class="corestat">'+part('New contract calls',calls('contract'),true)+part('CTC calls',calls('ctc'),true)+part('4-week campaigns',n('campaign'),ok)+part('Follow-ups',n('followup'),ok)+'</div>';
 }
 /* ---------- Home ---------- */
 function vHome(){
@@ -282,7 +289,7 @@ function vHome(){
   return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
   (S.scope==='team'?'':'<div class="card mustdo"><div class="cardhead"><h3>Must do today</h3>'+(mustCounts?'<span class="muted">'+esc(mustCounts)+'</span>':'')+'</div>'+coreStatus(wl)+
     (S.err.morning?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':
-     must.length?must.slice(0,8).map(taskRow).join('')+(must.length>8?'<p><button class="lnk" data-go="daily">See all '+must.length+'</button></p>':''):'<p class="muted">No transaction calls, campaign touches or follow-ups due.</p>')+(counts.weekly?'<p class="wk"><button class="lnk" data-daily="weekly">'+counts.weekly+' weekly Realtor call'+(counts.weekly===1?'':'s')+' this week →</button></p>':'')+'</div>')+
+     must.length?must.slice(0,8).map(taskRow).join('')+(must.length>8?'<p><button class="lnk" data-go="daily">See all '+must.length+'</button></p>':''):(S.data.morning&&S.data.morning.exec&&S.data.morning.exec.complete===false?'<p class="muted">Still checking the Today board…</p>':'<p class="muted">No transaction calls, campaign touches or follow-ups due.</p>'))+(counts.weekly?'<p class="wk"><button class="lnk" data-daily="weekly">'+counts.weekly+' weekly Realtor call'+(counts.weekly===1?'':'s')+' this week →</button></p>':'')+'</div>')+
   '<div class="card"><div class="cardhead"><h3>Relationships to recover and grow</h3>'+(rest.length>4?'<button class="lnk" data-go="daily">Open Daily Work</button>':'')+'</div>'+(rest.length?rest.slice(0,4).map(taskRow).join(''):'<p class="muted">Nothing due right now.</p>')+'</div>'+
   '<div class="grid4">'+tile('active',active,'Active partners','active',S.err.signals)+tile('leads',leads,'Referred leads this month','leads',S.err.referrals||S.err.signals)+tile('plans',planDone,'Business plans done','plans',S.err.plans)+tile('react',react,'Reactivated this month','react',S.err.referrals||S.err.signals)+'</div>'+
   '<div class="card" style="margin-top:14px"><div class="cardhead"><h3>Relationship health</h3><button class="info" style="position:static" data-info="risk" aria-label="How risk is calculated">i</button></div><div class="grid4">'+['early_warning','needs_attention','critical','emergency'].map(band).join('')+'</div></div>'+
