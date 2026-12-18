@@ -211,7 +211,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   const oppNames=await p.$$eval('#view-rm27goals table tbody tr[data-agent]',r=>r.map(x=>x.dataset.agent));
   check('opportunities show each Realtor once',new Set(oppNames).size===oppNames.length,oppNames.length+'');
   const gtxt=await p.$eval('#view-rm27goals',e=>e.textContent);
-  check('CORE Q1 plan shown separately with targets',/CORE Team Q1 2027 operating plan/.test(gtxt)&&/550/.test(gtxt)&&/450/.test(gtxt)&&/80/.test(gtxt)&&/60%/.test(gtxt));
+  check('CORE Q1 plan shown separately with targets',/CORE Team Q1 2027 goals/.test(gtxt)&&/550/.test(gtxt)&&/450/.test(gtxt)&&/80/.test(gtxt)&&/60%/.test(gtxt));
   check('unreported CORE measures are never shown as zero',/Not yet reported/.test(gtxt));
   // snapshots: current month captured, past month frozen
   const snap=(await pool.query("select count(*) n from rm_tier_month_actuals where month=date_trunc('month',(now() at time zone 'America/New_York'))::date")).rows[0];
@@ -230,7 +230,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('every scorecard category explains its calculation',await p.$$eval('#view-rm27scorecard table.score',t=>[...t[0].querySelectorAll('tbody tr')].every(r=>/How it’s calculated/.test(r.textContent))));
   const sc=await p.evaluate(()=>{const S=window.RM2027.state,rows=S.data.tierPortfolio;return {n:rows.length};});
   check('active agent count = Realtors in the latest Power BI upload',await p.$$eval('#view-rm27scorecard table.score',(t,n)=>[...t[0].querySelectorAll('tbody tr')][4].children[1].textContent===String(n),sc.n));
-  check('team-wide production clearly separated from Amanda',await p.$eval('#view-rm27scorecard',e=>/not Amanda’s individual production/.test(e.textContent)));
+  check('team-wide production labelled as team',await p.$eval('#view-rm27scorecard',e=>/Monthly referred leads \(team\)/.test(e.textContent)));
   // recovery labels and statuses
   const lbl=await p.evaluate(()=>['needs_attention','critical','emergency'].map(k=>window.RetentionRisk2027?'':'')&&[...document.querySelectorAll('#view-rm27scorecard .tile span')].map(x=>x.textContent).slice(0,3));
   check('three inactivity levels labelled 30–59 / 60–89 / 90+',lbl.join('|')==='Proactive relationship outreach|High-priority recovery|Critical relationship recovery',lbl.join('|'));
@@ -239,6 +239,47 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('recovery statuses use the agreed names',['Outreach needed','Awaiting response','Conversation completed','Recovery plan established','Referral received','Repeat business restored'].every(x=>st.includes(x)));
   const adv=await pool.query("select public.rm2027_advance_cases()").then(r=>r.rows[0].rm2027_advance_cases);
   check('recovery status progression runs',adv&&'repeat_business_restored' in adv,JSON.stringify(adv));
+
+  // ---- spec gaps: prospecting minutes, standards goals, CORE numbers, ownership changes ----
+  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.go('today');});await p.waitForTimeout(500);
+  await p.fill('#view-rm27today [data-prospform] input[name="minutes"]','45');await p.click('#view-rm27today [data-prospform] button[type=submit]');await p.waitForFunction(()=>(window.RM2027.state.data.prospecting||[]).some(x=>x.minutes===45)&&!window.RM2027.state.loading,null,{timeout:30000}).catch(()=>{});await p.waitForTimeout(500);
+  const pmin=(await pool.query("select minutes from rm_prospecting_time where rm='Amanda' and day=(now() at time zone 'America/New_York')::date")).rows[0];
+  check('prospecting minutes save from Today’s Work',pmin&&pmin.minutes===45,JSON.stringify(pmin));
+  await p.evaluate(()=>window.RM2027.go('scorecard'));await p.waitForTimeout(600);
+  const stdRows=await p.$$eval('#view-rm27scorecard table.score',t=>[...t[1].querySelectorAll('tbody tr')].map(r=>[...r.children].slice(0,3).map(c=>c.childNodes[0].textContent.trim())));
+  const srow=n=>stdRows.find(r=>r[0].startsWith(n))||[];
+  check('daily prospecting minutes shown against 60',srow('Daily prospecting minutes')[1]==='45'&&srow('Daily prospecting minutes')[2]==='60',JSON.stringify(srow('Daily prospecting minutes')));
+  check('new Realtor meetings have a goal (1 per business day)',/^\d+$/.test(srow('New relationships: new Realtor meetings')[2]||''),JSON.stringify(srow('New relationships: new Realtor meetings')));
+  check('promotions goal = partners still needed for this month’s goals',/^\d+$/.test(srow('Relationship development')[2]||''),JSON.stringify(srow('Relationship development')));
+  check('onboarding tracked separately',!!srow('New relationships: onboarding').length);
+  check('follow-through never shows “Not available” for an empty month',!/Not available/.test(srow('Follow-through').join(' ')),JSON.stringify(srow('Follow-through')));
+  await pool.query("insert into rm_core_monthly_counts(month,metric,value) values('2027-01-01','file_starts',120),('2027-01-01','preapprovals',50),('2027-01-01','preapproval_contracts',30),('2027-01-01','current_client_intros',7) on conflict do nothing");
+  await p.evaluate(async()=>{await window.RM2027.reload&&window.RM2027.reload();});
+  await p.evaluate(()=>{window.RM2027.state.goalScope='team';window.RM2027.state.goalMonth='2027-01-01';window.RM2027.go('goals');});await p.waitForTimeout(1500);
+  let q1t=await p.$eval('#view-rm27goals',e=>e.textContent);
+  if(!/120/.test(q1t)){await p.reload();await p.waitForFunction(()=>window.RM2027&&window.RM2027.state.loaded,null,{timeout:90000});await p.evaluate(()=>{window.RM2027.state.goalScope='team';window.RM2027.state.goalMonth='2027-01-01';window.RM2027.go('goals');});await p.waitForTimeout(1500);q1t=await p.$eval('#view-rm27goals',e=>e.textContent);}
+  check('CORE numbers entered in Director Hub show in Q1 goals',/Total file starts120/.test(q1t)&&/60% \(30 of 50\)/.test(q1t)&&/Current-client introductions \(monthly\)7/.test(q1t),q1t.match(/Total file starts[^T]{0,20}/)&&q1t.match(/Total file starts[^T]{0,20}/)[0]);
+  await pool.query("delete from rm_core_monthly_counts");
+  await pool.query("delete from rm_tier_month_members");
+  const mon=(await pool.query("select date_trunc('month',(now() at time zone 'America/New_York'))::date m")).rows[0].m;
+  const pmon=new Date(Date.UTC(mon.getFullYear(),mon.getMonth()-1,1)).toISOString().slice(0,10);
+  await pool.query("insert into rm_tier_month_members(month,agent_key,tier,owner,closes) select $1::date,agent_key,tier,case when owner='Amanda' then 'Nyny' else owner end,closes from rm2027_tier_portfolio where owner='Amanda' limit 3",[pmon]);
+  await p.reload();await p.waitForFunction(()=>window.RM2027&&window.RM2027.state.loaded,null,{timeout:90000});
+  await p.evaluate(m=>{window.RM2027.state.goalScope='Amanda';window.RM2027.state.goalMonth=m;window.RM2027.go('goals');},new Date(Date.UTC(mon.getFullYear(),mon.getMonth(),1)).toISOString().slice(0,10));await p.waitForTimeout(1000);
+  const movedIn=await p.$eval('#view-rm27goals [data-gdrill="own:in"] b',e=>e.textContent).catch(()=>null);
+  check('ownership moves into Amanda’s portfolio are counted',movedIn==='3',String(movedIn));
+  await p.click('#view-rm27goals [data-gdrill="own:in"]');await p.waitForSelector('#rm27Drawer');
+  check('ownership drill lists the moved Realtors',(await p.$$eval('#rm27Drawer tbody tr',r=>r.length))===3);
+  await p.evaluate(()=>{document.getElementById('rm27Drawer')&&document.getElementById('rm27Drawer').remove();window.RM2027.state.goalScope='team';});
+  // capture after upload + reassignment supersedes Amanda's reactivation task
+  const capBefore=(await pool.query("select max(captured_at) c from rm_tier_month_actuals")).rows[0].c;
+  await pool.query("insert into powerbi_import_batches(as_of,status,created_at,file_name,row_count) values(current_date,'reconciled',now(),'test',1)");
+  const capAfter=(await pool.query("select max(captured_at) c from rm_tier_month_actuals")).rows[0].c;
+  check('month-end counts are captured after each Power BI upload',capAfter>capBefore);
+  const rtq=(await pool.query("select agent_name from rm_work_queue where owner='Amanda' and source='Power BI Reactivation' and status='open' limit 1")).rows[0];
+  if(rtq){await pool.query("update agent_assignments set rm='Nyny' where agent_name=$1",[rtq.agent_name]);
+    const st2=(await pool.query("select status,carry_forward_reason from rm_work_queue where owner='Amanda' and source='Power BI Reactivation' and agent_name=$1 order by created_at desc limit 1",[rtq.agent_name])).rows[0];
+    check('moving a Realtor to the Director closes Amanda’s reactivation task',st2.status==='superseded'&&/Director-owned/.test(st2.carry_forward_reason),JSON.stringify(st2));}
   check('no uncaught page errors from 2027 modules',!errors.some(e=>/rm27|RM2027|rm-2027|retention-/.test(e)),errors.filter(e=>/rm27|2027/.test(e)).join(' | '));
   await p.screenshot({path:'/home/claude/harness/desktop-home.png'});
   // mobile
