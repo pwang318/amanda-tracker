@@ -34,14 +34,14 @@ begin
 
  -- first actions for every open case (idempotent keys)
  insert into public.rm_next_actions(idempotency_key,agent_name,agent_key,case_id,kind,strategy,action_type,title,detail,owner,due_date,created_by)
- select 'case:'||r.id||':initial',s.agent_name,s.agent_key,r.id,'review','Reconnect','case_review','Review relationship history and set recovery objective',
+ select 'case:'||r.id||':initial',s.agent_name,s.agent_key,r.id,'review','Reconnect','case_review','Reach out and set a recovery plan',
         s.evidence,s.owner,coalesce(r.initial_action_due,due),'system'
  from public.rm_recovery_cases r join pg_temp.rm27_sig s on s.agent_key=public.rm2027_key(r.agent_name)
  where r.closed_at is null and r.recovery_status not in ('recovered','closed_nurture')
  on conflict (idempotency_key) do nothing;
  insert into public.rm_next_actions(idempotency_key,agent_name,agent_key,case_id,kind,strategy,action_type,title,detail,owner,due_date,created_by)
  select 'case:'||r.id||':director',s.agent_name,s.agent_key,r.id,'director_request','Leadership intervention','director_review',
-        'Director review: approve recovery or long-term strategy','Emergency (90+ days). Review historical production and decide on LP involvement.','Nyny',due,'system'
+        'Approve the recovery plan','Emergency case. Decide on the plan and LP involvement.','Nyny',due,'system'
  from public.rm_recovery_cases r join pg_temp.rm27_sig s on s.agent_key=public.rm2027_key(r.agent_name)
  where r.closed_at is null and r.severity='emergency' and s.category='emergency' and r.recovery_status not in ('recovered','closed_nurture')
  on conflict (idempotency_key) do nothing;

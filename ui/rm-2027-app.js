@@ -199,12 +199,12 @@ function worklist(owner){
 }
 function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=worklist(EMP).filter(i=>i.due<=todayISO()).length;el.hidden=!n;el.textContent=n;}
 function taskRow(i){
-  const k=i.g==='emergency'||i.g==='critical'||i.g==='overdue'?i.g:'';
-  const btn=i.queue?'<button class="btn sm" data-legacy="week">Open on Today board</button>':i.birthday?'<button class="btn sm" data-outreach="'+esc(i.agent)+'">Log personal touchpoint</button>':
-    '<button class="btn sm" data-outreach="'+esc(i.agent)+'" data-completes="'+esc(i.action.id)+'">Log outcome</button> <button class="btn ghost sm" data-done="'+esc(i.action.id)+'">Mark done</button>';
-  const why=[clean(i.reason),i.detail?clean(i.detail):''].filter(Boolean).join(' · ');
-  return '<div class="task g-'+i.g+'"><div class="k '+k+'"><span class="ic">'+(ICON[i.g]||ICON.other)+'</span>'+esc(GROUP_LABEL[i.g])+'</div><div class="who">'+avatar(i.agent,i.tier)+'<div><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(nm(i.agent))+'</a>'+tierPill(i.tier)+'</div>'+
-    '<div>'+esc(clean(i.objective))+'</div>'+(why?'<div class="m">'+esc(why)+'</div>':'')+'<div class="m">Owner '+esc(i.owner)+' · Due '+esc(fmtD(i.due))+(i.due<todayISO()?' <b class="err">overdue</b>':'')+' · '+esc(i.status==='in_progress'?'In progress':'Open')+'</div></div></div><div class="row noprint">'+btn+'</div></div>';
+  const btn=i.queue?'<button class="btn sm" data-legacy="week">Open</button>':
+    '<button class="btn sm" data-outreach="'+esc(i.agent)+'"'+(i.action?' data-completes="'+esc(i.action.id)+'"':'')+'>Log</button>'+(i.action?'<button class="lnk" data-done="'+esc(i.action.id)+'" title="Mark done">Done</button>':'');
+  const late=i.due<todayISO();
+  const note=i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday?clean(i.reason):'';
+  return '<div class="task g-'+i.g+'">'+avatar(i.agent,i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(nm(i.agent))+'</a>'+tierPill(i.tier)+'</div>'+
+    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div></div><div class="due'+(late?' late':'')+'"><b>'+(late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div></div>';
 }
 
 /* ---------- Home ---------- */
@@ -217,20 +217,16 @@ function vHome(){
   const leads=refOk&&sigOk?refsBetween(ms,t,s=>S.scope==='team'||(s&&s.owner===EMP)).n:null;
   const planDone=S.data.plans?(S.data.plans||[]).filter(p=>p.status==='completed'&&(S.scope==='team'||(S.byKey.get(p.agent_key)||{}).owner===EMP)).length:null;
   const react=refOk&&sigOk?reactivated(ms,t).filter(r=>S.scope==='team'||r.s.owner===EMP).length:null;
-  const tile=(id,v,label,drill,err)=>'<div class="tile metric m-'+id+'" role="button" tabindex="0" data-drill="'+drill+'"><span class="mi">'+ICON[id]+'</span>'+infoBtn(id)+(v==null?'<b class="na">Unavailable</b><span>'+esc(label)+'</span><span class="err">'+esc(err||'Could not load')+'</span>':'<b>'+v+'</b><span>'+esc(label)+'</span>')+'</div>';
-  const band=b=>{const n=sigOk?sig.filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">Unavailable</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+(c.range?' · '+esc(c.range):'')+'</span></div>';};
+  const tile=(id,v,label,drill,err)=>'<div class="tile metric m-'+id+'" role="button" tabindex="0" data-drill="'+drill+'">'+infoBtn(id)+(v==null?'<b class="na">Unavailable</b><span>'+esc(label)+'</span><span class="err">'+esc(err||'Could not load')+'</span>':'<b>'+v+'</b><span>'+esc(label)+'</span>')+'</div>';
+  const band=b=>{const n=sigOk?sig.filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">Unavailable</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
   const insuff=sigOk?sig.filter(s=>s.category==='insufficient_history').length:0;
   const top=wl.slice(0,5);
-  const dueNow=wl.filter(i=>i.due<=t).length, urgent=(counts.emergency||0)+(counts.critical||0);
-  const riskN=BANDS.map(b=>[b,sigOk?sig.filter(s=>s.category===b).length:0]);
-  return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+' <span class="heart">♥</span></p><h2>'+(dueNow?dueNow+' relationship'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up today')+'</h2><p class="sub">'+esc(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'America/New_York'}))+(urgent?' · '+urgent+' in recovery':'')+(counts.personal?' · '+counts.personal+' birthday'+(counts.personal===1?'':'s')+' to celebrate':'')+'</p></div>'+scopeToggle()+'</section>'+
-  '<div class="card"><h3 class="sec">Today\'s priorities</h3><div class="prio">'+pr+'</div>'+(top.length?top.map(taskRow).join(''):'<p class="muted">Nothing due right now. Use the time for relationship development and prospecting.</p>')+(wl.length>5?'<p><button class="btn ghost sm" data-go="daily">See all '+wl.length+' in Daily Work</button></p>':'')+'</div>'+
-  '<div class="grid4">'+tile('active',active,'Active Realtor partners','active',S.err.signals)+tile('leads',leads,'Referred leads month-to-date','leads',S.err.referrals||S.err.signals)+tile('plans',planDone,'Business plans completed (2027)','plans',S.err.plans)+tile('react',react,'Reactivated Realtors month-to-date','react',S.err.referrals||S.err.signals)+'</div>'+
-  '<h3 class="sec" style="margin-top:22px;position:relative">Relationship health <button class="info" style="position:static;margin-left:6px" data-info="risk" aria-label="How risk is calculated">i</button></h3>'+
-  (sigOk&&riskN.some(x=>x[1])?'<div class="riskbar" role="img" aria-label="Relationships needing attention by level">'+riskN.filter(x=>x[1]).map(([b,n])=>'<i class="rb-'+b+'" style="flex:'+n+'" title="'+esc(Risk.CATEGORIES[b].label+': '+n)+'"></i>').join('')+'</div>':'')+
-  '<div class="grid4">'+['early_warning','needs_attention','critical','emergency'].map(band).join('')+'</div>'+
-  (insuff?'<p class="muted" style="margin-top:8px"><a href="#" data-drill="risk:insufficient_history">'+insuff+' agents</a> have no referral history yet.</p>':'')+
-  (S.err.sync?'<p class="warn">Recovery cases could not be refreshed: '+esc(S.err.sync)+'</p>':'')+freshLine();
+  const dueNow=wl.filter(i=>i.due<=t).length;
+  return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' relationship'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
+  '<div class="card"><div class="cardhead"><h3>Start here</h3>'+(wl.length>5?'<button class="lnk" data-go="daily">Open Daily Work</button>':'')+'</div>'+(top.length?top.map(taskRow).join(''):'<p class="muted">Nothing due right now.</p>')+'</div>'+
+  '<div class="grid4">'+tile('active',active,'Active partners','active',S.err.signals)+tile('leads',leads,'Referred leads this month','leads',S.err.referrals||S.err.signals)+tile('plans',planDone,'Business plans done','plans',S.err.plans)+tile('react',react,'Reactivated this month','react',S.err.referrals||S.err.signals)+'</div>'+
+  '<div class="card" style="margin-top:14px"><div class="cardhead"><h3>Relationship health</h3><button class="info" style="position:static" data-info="risk" aria-label="How risk is calculated">i</button></div><div class="grid4">'+['early_warning','needs_attention','critical','emergency'].map(band).join('')+'</div></div>'+
+  (S.err.sync?'<p class="warn">Recovery cases could not be refreshed. <button class="lnk" data-act="reload">Try again</button></p>':'')+freshLine();
 }
 function scopeToggle(){return '<div class="row noprint"><select data-scope aria-label="Scope"><option value="mine"'+(S.scope==='mine'?' selected':'')+'>My portfolio</option><option value="team"'+(S.scope==='team'?' selected':'')+'>Whole team</option></select></div>';}
 
@@ -281,15 +277,15 @@ function vDirectory(){
   if(!S.data.signals)return '<h2>Agent Directory</h2>'+unavailable('signals');
   const sig=S.data.signals, uniq=f=>[...new Set(sig.map(f))].sort();
   const rows=dirRows();
-  return '<section class="hero slim"><div><h2>Agent Directory</h2><p class="sub">Every partner in one place. Choose an agent for the full profile.</p></div></section><div class="filters noprint">'+
+  return '<section class="hero slim"><div><h2>Agent Directory</h2></div></section><div class="filters noprint">'+
    '<input type="search" placeholder="Search agents" data-f="q" value="'+esc(F.q)+'" aria-label="Search agents">'+
    '<select data-f="tier" aria-label="Tier">'+opt('','All tiers',F.tier)+uniq(s=>s.tier||'None').map(v=>opt(v,v,F.tier)).join('')+'</select>'+
-   '<select data-f="lp" aria-label="Loan Partner">'+opt('','All LPs',F.lp)+uniq(s=>s.lp||'None').map(v=>opt(v,v,F.lp)).join('')+'</select>'+
-   '<select data-f="owner" aria-label="Relationship owner">'+opt('','All RMs',F.owner)+uniq(s=>s.owner||'None').map(v=>opt(v,v,F.owner)).join('')+'</select>'+
    '<select data-f="risk" aria-label="Relationship risk">'+opt('','All risk levels',F.risk)+Object.keys(Risk.CATEGORIES).map(k=>opt(k,Risk.CATEGORIES[k].label,F.risk)).join('')+'</select>'+
+   '<details class="more"'+(F.lp||F.owner||F.plan||F.cat||F.active!=='current'?' open':'')+'><summary>More filters</summary><div class="filters">'+   '<select data-f="lp" aria-label="Loan Partner">'+opt('','All LPs',F.lp)+uniq(s=>s.lp||'None').map(v=>opt(v,v,F.lp)).join('')+'</select>'+
+   '<select data-f="owner" aria-label="Relationship owner">'+opt('','All RMs',F.owner)+uniq(s=>s.owner||'None').map(v=>opt(v,v,F.owner)).join('')+'</select>'+
    '<select data-f="plan" aria-label="Business planning">'+opt('','All planning statuses',F.plan)+Object.keys(PLAN).map(k=>opt(k,PLAN[k][0],F.plan)).join('')+'</select>'+
    '<select data-f="active" aria-label="Status">'+opt('current','Current roster',F.active)+opt('active','Active partners',F.active)+opt('inactive','Not currently active',F.active)+opt('all','Everything incl. archived',F.active)+'</select>'+
-   '<select data-f="cat" aria-label="Partner category">'+opt('','All categories',F.cat)+uniq(s=>s.relationship_type||'realtor').map(v=>opt(v,v.replace(/_/g,' '),F.cat)).join('')+'</select></div>'+
+   '<select data-f="cat" aria-label="Partner category">'+opt('','All categories',F.cat)+uniq(s=>s.relationship_type||'realtor').map(v=>opt(v,v.replace(/_/g,' '),F.cat)).join('')+'</select></div></details></div>'+
    '<p class="muted">'+rows.length+' agents</p><div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Agent</th><th>Tier</th><th class="hide-sm">Assigned LP</th><th>Relationship</th><th>Last referral</th><th class="hide-sm">Business planning</th><th class="hide-sm">Next action</th></tr></thead><tbody>'+
    rows.slice(0,400).map(s=>{const p=S.planBy.get(s.agent_key),ps=p?p.status:'not_approached',n=S.nextBy.get(s.agent_key);
      return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'—')+'</td><td class="hide-sm">'+esc(s.lp||'—')+'</td><td><span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span>'+(s.active_partner?'':' <span class="muted" style="font-size:11.5px">not active</span>')+'</td><td>'+(s.last_referral?esc(fmtD(s.last_referral))+'<br><span class="muted">'+s.days_since_referral+' days</span>':'<span class="muted">None verified</span>')+'</td><td class="hide-sm"><span class="chip '+PLAN[ps][1]+'">'+esc(PLAN[ps][0])+'</span></td><td class="hide-sm">'+(n?esc(L.relabel(n.title))+'<br><span class="muted">'+esc(n.owner)+' · '+esc(fmtD(n.due_date))+'</span>':'<span class="muted">—</span>')+'</td></tr>';}).join('')+
@@ -440,7 +436,7 @@ function vRetention(){
   const ew=sig.filter(s=>s.category==='early_warning'||s.category==='needs_attention').sort((a,b)=>b.days_since_referral-a.days_since_referral);
   const statusCounts=Object.keys(CASE_STATUS).map(k=>'<button data-drill="cases:'+k+'"><b>'+cases.filter(c=>c.recovery_status===k).length+'</b>'+esc(CASE_STATUS[k])+'</button>').join('');
   const opps=plans.filter(p=>p.growth_opportunities).map(p=>[p.agent_key,p.growth_opportunities]).concat((S.data.outreach||[]).filter(o=>o.outcome==='Growth opportunity identified').map(o=>[o.agent_key,o.learned||'Growth opportunity identified']));
-  return '<section class="hero slim"><div><h2>Retention & Growth</h2><p class="sub">Protect slowing relationships early, recover critical ones, and grow partnerships.</p></div>'+scopeToggle()+'</section>'+
+  return '<section class="hero slim"><div><h2>Retention & Growth</h2></div>'+scopeToggle()+'</section>'+
    '<div class="grid4">'+BANDS.map(b=>'<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'"><b>'+(S.data.signals?sig.filter(s=>s.category===b).length:'—')+'</b><span>'+esc(Risk.CATEGORIES[b].label+' · '+Risk.CATEGORIES[b].range)+'</span></div>').join('')+'</div>'+
    '<div class="card" style="margin-top:14px"><h3>Recovery progress</h3><div class="prio">'+statusCounts+'</div>'+(S.err.cases?unavailable('cases'):'')+
    '<h3 style="margin-top:10px">Emergency · 90+ days <span class="muted" style="font-weight:400">— Director visibility, weekly internal review</span></h3>'+(em.length?'<div class="tw"><table>'+head+'<tbody>'+caseRows(em)+'</tbody></table></div>':'<p class="muted">None.</p>')+
@@ -459,11 +455,11 @@ function vDaily(){
   const list=worklist(S.scope==='team'?null:EMP).filter(i=>!dailyFilter||i.g===dailyFilter);
   const groups=GROUP_ORDER.filter(g=>list.some(i=>i.g===g));
   const cold=S.data.coldToday?S.data.coldToday.length:null;
-  return '<section class="hero slim"><div><h2>Daily Work</h2><p class="sub">Everything for today, most important first.</p></div>'+scopeToggle()+'</section>'+
-   (dailyFilter?'<p><span class="chip">'+esc(GROUP_LABEL[dailyFilter])+'</span> <button class="btn ghost sm" data-daily="">Show everything</button></p>':'')+
-   '<div class="card">'+(groups.length?groups.map(g=>list.filter(i=>i.g===g).map(taskRow).join('')).join(''):'<p class="muted">No relationship tasks due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
-   '<div class="card" id="rm27Prospecting"><h3>Prospecting</h3><p>Daily requirement: <b>60 minutes</b> and <b>at least 25 cold-call attempts</b>. Monthly referred-lead minimum 100; scorecard target 80% or higher.</p><p class="muted">'+(cold==null?'Cold-call sessions today: unavailable':'Cold-call sessions logged today: '+cold)+'. Attempt counts and pace are tracked on the Today board.</p><div class="row"><button class="btn sm" data-legacy="week">Open prospecting pace</button><button class="btn ghost sm" data-legacy="log">Log cold calls</button></div></div>'+
-   '<div class="card"><h3>Required operational workflows</h3><p class="muted">Tuesday updates, new contract calls, CTC calls and CCR/PCR.</p><div class="row">'+['week','tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k])+'</button>').join('')+'</div></div>';
+  const grp=g=>{const items=list.filter(i=>i.g===g);return '<details class="grp g-'+g+'"'+(items.length<=8||dailyFilter===g?' open':'')+'><summary><span class="ic">'+(ICON[g]||ICON.other)+'</span>'+esc(GROUP_LABEL[g])+'<span class="n">'+items.length+'</span></summary>'+items.map(taskRow).join('')+'</details>';};
+  return '<section class="hero slim"><div><h2>Daily Work</h2></div>'+scopeToggle()+'</section>'+
+   '<div class="card">'+(groups.length?groups.map(grp).join(''):'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
+   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ calls · 100 referred leads a month · 80% scorecard'+(cold==null?'':' · '+cold+' session'+(cold===1?'':'s')+' today')+'</span></div><div class="row"><button class="btn sm" data-legacy="week">Open Today board</button><button class="btn ghost sm" data-legacy="log">Log calls</button></div></div>'+
+   '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['week','tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>';
 }
 
 /* ---------- Reporting ---------- */

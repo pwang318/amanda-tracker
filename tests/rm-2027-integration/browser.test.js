@@ -90,9 +90,9 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('activity history survives refresh',await p.$eval('#rm27Drawer details[data-sec="history"]',e=>/Business has slowed/.test(e.innerText)));
   // Daily work shows the new tasks and completion persists
   await p.click('#rm27Drawer [data-close]');await p.click('[data-rm27tab="daily"]');await p.waitForTimeout(400);
-  const dailyTxt=await p.$eval('#view-rm27daily',e=>e.innerText);
-  check('Daily Work lists critical recovery task with reason/objective/owner/due',/Critical recovery/i.test(dailyTxt)&&/days since last referral/.test(dailyTxt)&&/Owner/.test(dailyTxt)&&/Due/.test(dailyTxt));
-  check('Daily Work keeps prospecting requirements',/60 minutes/.test(dailyTxt)&&/25 cold-call/.test(dailyTxt)&&/100/.test(dailyTxt)&&/80%/.test(dailyTxt));
+  await p.$$eval('#view-rm27daily details.grp',d=>d.forEach(x=>x.open=true));const dailyTxt=await p.$eval('#view-rm27daily',e=>e.innerText);
+  check('Daily Work lists critical recovery task with reason/objective/owner/due',/Critical recovery/i.test(dailyTxt)&&/days since last referral/.test(dailyTxt)&&/Amanda · Open/.test(dailyTxt)&&/(Overdue|[A-Z][a-z]{2} \d{1,2})/.test(dailyTxt));
+  check('Daily Work keeps prospecting requirements',/60 min a day/.test(dailyTxt)&&/25\+ calls/.test(dailyTxt)&&/100/.test(dailyTxt)&&/80%/.test(dailyTxt));
   const doneBtn=await p.$('#view-rm27daily [data-done]');const doneId=await doneBtn.getAttribute('data-done');await doneBtn.click();await p.waitForTimeout(1500);
   const d=(await pool.query('select status,completion_evidence from rm_next_actions where id=$1',[doneId])).rows[0];
   check('completing a task persists with evidence',d.status==='done'&&/buyer guide/.test(d.completion_evidence));
