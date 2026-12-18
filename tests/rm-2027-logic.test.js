@@ -24,7 +24,10 @@ t('Power BI latest lead counts as verified referral',()=>{
   assert.strictEqual(Risk.assess({asOf,referrals:one(100),pbiLatestLead:minus(10)}).days,10);});
 t('no verified history is reported, not classified',()=>assert.strictEqual(Risk.assess({asOf,referrals:[]}).category,'insufficient_history'));
 t('excluded agents are never classified',()=>assert.strictEqual(Risk.assess({asOf,referrals:one(120),excluded:'Do not contact'}).category,'excluded'));
-t('explanation is a signal, not a verdict',()=>assert.ok(/not proof/.test(Risk.explain(Risk.assess({asOf,referrals:one(65)})))));
+t('explanation is plain and has no disclaimers',()=>{const e=Risk.explain(Risk.assess({asOf,referrals:one(65)}));assert.ok(/65 days/.test(e));assert.ok(!/not proof|compliance/i.test(e));});
+const Lang=require('../ui/rm-language-2027.js');
+t('display filter drops caveat sentences, keeps the facts',()=>{assert.strictEqual(Lang.clean('Birthday 12/25 · No gifts or paid items without compliance review'),'Birthday 12/25');assert.strictEqual(Lang.clean("Missing from Latest Power BI · previously Jordan's (B). Have a real conversation; a voicemail or unanswered text is not reactivation."),"Missing from Latest Power BI · previously Jordan's (B).");assert.strictEqual(Lang.clean('Meeting Cadence Compliance'),'Meeting Cadence Compliance');});
+t('no compliance or caveat wording in 2027 modules',()=>{const fs=require('fs');const src=['retention-actions-2027.js','retention-risk-2027.js','rm-2027-app.js'].map(f=>fs.readFileSync(__dirname+'/../ui/'+f,'utf8')).join('');assert.ok(!/compliance review|not proof|never guess|voluntarily/i.test(src));});
 t('outcome groups match spec',()=>{assert.deepStrictEqual(Object.keys(Act.OUTCOMES),['Connected','Unable to connect','Meeting or engagement','Relationship status changed']);
   assert.strictEqual(Act.OUTCOMES['Connected'].length,8);assert.strictEqual(Act.OUTCOMES['Meeting or engagement'].length,7);});
 t('six strategy categories',()=>assert.strictEqual(Act.STRATEGIES.length,6));

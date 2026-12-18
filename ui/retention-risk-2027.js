@@ -47,7 +47,6 @@
     const r30=s.referrals_30??s.referrals30, p90=s.referrals_prior_90??s.priorReferrals90;
     if(p90>0)why.push(r30+' referral'+(r30===1?'':'s')+' in the last 30 days vs '+p90+' in the prior 90');
     if(s.slowdown)why.push('referral pace is at least half below its recent average');
-    why.push('a slowdown is a relationship signal, not proof the relationship is lost');
     return why.join('; ')+'.';
   }
   root.RMRetentionRisk2027=Object.freeze({DEFAULTS,CATEGORIES,assess,explain,cfgFrom});

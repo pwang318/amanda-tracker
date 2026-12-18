@@ -42,6 +42,10 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   await p.click('#rm27Drawer [data-close]');
   await p.click('#view-rm27home [data-drill="active"]');await p.waitForSelector('#rm27Drawer');
   check('active tile opens matching records',(await p.$$eval('#rm27Drawer tbody tr',r=>r.length))===Number(db.a));await p.click('#rm27Drawer [data-close]');
+  await p.selectOption('[data-scope]','mine');await p.waitForTimeout(300);
+  check('Home shows Must do today (transaction calls, campaign touches, follow-ups)',await p.$eval('#view-rm27home .card.mustdo',e=>/Must do today/.test(e.innerText)).catch(()=>false));
+  check('Today board worklist loads into Daily Work',await p.evaluate(()=>!window.RM2027.state.err.morning&&Array.isArray((window.RM2027.state.data.morning||{}).rows)));
+  await p.selectOption('[data-scope]','team');await p.waitForTimeout(300);
   // info control
   await p.click('#view-rm27home [data-info="active"]');check('info control explains metric/source/exclusions/refresh',await p.$eval('#view-rm27home .pop',e=>/How it is calculated/.test(e.innerText)&&/Exclusions/.test(e.innerText)&&/Last successful refresh/.test(e.innerText)));
   // cases were opened once by sync, not duplicated on reload
@@ -90,9 +94,9 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('activity history survives refresh',await p.$eval('#rm27Drawer details[data-sec="history"]',e=>/Business has slowed/.test(e.innerText)));
   // Daily work shows the new tasks and completion persists
   await p.click('#rm27Drawer [data-close]');await p.click('[data-rm27tab="daily"]');await p.waitForTimeout(400);
-  const dailyTxt=await p.$eval('#view-rm27daily',e=>e.innerText);
-  check('Daily Work lists critical recovery task with reason/objective/owner/due',/Critical recovery/i.test(dailyTxt)&&/Why:/.test(dailyTxt)&&/Owner/.test(dailyTxt)&&/Due/.test(dailyTxt));
-  check('Daily Work keeps prospecting requirements',/60 minutes/.test(dailyTxt)&&/25 cold-call/.test(dailyTxt)&&/100/.test(dailyTxt)&&/80%/.test(dailyTxt));
+  await p.$$eval('#view-rm27daily details.grp',d=>d.forEach(x=>x.open=true));const dailyTxt=await p.$eval('#view-rm27daily',e=>e.innerText);
+  check('Daily Work lists critical recovery task with reason/objective/owner/due',/Critical recovery/i.test(dailyTxt)&&/days since last referral/.test(dailyTxt)&&/Amanda · Open/.test(dailyTxt)&&/(Overdue|[A-Z][a-z]{2} \d{1,2})/.test(dailyTxt));
+  check('Daily Work keeps prospecting requirements',/60 min a day/.test(dailyTxt)&&/25\+ calls/.test(dailyTxt)&&/100/.test(dailyTxt)&&/80%/.test(dailyTxt));
   const doneBtn=await p.$('#view-rm27daily [data-done]');const doneId=await doneBtn.getAttribute('data-done');await doneBtn.click();await p.waitForTimeout(1500);
   const d=(await pool.query('select status,completion_evidence from rm_next_actions where id=$1',[doneId])).rows[0];
   check('completing a task persists with evidence',d.status==='done'&&/buyer guide/.test(d.completion_evidence));
@@ -105,7 +109,8 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   // reporting
   await p.click('[data-rm27tab="reporting"]');await p.waitForTimeout(500);
   const rep=await p.$eval('#view-rm27reporting',e=>e.innerText);
-  check('reporting answers five questions',[1,2,3,4,5].every(n=>rep.includes(n+'. ')));
+  check('reporting answers five questions',(await p.$$eval('#view-rm27reporting .qn',x=>x.map(y=>y.textContent).join(''))).startsWith('12345'));
+  check('no compliance or caveat wording on screen',!/compliance|not proof|never guess|is not reactivation/i.test(await p.evaluate(()=>document.body.innerText)));
   const rh=await p.$$eval('#view-rm27reporting table',ts=>{const t=ts.find(x=>/Days since last referral/i.test(x.textContent));return t?[...t.querySelectorAll('th')].map(x=>x.textContent).join('|'):'';});
   check('risk table columns',rh==='Agent|Tier|Days since last referral|Feedback|Recovery strategy|Next action|Owner|Due date',rh);
   check('Nov 19 baseline comparison shown',/Baseline 128 agents \(20 A · 21 B · 87 C\)/.test(rep));
