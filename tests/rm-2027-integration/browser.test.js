@@ -211,7 +211,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   const oppNames=await p.$$eval('#view-rm27goals table tbody tr[data-agent]',r=>r.map(x=>x.dataset.agent));
   check('opportunities show each Realtor once',new Set(oppNames).size===oppNames.length,oppNames.length+'');
   const gtxt=await p.$eval('#view-rm27goals',e=>e.textContent);
-  check('CORE Q1 plan shown separately with targets',/CORE Team Q1 2027 operating plan/.test(gtxt)&&/550/.test(gtxt)&&/450/.test(gtxt)&&/80/.test(gtxt)&&/60%/.test(gtxt));
+  check('CORE Q1 plan shown separately with targets',/CORE Team Q1 2027 goals/.test(gtxt)&&/550/.test(gtxt)&&/450/.test(gtxt)&&/80/.test(gtxt)&&/60%/.test(gtxt));
   check('unreported CORE measures are never shown as zero',/Not yet reported/.test(gtxt));
   // snapshots: current month captured, past month frozen
   const snap=(await pool.query("select count(*) n from rm_tier_month_actuals where month=date_trunc('month',(now() at time zone 'America/New_York'))::date")).rows[0];
@@ -230,7 +230,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('every scorecard category explains its calculation',await p.$$eval('#view-rm27scorecard table.score',t=>[...t[0].querySelectorAll('tbody tr')].every(r=>/How it’s calculated/.test(r.textContent))));
   const sc=await p.evaluate(()=>{const S=window.RM2027.state,rows=S.data.tierPortfolio;return {n:rows.length};});
   check('active agent count = Realtors in the latest Power BI upload',await p.$$eval('#view-rm27scorecard table.score',(t,n)=>[...t[0].querySelectorAll('tbody tr')][4].children[1].textContent===String(n),sc.n));
-  check('team-wide production clearly separated from Amanda',await p.$eval('#view-rm27scorecard',e=>/not Amanda’s individual production/.test(e.textContent)));
+  check('team-wide production labelled as team',await p.$eval('#view-rm27scorecard',e=>/Monthly referred leads \(team\)/.test(e.textContent)));
   // recovery labels and statuses
   const lbl=await p.evaluate(()=>['needs_attention','critical','emergency'].map(k=>window.RetentionRisk2027?'':'')&&[...document.querySelectorAll('#view-rm27scorecard .tile span')].map(x=>x.textContent).slice(0,3));
   check('three inactivity levels labelled 30–59 / 60–89 / 90+',lbl.join('|')==='Proactive relationship outreach|High-priority recovery|Critical relationship recovery',lbl.join('|'));

@@ -432,7 +432,7 @@ function planForm(s,p){
   '<button class="btn" type="submit">Save business planning</button></form>';
 }
 function caseForm(s,c){
-  if(!c)return '<p class="muted">No open recovery case. Cases open automatically at 60 days of verified referral inactivity and escalate to emergency at 90 days.</p>'+(s.category==='early_warning'||s.category==='needs_attention'?'<p>'+esc(Risk.explain(s))+'</p>':'');
+  if(!c)return '<p class="muted">No open recovery case.</p>'+(s.category==='early_warning'||s.category==='needs_attention'?'<p>'+esc(Risk.explain(s))+'</p>':'');
   const manual=['action_needed','outreach_underway','recovery_plan_active','relationship_improving','closed_nurture'];
   return '<form data-caseform="'+esc(c.id)+'"><p><span class="chip '+esc(c.severity||'')+'">'+esc((c.severity||'').replace(/^./,x=>x.toUpperCase()))+'</span> case opened '+esc(fmtD(String(c.opened_at).slice(0,10)))+(c.origin&&/backlog/.test(c.origin)?' <span class="muted">(existing inactivity at go-live)</span>':'')+' · Status <b>'+esc(CASE_STATUS[c.recovery_status])+'</b>'+(c.recovered_referral_date?' · verified referral '+esc(fmtD(c.recovered_referral_date)):'')+'</p>'+
    '<dl class="kv"><dt>Owner</dt><dd>'+esc(c.owner||'—')+'</dd><dt>Initial action due</dt><dd>'+esc(fmtD(c.initial_action_due))+'</dd>'+(c.severity==='emergency'?'<dt>Director approval</dt><dd>'+(c.director_approved_at?'Approved by '+esc(c.director_approved_by)+' '+esc(fmtT(c.director_approved_at)):'<span class="warn">Waiting for Director review</span>')+'</dd><dt>Next internal review</dt><dd>'+esc(fmtD(c.next_review_due))+'</dd>':'')+(c.last_review_note?'<dt>Last review</dt><dd>'+esc(c.last_review_note)+'</dd>':'')+'</dl>'+
@@ -475,7 +475,7 @@ function openOutreach(name,opts={}){
       h+='<p class="q">3. What are we doing next?</p><p class="muted">Recommended for "'+esc(st.outcome)+'". Keep the ones that fit; each becomes a real task.</p>'+
         st.actions.map((a,i)=>'<div class="act'+(a.on?'':' off')+'"><label class="row"><input type="checkbox" data-on="'+i+'"'+(a.on?' checked':'')+'> <b>'+esc(a.strategy||'Custom')+'</b></label><div class="g"><input data-a="'+i+'" data-f="title" value="'+esc(a.title)+'" aria-label="Action"><input data-a="'+i+'" data-f="owner" value="'+esc(a.owner)+'" aria-label="Owner"'+(a.type==='director_review'||a.type==='classification_review'?' readonly':'')+'><input type="date" data-a="'+i+'" data-f="due" value="'+esc(a.due)+'" aria-label="Due date"></div><input data-a="'+i+'" data-f="detail" value="'+esc(a.detail)+'" style="width:100%;margin-top:6px" aria-label="Details"><div class="fx">On save: '+esc(a.effect)+'</div></div>').join('')+
         '<button type="button" class="btn ghost sm" data-addcustom>+ Add a custom action</button>';
-      h+='<p class="q">4. When and who owns it?</p><p class="muted">Each action above has its own owner and due date.</p><div class="row" style="margin-top:10px"><button class="btn" type="button" data-save>Save outreach</button><span data-msg></span></div>';
+      h+='<p class="q">4. When and who owns it?</p><div class="row" style="margin-top:10px"><button class="btn" type="button" data-save>Save outreach</button><span data-msg></span></div>';
     }
     pad.innerHTML=h;
   };
@@ -547,7 +547,7 @@ function vRetention(){
    '<div class="card"><h3>2027 business planning</h3><div class="grid5">'+
      [['plan:completed',done,'Agents completed (unique)'],['plan:invited',inv,'Invited / awaiting response'],['plan:scheduled',sch,'Meetings scheduled'],['',eligible.length?Math.round(done/eligible.length*100)+'%':'—','Completion rate (of '+eligible.length+' eligible)'],['',approached?Math.round(done/approached*100)+'%':'—','Conversion (completed ÷ approached)']].map(([d,n,l])=>'<div class="tile"'+(d?' role="button" tabindex="0" data-drill="'+d+'"':'')+'><b>'+n+'</b><span>'+esc(l)+'</span></div>').join('')+
      '</div><p class="muted">'+totalMeet+' total planning meetings (repeat meetings counted here, not in unique completions). Filter the Agent Directory by planning status for the full list.</p><button class="btn ghost sm" data-dirplan>Open planning list in Agent Directory</button></div>'+
-   '<details class="card"><summary>Growth opportunities ('+opps.length+')</summary>'+(opps.length?opps.map(([k,t])=>{const s=S.byKey.get(k)||{agent_name:k};return '<p><a href="#" data-agent="'+esc(s.agent_name)+'">'+esc(nm(s.display_name||s.agent_name))+'</a> — '+esc(t)+'</p>';}).join(''):'<p class="muted">None documented yet. Growth opportunities come from planning meetings and outreach outcomes.</p>')+'</details>'+
+   '<details class="card"><summary>Growth opportunities ('+opps.length+')</summary>'+(opps.length?opps.map(([k,t])=>{const s=S.byKey.get(k)||{agent_name:k};return '<p><a href="#" data-agent="'+esc(s.agent_name)+'">'+esc(nm(s.display_name||s.agent_name))+'</a> — '+esc(t)+'</p>';}).join(''):'<p class="muted">None documented yet.</p>')+'</details>'+
    '<details class="card"><summary>Verified reactivations (last 90 days)</summary>'+(()=>{const l=reactivated(new Date(Date.parse(todayISO())-90*864e5).toISOString().slice(0,10),todayISO());return l.length?l.map(x=>'<p><a href="#" data-agent="'+esc(x.s.agent_name)+'">'+esc(nm(x.s.display_name))+'</a> — referral '+esc(fmtD(x.date))+' after '+x.gap+' days</p>').join(''):'<p class="muted">None verified.</p>';})()+'</details>'+
    tools('retention');
 }
@@ -621,7 +621,7 @@ function riskTable(){
     const c=S.caseBy.get(key(s.agent_name)), nx=S.nextBy.get(s.agent_key), fb=S.feedbackBy.get(s.agent_key);
     return {agent:s.agent_name,display:s.display_name,tier:s.tier||'—',days:s.days_since_referral,feedback:(()=>{const lf=latestFeedback(s.agent_key);return lf?lf.category+(lf.note?': '+lf.note:''):fb?fb.learned:(c&&c.reduced_activity_reason)||'Not yet captured';})(),strategy:c&&c.strategy||'Not yet set',next:nx?L.relabel(nx.title):'—',owner:nx?nx.owner:s.owner||'—',due:nx?nx.due_date:null,category:s.category};});
 }
-function snapshotsHtml(){const sn=S.data.snapshots||[];return '<details class="card"><summary>Monthly snapshots ('+sn.length+')</summary>'+(sn.length?'<div class="tw"><table><thead><tr><th>Month</th><th>Captured</th><th>Active partners</th><th>Referred leads</th><th>Early</th><th>Needs attention</th><th>Critical</th><th>Emergency</th><th>Plans completed</th></tr></thead><tbody>'+sn.map(x=>{const m=x.metrics||{},r=m.risk||{};return '<tr><td>'+esc(String(x.month).slice(0,7))+'</td><td>'+esc(fmtT(x.captured_at))+'</td><td>'+esc(m.active_partners)+'</td><td>'+esc(m.referred_leads_mtd)+'</td><td>'+esc(r.early_warning)+'</td><td>'+esc(r.needs_attention)+'</td><td>'+esc(r.critical)+'</td><td>'+esc(r.emergency)+'</td><td>'+esc(m.business_plans_completed)+'</td></tr>';}).join('')+'</tbody></table></div>':'')+'<p class="muted">Saved automatically each month, starting December 2026.</p></details>';}
+function snapshotsHtml(){const sn=S.data.snapshots||[];return '<details class="card"><summary>Monthly snapshots ('+sn.length+')</summary>'+(sn.length?'<div class="tw"><table><thead><tr><th>Month</th><th>Captured</th><th>Active partners</th><th>Referred leads</th><th>Early</th><th>Needs attention</th><th>Critical</th><th>Emergency</th><th>Plans completed</th></tr></thead><tbody>'+sn.map(x=>{const m=x.metrics||{},r=m.risk||{};return '<tr><td>'+esc(String(x.month).slice(0,7))+'</td><td>'+esc(fmtT(x.captured_at))+'</td><td>'+esc(m.active_partners)+'</td><td>'+esc(m.referred_leads_mtd)+'</td><td>'+esc(r.early_warning)+'</td><td>'+esc(r.needs_attention)+'</td><td>'+esc(r.critical)+'</td><td>'+esc(r.emergency)+'</td><td>'+esc(m.business_plans_completed)+'</td></tr>';}).join('')+'</tbody></table></div>':'')+'</details>';}
 function exportCsv(){
   const rows=[['Agent','Tier','Days since last referral','Risk','Feedback','Recovery strategy','Next action','Owner','Due date']].concat(riskTable().map(r=>[nm(r.display),r.tier,r.days,Risk.CATEGORIES[r.category].label,r.feedback,r.strategy,r.next,r.owner,r.due||'']));
   const csv=rows.map(r=>r.map(v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
@@ -742,11 +742,11 @@ function goalsCard(){
   const T=targetsMap();if(!T.size)return '<div class="card"><h3>Tier goals</h3>'+(S.err.targets?unavailable('targets'):'<p class="muted">No tier targets set.</p>')+'</div>';
   const rows=['A','Channel','B','C'].filter(k=>T.has(k)).map(k=>{const l=scoped().filter(s=>s.tier===k&&s.eligible).map(s=>goalFor(s,T)).filter(Boolean),on=l.filter(g=>g.on).length,c=m=>l.filter(g=>g.miss.includes(m)).length,tg=T.get(k);
     return '<tr><td>'+tierPill(k)+'</td><td>'+esc(tg.referrals_per_quarter)+'/qtr · touch '+tg.touch_days+'d'+(tg.plan_required?' · plan':'')+(tg.pulse_quarterly?' · pulse':'')+'</td><td><a href="#" data-goalf="'+k+':on">'+on+'</a> of '+l.length+(l.length?' <span class="muted">('+Math.round(on/l.length*100)+'%)</span>':'')+'</td><td>'+['referrals','touch','plan','pulse'].map(m=>c(m)?'<a href="#" data-goalf="'+k+':'+m+'">'+esc(MISS_LABEL[m])+' '+c(m)+'</a>':'').filter(Boolean).join(' · ')+'</td></tr>';}).join('');
-  return '<div class="card" id="rm27Goals"><h3>Tier goals · this quarter</h3><div class="tw"><table><thead><tr><th>Tier</th><th>Target</th><th>On track</th><th>Behind on</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+(S.scope==='team'?'':'<p class="muted" style="font-size:12px">Showing your portfolio. Switch to Whole team for everyone.</p>')+'</div>';
+  return '<div class="card" id="rm27Goals"><h3>Tier goals · this quarter</h3><div class="tw"><table><thead><tr><th>Tier</th><th>Target</th><th>On track</th><th>Behind on</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+''+'</div>';
 }
 function pipelineCard(){
   const p=tierPipeline(),li=(l)=>l.length?l.slice(0,25).map(([s,c])=>'<a href="#" data-agent="'+esc(s.agent_name)+'">'+esc(nm(s.display_name))+'</a> <span class="muted">('+c+')</span>').join(' · ')+(l.length>25?' <span class="muted">+'+(l.length-25)+' more</span>':''):'<span class="muted">None</span>';
-  return '<div class="card"><h3>Tier pipeline</h3><p class="muted" style="font-size:12.5px">Closings in the past 12 months (Power BI). A starts at '+p.A+', B at '+p.B+'.</p><dl class="kv">'+
+  return '<div class="card"><h3>Tier pipeline</h3><dl class="kv">'+
     '<dt>Qualify for a higher tier now</dt><dd>'+li(p.upReady)+'</dd><dt>1 closing from A</dt><dd>'+li(p.oneToA)+'</dd><dt>1 closing from B</dt><dd>'+li(p.oneToB)+'</dd>'+
     '<dt>At risk of dropping a tier</dt><dd>'+li(p.down)+'<br><span class="muted" style="font-size:12px">At the minimum for their tier with no referral in 60+ days.</span></dd></dl></div>';
 }
@@ -754,7 +754,7 @@ function workloadCard(){
   const w=workload();if(!w.length)return '';
   return '<div class="card"><h3>Workload by relationship manager</h3><div class="tw"><table><thead><tr><th>Owner</th><th>Roster</th><th>A · B · C</th><th>Open cases</th><th>Due today</th><th>Due next 5 days</th><th>Overdue</th><th>First steps scheduled through</th></tr></thead><tbody>'+
     w.map(r=>'<tr><td><b>'+esc(r.owner)+'</b></td><td>'+r.agents+'</td><td>'+r.A+' · '+r.B+' · '+r.C+'</td><td>'+r.cases+'</td><td>'+r.today+'</td><td>'+r.week+'</td><td>'+(r.overdue?'<span class="err">'+r.overdue+'</span>':'0')+'</td><td>'+(r.last?esc(fmtD(r.last)):'—')+'</td></tr>').join('')+
-    '</tbody></table></div><p class="muted" style="font-size:12px">Recovery first steps are spread at '+esc(w[0].cap)+' per person per business day (holidays skipped), A and B agents first. Dates you change by hand stay put.</p></div>';
+    '</tbody></table></div></div>';
 }
 function lpCard(){
   const c=lpCoverage(),opts=['<option value="">Choose LP…</option>'].concat(c.roster.map(v=>'<option>'+esc(v)+'</option>')).join('');
@@ -789,7 +789,7 @@ function dataQualityCard(){
     '<h4>Active partners with no tier ('+q.noTier.length+')</h4>'+nameList(q.noTier)+
     '<h4>Active partners with no loan partner ('+q.noLp.length+')</h4>'+nameList(q.noLp)+
     '<h4>Missing phone ('+q.noPhone.length+') · missing email ('+q.noEmail.length+')</h4>'+nameList(q.noPhone)+
-    '<h4>Shown by a preferred name ('+q.nickname.length+')</h4><p class="muted" style="font-size:12px">These agents display a preferred name everywhere in the tracker; the legal name stays on the record.</p>'+nameList(q.nickname,s=>({agent_name:s.agent_name,display_name:nm(s.display_name)+' ('+nm(s.agent_name)+')'}))+
+    '<h4>Shown by a preferred name ('+q.nickname.length+')</h4>'+nameList(q.nickname,s=>({agent_name:s.agent_name,display_name:nm(s.display_name)+' ('+nm(s.agent_name)+')'}))+
     '<p><button class="btn ghost sm" data-legacy="contacts">Fix in Contacts</button></p></details>';
 }
 function feedbackForm(name,src){
@@ -831,7 +831,7 @@ function goalDrill(id){
   if(kind==='risk'){const l=RM27Tiers.opportunities(rows,pm).filter(o=>o.types.includes('at_risk'));return listDrawer('At risk of dropping a tier',l.map(o=>({...r(o.row),detail:o.label})),scopeNote);}
   if(kind==='mismatch'){const l=(S.data.tierPortfolio||[]).filter(x=>x.level_mismatch);return listDrawer('Power BI level differs from closings',l.map(x=>({...r(x),detail:'Power BI level '+x.powerbi_level+' · closings say '+x.tier})),'Power BI is the source of truth. These need a look at the next upload.');}
 }
-function scopeLabel(){return S.goalScope==='team'?'CORE Team · all Realtors in the latest Power BI report':S.goalScope+'’s assigned portfolio · goals are team-wide';}
+function scopeLabel(){return S.goalScope==='team'?'CORE Team':S.goalScope+'’s portfolio';}
 
 /* --- Today's Work --- */
 function vToday(){
@@ -860,7 +860,7 @@ function scoreInputs(){
 }
 function vScorecard(){
   const inp=scoreInputs(),sc=RM27Tiers.scorecard(inp),t=todayISO(),ms=monthStart(t);
-  const pct=v=>v==null?'—':v+'%',goalNote=t<'2027-01-01'?'December uses the approved 2026 year-end milestone; the 2027 monthly schedule starts January 1.':'Tier goals for '+new Date(ms+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})+'.';
+  const pct=v=>v==null?'—':v+'%',goalNote=t<'2027-01-01'?'2026 year-end tier goals':'Tier goals for '+new Date(ms+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})+'.';
   const score=sc.total==null?'<b class="na">Incomplete</b><span>'+esc(sc.rows.length?'Some categories are unavailable':'Data unavailable')+'</span>':'<b>'+sc.total+'</b><span>of 100 · '+(sc.passed?'<span class="r27ok">passing</span>':'<span class="r27miss">below the 80 passing goal</span>')+'</span>';
   const rows=sc.rows.map(r=>'<tr><td><b>'+esc(r.category)+'</b><br><span class="muted">'+esc(r.label)+'</span><details class="how"><summary>How it’s calculated</summary>'+esc(r.how)+'</details></td><td>'+esc(r.actual)+'</td><td>'+esc(r.goal)+'</td><td>'+esc(r.remaining)+'</td><td>'+pct(r.pct)+'</td><td>'+r.weight+'</td><td><b>'+r.points+'</b></td></tr>').join('');
   // Standards (support the score; not additional points)
@@ -877,10 +877,10 @@ function vScorecard(){
   const st=(label,actual,goal,how)=>{const a=actual==null?null:Number(actual),g=goal==null?null:Number(goal),p=a!=null&&g?Math.min(100,Math.round(a/g*100)):null;
     return '<tr><td><b>'+esc(label)+'</b><details class="how"><summary>How it’s measured</summary>'+esc(how)+'</details></td><td>'+(a==null?'<span class="muted">Not available</span>':esc(actual))+'</td><td>'+(g==null?'—':esc(goal))+'</td><td>'+(a!=null&&g!=null?Math.max(0,g-a):'—')+'</td><td>'+(p==null?'—':p+'%')+'</td></tr>';};
   const standards=st('Daily cold-call attempts',cold,25,'Cold-call attempts logged today on the Today board (prospecting goal: 60 minutes a day).')+
-    st('Monthly referred leads (team)',teamLeads,100,'Verified Realtor referrals this month across the CORE Team (Velocify, duplicates and test leads removed). Team-wide: not counted as Amanda’s individual production.')+
-    st('Relationship retention (A/B/Channel with a referral in 90 days)',ab.length?abRetained:null,ab.length||null,'Retention is verified only by subsequent business: a referral in the last 90 days.')+
+    st('Monthly referred leads (team)',teamLeads,100,'Verified Realtor referrals this month across the CORE Team (Velocify, duplicates and test leads removed).')+
+    st('Relationship retention (A/B/Channel with a referral in 90 days)',ab.length?abRetained:null,ab.length||null,'A/B/Channel partners with a referral in the last 90 days.')+
     st('Relationship development (promotions this month)',mv.up.length,null,'Tier promotions recorded this month from Power BI uploads.')+
-    st('Relationship recovery (verified reactivations)',react,null,'A new verified referral after 90+ days without one. A conversation alone does not count.')+
+    st('Relationship recovery (verified reactivations)',react,null,'A new verified referral after 90+ days without one.')+
     st('Follow-through (promised actions done on time)',actsDue.length?onTime:null,actsDue.length||null,'Promised partner actions due this month that were completed on or before the due date.')+
     st('New relationships: new Realtor meetings',newMeet,null,'New Realtor meetings logged this month.')+
     st('New relationships: 2027 plans completed',plansMonth,null,'Business planning meetings completed this month.')+
@@ -888,9 +888,9 @@ function vScorecard(){
   const band=b=>{const n=S.data.signals?scoped().filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
   const rep=vReporting(),repBody=rep.slice(rep.indexOf('</section>')+10);
   return '<section class="hero slim"><div><h2>Scorecard</h2><p class="sub">Official RM scorecard · approved weights · '+esc(goalNote)+'</p></div>'+scopeToggle()+'</section>'+
-   '<div class="card"><div class="scorehead"><div class="scorebig">'+score+'</div><p class="muted">Tier growth 50 (Channel 15 · A/Channel 15 · B 20) · active agent-to-lead ratio 30 · active agent count 20. Production measures are team-wide (Power BI); they are not Amanda’s individual production.</p></div>'+
+   '<div class="card"><div class="scorehead"><div class="scorebig">'+score+'</div><p class="muted">Tier growth 50 (Channel 15 · A/Channel 15 · B 20) · active agent-to-lead ratio 30 · active agent count 20.</p></div>'+
    '<div class="tw"><table class="score"><thead><tr><th>Category</th><th>Actual</th><th>Goal</th><th>Remaining</th><th>Achieved</th><th>Weight</th><th>Points</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+(S.err.tierPortfolio?unavailable('tierPortfolio'):'')+'</div>'+
-   '<div class="card"><h3>Standards <span class="muted" style="font-weight:400">· support the score, not additional points · '+(S.scope==='team'?'whole team':EMP+'’s portfolio')+'</span></h3><div class="tw"><table class="score"><thead><tr><th>Standard</th><th>Actual</th><th>Goal</th><th>Remaining</th><th>Achieved</th></tr></thead><tbody>'+standards+'</tbody></table></div></div>'+
+   '<div class="card"><h3>Standards <span class="muted" style="font-weight:400">· '+(S.scope==='team'?'whole team':EMP+'’s portfolio')+'</span></h3><div class="tw"><table class="score"><thead><tr><th>Standard</th><th>Actual</th><th>Goal</th><th>Remaining</th><th>Achieved</th></tr></thead><tbody>'+standards+'</tbody></table></div></div>'+
    '<div class="card"><div class="cardhead"><h3>Relationship health</h3><button class="info" style="position:static" data-info="risk" aria-label="How risk is calculated">i</button></div><div class="grid4">'+['needs_attention','critical','emergency','early_warning'].map(band).join('')+'</div></div>'+
    '<details class="card"><summary>Leadership report (five questions)</summary>'+repBody+'</details>'+tools('scorecard');
 }
@@ -921,24 +921,22 @@ function vGoals(){
   const revs=(S.data.goalRevisions||[]).filter(r=>String(r.month).slice(0,10)===ms);
   return '<section class="hero slim"><div><h2>Monthly Goals</h2><p class="sub">'+esc(scopeLabel())+'</p></div><div class="row noprint"><select data-gmonth aria-label="Month">'+months.map(m=>'<option value="'+m+'"'+(m===ms?' selected':'')+'>'+esc(mName(m))+'</option>').join('')+'</select><select data-gscope aria-label="Scope"><option value="team"'+(S.goalScope==='team'?' selected':'')+'>CORE Team</option><option value="Amanda"'+(S.goalScope==='Amanda'?' selected':'')+'>Amanda’s portfolio</option></select></div></section>'+
    (S.data.tierPortfolio?'':'<p class="warn">Tier portfolio unavailable — '+esc(S.err.tierPortfolio||'not loaded')+'</p>')+
-   '<div class="card"><div class="cardhead"><h3>'+esc(mName(ms))+' tier goals</h3><span class="muted">'+(g?esc(g.source)+(g.note?' · '+esc(g.note):''):'No goal for this month')+(frozen?' · month-end actuals (frozen)':' · actuals as of the latest Power BI upload')+'</span></div>'+
-   (S.goalScope!=='team'?'<p class="muted" style="font-size:12.5px">Goals are team-wide; Amanda’s portfolio shows her share without a separate goal.</p>':'')+
+   '<div class="card"><div class="cardhead"><h3>'+esc(mName(ms))+' tier goals</h3><span class="muted">'+(g?esc(g.source):'No goal for this month')+(frozen?' · month-end':'')+'</span></div>'+
    '<div class="gtiles">'+tile('Channel (10+ closings)','Channel',cur.Channel,S.goalScope==='team'&&g?g.channel:null,prev&&prev.Channel,pj.Channel)+tile('A excluding Channel (4–9)','A',cur.A,S.goalScope==='team'&&g?g.a_ex_channel:null,prev&&prev.A,pj.A)+tile('A/Channel combined','combinedA',cur.combinedA,S.goalScope==='team'&&g?g.combinedA:null,prev&&prev.Channel+prev.A,pj.combinedA)+tile('B (2–3 closings)','B',cur.B,S.goalScope==='team'&&g?g.b:null,prev&&prev.B,pj.B)+'</div>'+
    '<div class="gfacts"><span>Net tier growth <b>'+(growthPrev==null?'—':(growthNow-growthPrev>=0?'+':'')+(growthNow-growthPrev))+'</b>'+(prev?' <span class="muted">vs '+esc(prev.src)+'</span>':'')+'</span><span><a href="#" data-gdrill="move:up">Promotions <b>'+up+'</b></a></span><span><a href="#" data-gdrill="move:down">Demotions <b>'+down+'</b></a></span><span><a href="#" data-gdrill="move:removed">Removed <b>'+removed+'</b></a></span><span><a href="#" data-gdrill="move:added">Added <b>'+added+'</b></a></span><span><a href="#" data-gdrill="risk:x">At risk of dropping a tier <b>'+atRisk+'</b></a></span>'+((S.data.tierPortfolio||[]).some(x=>x.level_mismatch)?'<span><a href="#" data-gdrill="mismatch:x" class="err">Power BI level mismatches <b>'+(S.data.tierPortfolio||[]).filter(x=>x.level_mismatch).length+'</b></a></span>':'<span class="muted">Power BI levels match closings ✓</span>')+'</div>'+
-   '<p class="muted" style="font-size:12px">Gross promotions are counted separately from net growth (which also reflects demotions, removals and additions). Tiers come only from verified funded closings in Power BI; referrals, preapprovals and pending contracts never promote.</p>'+
    '<details><summary>Goal schedule and revisions</summary><div class="tw"><table><thead><tr><th>Month</th><th>Channel</th><th>A excl. Channel</th><th>B</th><th>Source</th></tr></thead><tbody>'+(goalsRows()||RM27Tiers.DEFAULT_GOALS).map(r=>'<tr'+(String(r.month).slice(0,10)===ms?' class="sel"':'')+'><td>'+esc(mName(String(r.month).slice(0,10)))+'</td><td>'+r.channel+'</td><td>'+r.a_ex_channel+'</td><td>'+r.b+'</td><td>'+esc(r.source||'')+'</td></tr>').join('')+'</tbody></table></div>'+
      (revs.length?'<p class="muted">Revisions for '+esc(mName(ms))+': '+revs.map(r=>esc(fmtD(String(r.revised_at).slice(0,10))+' by '+r.revised_by+' — '+r.reason)).join(' · ')+'</p>':'')+
      '<p><button class="btn ghost sm" data-goaledit="'+ms+'">Change '+esc(mName(ms))+' goals (Director)</button></p></details></div>'+
    '<div class="card"><div class="cardhead"><h3>Tier growth opportunities</h3><span class="muted">'+opps.length+' · most actionable first</span></div>'+(opps.length?'<div class="tw"><table><thead><tr><th>Realtor</th><th>Tier</th><th>Funded closings</th><th>Closings needed</th><th>Active pipeline</th><th>LP</th><th>Next action</th><th>Due</th></tr></thead><tbody>'+oppRows+'</tbody></table></div>'+(opps.length>40?'<p class="muted">Showing the top 40.</p>':''):'<p class="muted">No opportunities in this scope.</p>')+
-     (S.err.pipeline?'<p class="warn">Pipeline signals unavailable — '+esc(S.err.pipeline)+'</p>':'<p class="muted" style="font-size:12px">Pipeline: active contracts and verified fundings from the LP Tracker loan file, preapproved buyers from the preapproval list (counts only).</p>')+'</div>'+
-   (q1?'<div class="card"><h3>CORE Team Q1 2027 operating plan <span class="muted" style="font-weight:400">· team goals, separate from Amanda’s scorecard</span></h3><div class="tw"><table><thead><tr><th>Goal</th><th>Actual</th><th>Q1 target</th></tr></thead><tbody>'+core.map(([l,a,g])=>'<tr><td>'+esc(l)+'</td><td>'+a+'</td><td>'+esc(g)+'</td></tr>').join('')+'</tbody></table></div><p class="muted" style="font-size:12px">Definitions: Realtor referrals = verified Velocify Realtor Referral leads. Relationship-sourced leads = all six relationship sources (Realtor, Rockford, current client, past client, returning client, personal friend), verified in the Director Hub. Advertising inquiries are counted separately and never as relationship leads. “Not yet reported” means no verified total has been published.</p></div>':'')+
+     (S.err.pipeline?'<p class="warn">Pipeline signals unavailable — '+esc(S.err.pipeline)+'</p>':'')+'</div>'+
+   (q1?'<div class="card"><h3>CORE Team Q1 2027 goals</h3><div class="tw"><table><thead><tr><th>Goal</th><th>Actual</th><th>Q1 target</th></tr></thead><tbody>'+core.map(([l,a,g])=>'<tr><td>'+esc(l)+'</td><td>'+a+'</td><td>'+esc(g)+'</td></tr>').join('')+'</tbody></table></div></div>':'')+
    goalsCard()+rampCard();
 }
 
 async function renderDir(){const h=document.getElementById('rm27DirBody');if(!h){return render('portfolio');}const d=vDirectory();h.innerHTML=d.slice(d.indexOf('</section>')+10);}
 async function editGoal(ms){
   const g=RM27Tiers.goalFor(ms,goalsRows())||{channel:0,a_ex_channel:0,b:0};
-  openDrawer('Change goals · '+new Date(ms+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'}),'<form data-goalform="'+ms+'" style="display:grid;gap:10px;padding:14px"><p class="muted">Director only. The change is kept with your reason; earlier month-end actuals are not changed.</p><label>Channel <input type="number" min="0" name="channel" value="'+g.channel+'" required></label><label>A excluding Channel <input type="number" min="0" name="a_ex_channel" value="'+g.a_ex_channel+'" required></label><label>B <input type="number" min="0" name="b" value="'+g.b+'" required></label><label>Reason <input name="reason" required></label><button class="btn" type="submit">Save goals</button></form>');
+  openDrawer('Change goals · '+new Date(ms+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'}),'<form data-goalform="'+ms+'" style="display:grid;gap:10px;padding:14px"><label>Channel <input type="number" min="0" name="channel" value="'+g.channel+'" required></label><label>A excluding Channel <input type="number" min="0" name="a_ex_channel" value="'+g.a_ex_channel+'" required></label><label>B <input type="number" min="0" name="b" value="'+g.b+'" required></label><label>Reason <input name="reason" required></label><button class="btn" type="submit">Save goals</button></form>');
 }
 function metricTiles(){
   const sig=scoped(),t=todayISO(),ms=monthStart(t),sigOk=!!S.data.signals,refOk=!!S.data.referrals;
