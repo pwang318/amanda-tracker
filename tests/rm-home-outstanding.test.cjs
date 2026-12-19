@@ -67,5 +67,5 @@ test('Recent Contact Attempts excludes ownership changes but keeps calls and tex
   assert.deepEqual(Array.from(result.recent, r => r.act_type), [
     'Listing Agent Update', 'Under Contract Call', 'Text Message',
   ]);
-  assert.match(html, /rmv441-panel-title">Recent Contact Attempts/);
+  // The old bottom panel that displayed this list was never attached to the page and was removed as unused code.
 });
