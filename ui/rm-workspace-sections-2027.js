@@ -120,6 +120,8 @@ function sideHtml(g,k){
   const sg=sig(s.name),id=g.key+'|'+k;
   const lp=sg&&sg.lp?sg.lp:(k==='Buyer'&&g.lp?g.lp:'');
   const meta=[lp?'LP: '+esc(lp):(k==='Buyer'?'No LP assigned':''),sg&&sg.tier?'Tier '+esc(sg.tier):(k==='Buyer'?'No tier':''),sg&&sg.owner&&sg.owner!=='Unassigned'?'RM: '+esc(sg.owner):''].filter(Boolean).join(' · ');
+  const priorList=[];s.calls.forEach(c=>(String(c.notes||'').match(/\[TXN_PRIOR:([^\]]*)\]/g)||[]).forEach(t=>priorList.push(t.slice(11,-1))));
+  const corr=priorList.length?'<details class="tx-hist"><summary>'+priorList.length+' earlier version'+(priorList.length>1?'s':'')+'</summary><ul>'+priorList.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></details>':'';
   const hist=s.calls.length>1?'<details class="tx-hist"><summary>'+s.calls.length+' contact attempts</summary><ul>'+s.calls.map(c=>'<li>'+esc(fmtT(c.created_at))+' · '+esc(outcomeLabel(c.outcome))+(plain(c.notes,'Feedback')?' — '+esc(plain(c.notes,'Feedback')):'')+'</li>').join('')+'</ul></details>':'';
   return '<div class="tx-side" data-txside="'+esc(id)+'">'+
     '<div class="tx-who"><b>'+(k==='Buyer'?'Buyer agent':'Listing agent')+'</b> <button type="button" class="lnk" data-txprofile="'+esc(s.name)+'">'+esc(proper(s.name))+'</button>'+
@@ -128,7 +130,7 @@ function sideHtml(g,k){
     '<div class="tx-fields"><label>Contact<select data-txf="outcome" data-txid="'+esc(id)+'">'+OUTCOMES.map(o=>'<option'+(o===st.outcome?' selected':'')+'>'+o+'</option>').join('')+'</select></label>'+
     '<label class="fb">Feedback<textarea rows="2" data-txf="feedback" data-txid="'+esc(id)+'" placeholder="What did they say? Any next step?">'+esc(st.feedback)+'</textarea></label>'+
     '<label>Follow-up<input type="date" data-txf="follow" data-txid="'+esc(id)+'" value="'+esc(st.follow)+'"></label></div>'+
-    '<div class="tx-status muted sm" data-txstatus="'+esc(id)+'">'+(T.status[id]||(st.at?'Saved '+esc(fmtT(st.at)):'Not recorded yet'))+'</div>'+hist+'</div>';
+    '<div class="tx-status muted sm" data-txstatus="'+esc(id)+'">'+(T.status[id]||(st.at?'Saved '+esc(fmtT(st.at)):'Not recorded yet'))+'</div>'+hist+corr+'</div>';
 }
 function pillHtml(st){return st.complete?(st.follow?'<span class="chip yellow">Follow-up open</span>':'<span class="chip green">Complete</span>'):'<span class="chip'+(st.stale?'':' yellow')+'">'+st.done+' of '+st.need+' agents reached'+(st.stale?' · off latest report':'')+'</span>';}
 function cardHtml(g){
@@ -213,6 +215,10 @@ async function saveSide(id){
       const r=await api('amanda_activities',{method:'POST',headers:{Prefer:'return=representation'},body:{agent_name:proper(s.name),act_type:CALL[g.ms],act_date:todayISO(),...body}});
       const row=Array.isArray(r)?r[0]:r;if(!row||!row.id)throw new Error('Save was not confirmed');s.calls.push(row);
     }else{
+      // Corrections keep the earlier wording: each replaced outcome/feedback is kept as a [TXN_PRIOR:…] tag (hidden from notes views).
+      const priors=(String(prev.notes||'').match(/\[TXN_PRIOR:[^\]]*\]/g)||[]);const oldFb=plain(prev.notes,'Feedback'),oldO=outcomeLabel(prev.outcome);
+      if(oldFb!==clean(v.feedback).replace(/\|/g,'/')||oldO!==v.outcome)priors.push('[TXN_PRIOR:'+(fmtT(prev.edited_at||prev.created_at)+' '+oldO+(oldFb?' — '+oldFb:'')).replace(/[\[\]]/g,'').slice(0,400)+']');
+      body.notes=body.notes.replace(/^((?:\[[A-Z_]+:[^\]]*\])+)/,m=>m+priors.slice(-10).join(''));
       const r=await api('amanda_activities?id=eq.'+encodeURIComponent(prev.id),{method:'PATCH',headers:{Prefer:'return=representation'},body:{...body,edited_at:new Date().toISOString()}});
       const row=Array.isArray(r)?r[0]:r;if(!row)throw new Error('Save was not confirmed');Object.assign(prev,row);
     }

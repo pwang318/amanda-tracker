@@ -14,7 +14,9 @@ const OLD_TAB={home:'today',daily:'today',directory:'portfolio',retention:'portf
 const VIEW=k=>'rm27'+k;
 const LEGACY_PARENT={week:'today',log:'today',tuesday:'today',learn:'today',portfolio:'portfolio',pipeline:'today',contacts:'portfolio',history:'portfolio',reconnect:'portfolio',growth:'portfolio',scorecard:'scorecard',standard:'scorecard',txnimports:'transactions'};
 const LEGACY_LABEL={week:'Today board (calls, CTC, new contracts, prospecting pace)',log:'Log activity (all activity types)',tuesday:'Tuesday Updates',followups:'Follow-ups',learn:'Scripts + Training',portfolio:'Portfolio health',pipeline:'New Agents pipeline',contacts:'Contacts & ownership',history:'Full agent history',reconnect:'Reconnect (reactivation portfolio)',growth:'Tier history',scorecard:'My Scorecard',feed:'Activity feed',standard:'Operating standard',network:'Network activity'};
-const PLAN={not_approached:['Not approached',''],invited:['Invited / awaiting response','yellow'],scheduled:['Scheduled','blue'],completed:['Completed','green'],not_interested:['Not interested',''],deferred:['Deferred','']};
+// Four choices for Amanda (spec). Older saved values 'invited' and 'deferred' still display, grouped under the nearest choice.
+const PLAN={not_approached:['Not started',''],invited:['Not started · invited','yellow'],scheduled:['Scheduled','blue'],completed:['Completed','green'],not_interested:['Not interested',''],deferred:['Not interested · revisit later','']};
+const PLAN_PICK=['not_approached','scheduled','completed','not_interested'];
 const CASE_STATUS={action_needed:'Outreach needed',outreach_underway:'Awaiting response',relationship_improving:'Conversation completed',recovery_plan_active:'Recovery plan established',recovered:'Referral received',repeat_business_restored:'Repeat business restored',closed_nurture:'Long-term nurture (not lost)'};
 const BANDS=['early_warning','needs_attention','critical','emergency'];
 const S={scope:'mine',data:{},err:{},loaded:false,loading:null,month:null,goalScope:'team',goalMonth:null};
@@ -397,7 +399,7 @@ function dirRows(){
     if(F.active==='active'&&!s.active_partner)return false;if(F.active==='inactive'&&s.active_partner)return false;
     if(F.q&&!key(s.display_name+' '+s.agent_name).includes(key(F.q)))return false;
     if(F.tier&&(s.tier||'None')!==F.tier)return false;if(F.lp&&(s.lp||'None')!==F.lp)return false;if(F.owner&&(s.owner||'None')!==F.owner)return false;
-    if(F.risk&&s.category!==F.risk)return false;if(F.plan&&((S.planBy.get(s.agent_key)||{}).status||'not_approached')!==F.plan)return false;
+    if(F.risk&&s.category!==F.risk)return false;if(F.plan){const ps=(S.planBy.get(s.agent_key)||{}).status||'not_approached';const grp={invited:'not_approached',deferred:'not_interested'}[ps]||ps;if(grp!==F.plan)return false;}
     if(F.cat&&(s.relationship_type||'realtor')!==F.cat)return false;
     if(F.goal){const g=goalFor(s);if(!g)return false;if(F.goal==='on'?!g.on:F.goal==='behind'?g.on:!g.miss.includes(F.goal))return false;}
     return true;
@@ -414,7 +416,7 @@ function vDirectory(){
    '<select data-f="risk" aria-label="Relationship risk">'+opt('','All risk levels',F.risk)+Object.keys(Risk.CATEGORIES).map(k=>opt(k,Risk.CATEGORIES[k].label,F.risk)).join('')+'</select>'+
    '<details class="more"'+(F.lp||F.owner||F.plan||F.cat||F.goal||F.active!=='current'?' open':'')+'><summary>More filters</summary><div class="filters">'+   '<select data-f="lp" aria-label="Loan Partner">'+opt('','All LPs',F.lp)+uniq(s=>s.lp||'None').map(v=>opt(v,v,F.lp)).join('')+'</select>'+
    '<select data-f="owner" aria-label="Relationship owner">'+opt('','All RMs',F.owner)+uniq(s=>s.owner||'None').map(v=>opt(v,v,F.owner)).join('')+'</select>'+
-   '<select data-f="plan" aria-label="Business planning">'+opt('','All planning statuses',F.plan)+Object.keys(PLAN).map(k=>opt(k,PLAN[k][0],F.plan)).join('')+'</select>'+
+   '<select data-f="plan" aria-label="Business planning">'+opt('','All planning statuses',F.plan)+PLAN_PICK.map(k=>opt(k,PLAN[k][0],F.plan)).join('')+'</select>'+
    '<select data-f="active" aria-label="Status">'+opt('current','Current roster',F.active)+opt('active','Active partners',F.active)+opt('inactive','Not currently active',F.active)+opt('all','Everything incl. archived',F.active)+'</select>'+
    '<select data-f="goal" aria-label="Tier goals">'+opt('','All goal statuses',F.goal)+opt('on','On track',F.goal)+opt('behind','Behind (any)',F.goal)+Object.keys(MISS_LABEL).map(k=>opt(k,'Behind: '+MISS_LABEL[k],F.goal)).join('')+'</select>'+
    '<select data-f="cat" aria-label="Partner category">'+opt('','All categories',F.cat)+uniq(s=>s.relationship_type||'realtor').map(v=>opt(v,v.replace(/_/g,' '),F.cat)).join('')+'</select></div></details></div>'+
@@ -461,7 +463,7 @@ async function openProfile(name,openSection){
 function planForm(s,p){
   const f=(n,l,t)=>'<label style="display:block;margin:6px 0">'+esc(l)+'<br>'+(t==='area'?'<textarea name="'+n+'">'+esc(p[n]||'')+'</textarea>':'<input name="'+n+'" type="'+(t||'text')+'" value="'+esc(p[n]||'')+'">')+'</label>';
   return '<form data-planform="'+esc(s.agent_name)+'"><p>Status: <span class="chip '+PLAN[p.status][1]+'">'+esc(PLAN[p.status][0])+'</span> · '+esc(p.total_meetings||0)+' meeting(s) this planning year'+(p.source==='Logged Business Planning activity'?' <span class="muted">(from logged activity)</span>':'')+'</p>'+
-  '<label>Status<br><select name="status">'+Object.keys(PLAN).map(k=>opt(k,PLAN[k][0],p.status)).join('')+'</select></label>'+
+  '<label>Status<br><select name="status">'+(PLAN_PICK.includes(p.status)?PLAN_PICK:PLAN_PICK.concat(p.status)).map(k=>opt(k,PLAN[k][0],p.status)).join('')+'</select></label>'+
   '<div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+f('invited_on','Invitation date','date')+f('scheduled_for','Scheduled meeting','date')+f('completed_on','Completed meeting','date')+f('leader','Meeting leader')+f('participants','Participants')+f('revisit_on','Revisit date (if deferred)','date')+f('owner','Assigned owner')+f('due_date','Next action due','date')+'</div>'+
   f('next_action','Next action')+f('business_goals','Realtor business goals','area')+f('growth_opportunities','Growth opportunities','area')+f('agreed_commitments','Agreed commitments','area')+
   '<button class="btn" type="submit">Save business planning</button></form>';
