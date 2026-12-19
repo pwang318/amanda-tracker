@@ -8,11 +8,11 @@ if(typeof document==='undefined')return;
 const Risk=window.RMRetentionRisk2027, Act=window.RMRetentionActions2027, L=window.RMLanguage2027||{relabel:s=>s};
 const URL_=typeof SB_URL!=='undefined'?SB_URL:'', KEY=typeof SB_KEY!=='undefined'?SB_KEY:'';
 const EMP='Amanda';
-const TABS=[['today',"Today's Work"],['scorecard','Scorecard'],['goals','Monthly Goals'],['portfolio','Relationship Portfolio']];
+const TABS=[['today',"Today's Work"],['portfolio','Realtor Relationships'],['transactions','Transactions'],['scorecard','Scorecard'],['activity','Activity History'],['datahub','Data Hub']];
 // Earlier section names still work (links, saved hashes): they open the section that now contains them.
-const OLD_TAB={home:'today',daily:'today',directory:'portfolio',retention:'portfolio',reporting:'scorecard'};
+const OLD_TAB={home:'today',daily:'today',directory:'portfolio',retention:'portfolio',reporting:'scorecard',goals:'scorecard',relationships:'portfolio'};
 const VIEW=k=>'rm27'+k;
-const LEGACY_PARENT={week:'today',log:'today',tuesday:'today',followups:'today',learn:'today',portfolio:'portfolio',pipeline:'today',contacts:'portfolio',history:'portfolio',reconnect:'portfolio',growth:'portfolio',scorecard:'scorecard',feed:'scorecard',standard:'scorecard',network:'scorecard'};
+const LEGACY_PARENT={week:'today',log:'today',tuesday:'today',followups:'today',learn:'today',portfolio:'portfolio',pipeline:'today',contacts:'portfolio',history:'portfolio',reconnect:'portfolio',growth:'portfolio',scorecard:'scorecard',feed:'activity',standard:'scorecard',network:'scorecard',txnimports:'transactions'};
 const LEGACY_LABEL={week:'Today board (calls, CTC, new contracts, prospecting pace)',log:'Log activity (all activity types)',tuesday:'Tuesday Updates',followups:'Follow-ups',learn:'Scripts + Training',portfolio:'Portfolio health',pipeline:'New Agents pipeline',contacts:'Contacts & ownership',history:'Full agent history',reconnect:'Reconnect (reactivation portfolio)',growth:'Tier history',scorecard:'My Scorecard',feed:'Activity feed',standard:'Operating standard',network:'Network activity'};
 const PLAN={not_approached:['Not approached',''],invited:['Invited / awaiting response','yellow'],scheduled:['Scheduled','blue'],completed:['Completed','green'],not_interested:['Not interested',''],deferred:['Deferred','']};
 const CASE_STATUS={action_needed:'Outreach needed',outreach_underway:'Awaiting response',relationship_improving:'Conversation completed',recovery_plan_active:'Recovery plan established',recovered:'Referral received',repeat_business_restored:'Repeat business restored',closed_nurture:'Long-term nurture (not lost)'};
@@ -186,7 +186,11 @@ function go(k){k=OLD_TAB[k]||k;window.switchTab(VIEW(k));render(k);try{history.r
 async function render(k){
   k=OLD_TAB[k]||k;const host=document.querySelector('#view-'+VIEW(k)+' .rm27');if(!host)return;
   if(!S.loaded){host.innerHTML='<p class="muted">Loading the latest shared records…</p>';await load();}
-  host.innerHTML=({today:vToday,scorecard:vScorecard,goals:vGoals,portfolio:vPortfolio}[k])();
+  const X=window.RM27Sections||{};
+  const fn={today:vToday,scorecard:()=>vScorecard()+'<div class="rm27-goals-in-score">'+vGoals()+'</div>',portfolio:vPortfolio,transactions:X.transactions,activity:X.activity,datahub:X.datahub}[k];
+  if(!fn){host.innerHTML='<p class="err">This section did not load. Refresh the page.</p>';return;}
+  let out;try{out=await fn();}catch(e){out='<p class="err">This section could not load — '+esc(e.message)+'</p>';}
+  host.innerHTML=out;
   updateBadge();
 }
 function rerender(){if(TABS.some(t=>t[0]===current)&&document.getElementById('view-'+VIEW(current)).classList.contains('active'))render(current);updateBadge();}
@@ -977,7 +981,7 @@ function vPortfolio(){
   const sig=scoped(),band=b=>{const n=S.data.signals?sig.filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
   const ret=vRetention(),retBody=ret.slice(ret.indexOf('</section>')+10);
   const dir=vDirectory(),dirBody=dir.slice(dir.indexOf('</section>')+10);
-  return '<section class="hero slim"><div><h2>Relationship Portfolio</h2></div>'+scopeToggle()+'</section>'+
+  return '<section class="hero slim"><div><h2>Realtor Relationships</h2></div>'+scopeToggle()+'</section>'+
    metricTiles()+'<div class="grid4" style="margin-top:10px">'+['needs_attention','critical','emergency','early_warning'].map(band).join('')+'</div>'+
    '<div id="rm27DirBody">'+dirBody+'</div>'+
    '<details class="card"'+(S.portOpen==='retention'?' open':'')+' data-psec="retention"><summary>Retention and recovery</summary>'+retBody+'</details>'+
