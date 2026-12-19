@@ -173,6 +173,7 @@ async function vTransactions(){
   const stale=!T.loadedAt||Date.now()-new Date(T.loadedAt).getTime()>120000;
   if(!T.groups||(stale&&!Object.keys(T.timers).some(id=>T.status[id]==='Typing…'))){try{await loadTxn();}catch(e){T.err=e.message;}}
   setTimeout(mountImporter,0);
+  if(T.autoOpen){T.autoOpen=false;const m=filtered();if(m.length)T.open.add(m[0].key);}
   return '<section class="hero slim"><div><h2>Transactions</h2><p class="sub">New Contract and Clear to Close outreach. Each agent saves on its own as you type; the WhatsApp update fills in from the same entries.</p></div></section>'+
     '<div class="card tx-upload"><div id="rm27TxUpload"></div></div>'+
     '<div id="rm27TxCounts">'+countsHtml()+'</div>'+
@@ -217,6 +218,7 @@ async function saveSide(id){
     }
     setStatus(id,'Saved '+fmtT(new Date().toISOString()),'okc');
     try{if(typeof _wp18Cache!=='undefined'){_wp18Cache=null;_wp18CacheAt=0;}}catch(e){}
+    try{if(typeof rmInvalidateReads==='function')rmInvalidateReads();}catch(e){}
     try{window.dispatchEvent(new CustomEvent('rm-transaction-saved',{detail:{id:g.id,role:k}}));}catch(e){}
     const c=document.getElementById('rm27TxCounts');if(c)c.innerHTML=countsHtml();
     const card=document.querySelector('[data-txcard="'+CSS.escape(g.key)+'"] .tx-head .tx-meta');
@@ -333,5 +335,6 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 (function redirectImportPage(){let n=0;const t=setInterval(()=>{const f=window.rmTxnImportShow;if(typeof f==='function'&&!f.__rm27&&window.RM2027){const w=function(){if(importNode&&window.RM2027)return window.RM2027.go('transactions');return f.apply(this,arguments);};w.__rm27=true;window.rmTxnImportShow=w;clearInterval(t);}else if(++n>80)clearInterval(t);},250);})();
 
 window.RM27Sections={transactions:vTransactions,activity:vActivity,datahub:vDataHub,
+  focus:q=>{T.q=clean(q);T.filter='all';T.type='all';T.limit=40;T.autoOpen=true;},
   _test:{waText,txnState,outcomeLabel,phoneFmt,loadTxn,contactKind,workKind,state:T,act:A,buildNotes}};
 })();

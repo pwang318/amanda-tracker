@@ -86,19 +86,34 @@ const SOURCES={
   prospecting:()=>api('rm_prospecting_time?select=*&day=gte.'+new Date(Date.now()-40*864e5).toISOString().slice(0,10)),
   monthMembers:()=>all('rm_tier_month_members?select=month,agent_key,tier,owner&month=gte.'+RM27Tiers.addMonths(monthStart(todayISO()),-13))
 };
+// Server upkeep (recovery cases, next actions, tier actuals, monthly snapshot) used to run in series before
+// every page load and every 5-minute refresh (~4 s). It now runs in the background, at most every 15 minutes
+// per browser (snapshot every 6 hours), and the page reloads cases/actions when it finishes.
+const MAINT=[['rm2027_sync_cases',15],['rm2027_phase_first_steps',15],['rm2027_advance_cases',15],['rm2027_capture_tier_actuals',60],['rm2027_capture_snapshot',360]];
+function maintDue(fn,mins){try{return Date.now()-Number(localStorage.getItem('rm27m:'+fn)||0)>mins*60000;}catch(e){return true;}}
+function maintMark(fn){try{localStorage.setItem('rm27m:'+fn,String(Date.now()));}catch(e){}}
+let maintRun=null;
+function maintenance(all){
+  if(maintRun)return maintRun;
+  const due=MAINT.filter(([fn,m])=>all||maintDue(fn,m));if(!due.length)return Promise.resolve(false);
+  maintRun=(async()=>{let ran=false;for(const [fn] of due){if(fn==='rm2027_capture_snapshot'&&!S.data.signals)continue;
+      try{const r=await rpc(fn,fn==='rm2027_capture_snapshot'?{}:undefined);maintMark(fn);ran=true;if(fn==='rm2027_sync_cases'){S.syncResult=r;S.err.sync=null;}if(fn==='rm2027_capture_snapshot')S.snap=r;}
+      catch(e){S.err[fn==='rm2027_sync_cases'?'sync':fn]=e.message;}}
+    if(ran){const names=['cases','closedCases','actions','snapshots','monthActuals'];const res=await Promise.allSettled(names.map(n=>SOURCES[n]()));
+      res.forEach((r,i)=>{if(r.status==='fulfilled'){S.data[names[i]]=r.value;S.err[names[i]]=null;}});derive();
+      if(!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus'))rerender();else updateBadge();}
+    return ran;})().finally(()=>{maintRun=null;});
+  return maintRun;
+}
 async function load(force){
   if(S.loading&&!force)return S.loading;
+  const allMaint=S.forceMaint;S.forceMaint=false;
   S.loading=(async()=>{
-    S.syncResult=null;
-    try{S.syncResult=await rpc('rm2027_sync_cases');S.err.sync=null;}catch(e){S.err.sync=e.message;}
-    try{S.phaseResult=await rpc('rm2027_phase_first_steps');}catch(e){S.err.phase=e.message;}
-    try{await rpc('rm2027_advance_cases');}catch(e){S.err.advance=e.message;}
-    try{await rpc('rm2027_capture_tier_actuals');}catch(e){S.err.capture=e.message;}
     const names=Object.keys(SOURCES);
     const res=await Promise.allSettled(names.map(n=>SOURCES[n]()));
     res.forEach((r,i)=>{const n=names[i];if(r.status==='fulfilled'){S.data[n]=r.value;S.err[n]=null;}else{S.err[n]=r.reason&&r.reason.message||'Could not load';if(!(n in S.data))S.data[n]=null;}});
-    try{if(S.data.signals)S.snap=await rpc('rm2027_capture_snapshot',{});}catch(e){S.err.snapshot=e.message;}
     S.loadedAt=new Date().toISOString();S.loaded=true;derive();if(S.data.tierGoals&&S.data.tierGoals.length)window.RM27TierGoalRows=S.data.tierGoals;
+    setTimeout(()=>{maintenance(allMaint);},0);
   })().finally(()=>{S.loading=null;});
   return S.loading;
 }
@@ -242,7 +257,7 @@ function worklist(owner){
   if(!owner||owner===EMP){
     const M=S.data.morning;
     if(M&&M.tx)M.tx.calls.forEach(c=>{const sk=S.byName&&S.byName.get(key(c.agent));
-      items.push({g:'transaction',agent:c.agent,key:key(c.agent),tier:sk&&sk.tier,objective:(c.kind==='ctc'?'CTC call':'New contract call')+' · '+c.role+' agent',reason:[c.property,c.closeDate?'closing '+fmtD(c.closeDate).replace(/, \d{4}$/,''):''].filter(Boolean).join(' · '),owner:EMP,due:todayISO(),status:'open',legacy:true});});
+      items.push({g:'transaction',agent:c.agent,key:key(c.agent),tier:sk&&sk.tier,txq:c.property||c.client||c.agent,objective:(c.kind==='ctc'?'CTC call':'New contract call')+' · '+c.role+' agent',reason:[c.property,c.closeDate?'closing '+fmtD(c.closeDate).replace(/, \d{4}$/,''):''].filter(Boolean).join(' · '),owner:EMP,due:todayISO(),status:'open',legacy:true});});
     if(M&&M.exec){
       const E=M.exec, t0=todayISO();
       const put=(q,forced)=>{const type=String(q.Category||q.activity_type||'');const name=q.agent_name||q['Agent / Item']||'';
@@ -285,13 +300,38 @@ function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el
 function taskRow(i){
   // Every button acts on this agent: Log opens guided outreach for them; transaction calls go to the call log on the Today board.
   const btn=i.react&&window.rmReactivation?'<button class="btn sm" data-react="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>':
-    i.g==='transaction'?'<button class="btn sm" data-legacy="week">Call</button>':
+    i.g==='transaction'?'<button class="btn sm" data-txopen="'+esc(i.txq||i.agent)+'">Call</button>':
     i.queue||i.legacy?'<button class="btn sm" data-outreach="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>':
     '<button class="btn sm" data-outreach="'+esc(i.agent)+'"'+(i.action?' data-completes="'+esc(i.action.id)+'"':'')+'>Log</button>'+(i.action?'<button class="lnk" data-done="'+esc(i.action.id)+'" title="Mark done">Done</button>':'');
   const late=i.due<todayISO();
   const note=i.g==='promotion'?clean(i.reason):i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(String(i.reason||'').replace(/\s*\[[A-Z_]+:[^\]]*\]/g,'')):'';
   return '<div class="task g-'+i.g+'">'+avatar(dn(i.agent),i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(dn(i.agent))+'</a>'+tierPill(i.tier)+(i.more?'<small class="muted" title="Other open items for this agent are folded into this one"> +'+i.more+' more</small>':'')+'</div>'+
-    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div></div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div></div>';
+    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div>'+whyHtml(i)+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div></div>';
+}
+
+// Why now · what value to bring · who else should be involved — from the agent's own signals, the open action and their last conversation.
+const VALUE_BY={business_planning:'Offer a 2027 business plan session',growth:'Ask about upcoming listings and buyers; offer buyer education support',personal_touch:'A personal note or social media recognition',break_bread:'Invite to break bread',team_meeting:'Offer a team meeting or training',resources:'Bring marketing resources or market insights (co-marketing needs approval)',introduction:'Make a strategic introduction',resolve_concern:'Listen and resolve the concern',outreach:'Share a market update or a reason to work together this month',case_review:'Ask what has changed in their business and agree a recovery plan',nurture:'Light touch; respect their timing',monitor_referrals:'Watch for their next referral'};
+function leadFor(i,s,fb){
+  const sev=i.g==='emergency'||i.g==='critical',hi=s&&(s.tier==='Channel'||s.tier==='A');
+  const r=fb&&String(fb.reduced_activity_reason||'');
+  if(/service|communication/i.test(r))return 'Mack: '+r.toLowerCase()+' reported';
+  if(sev&&hi)return 'Daniel: high-value relationship at '+(i.g==='emergency'?'emergency':'critical')+' risk';
+  if(i.g==='emergency')return 'Director: recovery plan needs approval';
+  if(/another lender/i.test(r||''))return 'Director: working with another lender';
+  return '';
+}
+function whyHtml(i){
+  if(i.g==='transaction'||i.g==='weekly')return '';
+  const s=i.key&&S.byKey?S.byKey.get(i.key)||S.byName.get(i.key):null,a=i.action||{},fb=S.feedbackBy&&s?S.feedbackBy.get(s.agent_key):null;
+  const why=[];
+  if(a.detail&&a.action_type==='case_review')why.push(a.detail);
+  else if(s&&s.days_since_referral!=null&&s.prior_monthly_avg>0)why.push(s.days_since_referral+' days since last referral (usually '+Number(s.prior_monthly_avg).toFixed(1)+' a month)');
+  else if(i.reason&&!['promotion','emergency','critical'].includes(i.g)&&!i.legacy)why.push(clean(i.reason));
+  const lm=s?lastMeaningful(s):null;if(lm)why.push('last real conversation '+fmtD(lm).replace(/, \d{4}$/,''));
+  const val=a.action_type&&a.action_type!=='case_review'&&a.detail?a.detail:VALUE_BY[a.action_type]||(i.g==='promotion'?'Help them close the next deal: pipeline review or buyer support':i.react?'Give them a reason to send the next referral':'');
+  const lead=leadFor(i,s,fb);
+  if(!why.length&&!val&&!lead&&!(fb&&fb.learned))return '';
+  return '<div class="why">'+(why.length?'<span><b>Why now:</b> '+esc(why.join(' · '))+'</span>':'')+(val?'<span><b>Bring:</b> '+esc(clean(val))+'</span>':'')+(fb&&fb.learned?'<span><b>Last heard:</b> '+esc(String(fb.learned).slice(0,120))+'</span>':'')+(lead?'<span class="lead"><b>Involve</b> '+esc(lead)+'</span>':'')+'</div>';
 }
 
 // Always-visible status of the core call cadences, so they stay in sight even when all done.
@@ -1000,6 +1040,7 @@ async function onClick(e){
   const gd=t.closest('[data-gdrill]');if(gd&&gd.closest('.rm27')){e.preventDefault();e.stopPropagation();return goalDrill(gd.dataset.gdrill);}
   const ge=t.closest('[data-goaledit]');if(ge&&ge.closest('.rm27')){e.preventDefault();return editGoal(ge.dataset.goaledit);}
   const gf=t.closest('[data-goalf]');if(gf&&gf.closest('.rm27')){e.preventDefault();const [tr,m]=gf.dataset.goalf.split(':');Object.assign(F,{q:'',tier:tr,risk:'',plan:'',lp:'',owner:S.scope==='team'?'':EMP,active:'current',cat:'',goal:m});return go('directory');}
+  const txo=t.closest('[data-txopen]');if(txo&&txo.closest('.rm27')){e.preventDefault();if(window.RM27Sections&&window.RM27Sections.focus)window.RM27Sections.focus(txo.dataset.txopen);return go('transactions');}
   const el=t.closest('[data-drill],[data-agent],[data-legacy],[data-go],[data-daily],[data-outreach],[data-done],[data-qa],[data-complete],[data-act],[data-export],[data-print],[data-dirplan]');
   if(!el||!el.closest('.rm27'))return;
   if(el.matches('a'))e.preventDefault();
@@ -1011,7 +1052,7 @@ async function onClick(e){
   if(el.dataset.legacy){closeDrawer();return window.switchTab(el.dataset.legacy);}
   if(el.dataset.go)return go(el.dataset.go);
   if(el.dataset.daily!==undefined){dailyFilter='';go('today');if(el.dataset.daily==='prospecting')setTimeout(()=>{const p=document.getElementById('rm27Prospecting');if(p)p.scrollIntoView();},50);return;}
-  if(el.dataset.act==='reload'){S.loaded=false;return render(current);}
+  if(el.dataset.act==='reload'){S.loaded=false;S.forceMaint=true;return render(current);}
   if(el.dataset.export!==undefined)return exportCsv();
   if(el.dataset.print!==undefined)return window.print();
   if(el.dataset.dirplan!==undefined){F.plan='';F.active='current';go('directory');return;}
