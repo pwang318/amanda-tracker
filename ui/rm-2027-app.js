@@ -887,7 +887,7 @@ function vToday(){
   const t=todayISO(),wl=worklist(S.scope==='team'?null:EMP).filter(i=>i.due<=Act.addBusinessDays(t,2)||i.g==='emergency'||i.g==='critical'||i.g==='promotion');
   const dueNow=wl.filter(i=>i.due<=t&&i.g!=='weekly').length, cold=S.data.coldToday?S.data.coldToday.length:null;
   const sec=x=>{const items=wl.filter(i=>x.groups.includes(i.g));if(!items.length)return '';
-    return '<details class="grp tsec t-'+x.id+'"'+(items.length<=8||x.id==='commit'||x.id==='recovery'?' open':'')+'><summary><span class="ic">'+(ICON[x.groups[0]]||ICON.other)+'</span>'+esc(x.label)+'<span class="n">'+items.length+'</span></summary><p class="purpose">'+esc(x.purpose)+' <span class="donewhen">'+esc(x.done)+'</span></p>'+items.map(taskRow).join('')+'</details>';};
+    return '<details class="grp tsec t-'+x.id+'"'+(items.length<=8||x.id==='commit'||x.id==='recovery'?' open':'')+'><summary><span class="ic">'+(ICON[x.groups[0]]||ICON.other)+'</span>'+esc(x.label)+'<span class="n">'+items.length+'</span></summary><p class="purpose">'+esc(x.purpose)+'</p>'+items.map(taskRow).join('')+'</details>';};
   const body=TODAY_SECTIONS.map(sec).join('');
   return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':'')+
