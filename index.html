@@ -5474,145 +5474,34 @@ async function getReferralCredit(name){
   }catch(e){return 0;}
 }
 async function logActivity(){
-  let agentName=document.getElementById("agentInput").value.trim();
-  const activityType=document.getElementById("activityType").value;
-  if(DIRECTOR_LEADERSHIP_TYPES.indexOf(activityType)>=0&&!agentName)agentName="RM Team";
-  const date=document.getElementById("activityDate").value;
-  const outcome=document.getElementById("activityOutcome").value;
-  const followupDate=document.getElementById("followupDate").value||null;
-  const contactMethod=document.getElementById("activityContactMethod")?document.getElementById("activityContactMethod").value:"Call";
-  let notes=document.getElementById("activityNotes").value.trim()||null;
-  const referredBy=document.getElementById("referredByInput")?document.getElementById("referredByInput").value.trim():"";
-  if(referredBy&&(activityType==="Cold Calls"||activityType==="New Realtor Meeting")){
-    notes="🌾 Referred by: "+referredBy+(notes?" — "+notes:"");
-  }
+  // Phase 2: the saving rules live in ui/rm-log-service-2027.js (RM27Log.save). This reads the form and shows the result.
+  const $v=id=>{const e=document.getElementById(id);return e?e.value:"";};
   clearLogErrorBanner();
-  if(!agentName){
-    toast("Please enter an agent name.","error");
-    return;
-  }
-  if(!date){
-    toast("Please select a date.","error");
-    return;
-  }
-  if(!outcome){
-    toast("Outcome is required before saving.","error");
-    return;
-  }
-  if(outcome==="Requires follow-up"&&!followupDate){
-    toast("Set a follow-up date when outcome is 'Requires follow-up'.","error");
-    return;
-  }
-  if(activityType==="New Realtor Meeting"&&/^(Meeting Held|Positive)$/i.test(outcome)&&!document.getElementById("activityNotes").value.trim()){toast("Add a brief note about the meeting.","error");return;}
-  if(outcome==="Meeting Scheduled"&&!followupDate){
-    toast("Add the date it’s scheduled for so the tracker records the meeting.","error");
-    return;
-  }
-  if(outcome==="Needs manager attention"&&countWords(notes)<MIN_NOTE_WORDS){
-    toast("Explain what's being escalated — minimum "+MIN_NOTE_WORDS+" words.","error");
-    return;
-  }
-  if(outcome!=="Meeting Scheduled"&&NOTES_REQUIRED_TYPES.indexOf(activityType)>=0&&countWords(notes)<MIN_NOTE_WORDS){
-    toast(activityType+" needs detailed notes — minimum "+MIN_NOTE_WORDS+" words.","error");
-    return;
-  }
-  if(NOTES_MANDATORY_NO_MIN.indexOf(activityType)>=0&&countWords(notes)<1){
-    toast(activityType+" needs a note before saving — e.g. left VM, texted, double-dialed.","error");
-    return;
-  }
-  const rmAttendees=[document.getElementById("activityRmAmanda")?.checked?"Amanda":"",document.getElementById("activityRmNyny")?.checked?"Nyny":""].filter(Boolean);
-  if(!rmAttendees.length){toast("Select at least one RM involved.","error");return;}
-  const activityOwner=rmAttendees.length===1?rmAttendees[0]:(document.getElementById("activityOwner")?.value||rmAttendees[0]);
-  const meetingFocus=document.getElementById("meetingFocus")?.value||"";
-  const meetingCompany=(document.getElementById("v333BuilderCompany")?.value||"").trim();
-  const meetingCategory=(document.getElementById("v334StrategicCategory")?.value||"").trim();
-  const lpAttendee=(document.getElementById("activityLpAttendee")?.value||"").trim();
-  const nextStepOwner=(document.getElementById("activityNextStepOwner")?.value||"").trim();
-  if((followupDate||outcome==="Requires follow-up"||outcome==="Meeting Scheduled")&&!nextStepOwner){toast("Choose who owns the next step before saving.","error");return;}
-  try{
-    const resolved=await findAgentProfileByName(agentName);
-    if(resolved.ambiguous){toast("More than one contact matches. Open the correct profile from Contacts before logging.","error");return;}
-    if(resolved.exact)agentName=resolved.exact.agent_name;
-  }catch(e){
-    if(!isNetworkFailure(e)){toast("Could not verify the contact. Please retry before saving.","error");return;}
-    const aliases=Object.keys(amandaDisplayNames||{}).filter(key=>String(amandaDisplayNames[key]||'').trim().toLowerCase()===agentName.toLowerCase());
-    if(aliases.length>1){toast("Multiple contacts match this name. Reconnect before saving.","error");return;}
-    if(aliases.length===1)agentName=(agentNames||[]).find(n=>n.toLowerCase()===aliases[0])||aliases[0];
-  }
-  if(window._rmFullGateBusy)return;
-  window._rmFullGateBusy=true;
-  let gateOk=false;
-  try{gateOk=await wp37GatePartnerTouch(agentName,activityType,outcome,activityOwner,"full");}
-  finally{window._rmFullGateBusy=false;}
-  if(!gateOk)return;
-  const methodEmoji={Call:"☎️",Text:"📱",Email:"✉️","In Person":"🤝"}[contactMethod]||"☎️";
-  if(notes)notes=methodEmoji+" "+notes;
-  else if(contactMethod!=="Call")notes=methodEmoji;
-  notes=appendRmMeta(notes,activityOwner,meetingFocus,"",rmAttendees,lpAttendee?[lpAttendee]:[],nextStepOwner);
-  const isStrategicPartnerMeeting=activityType==="Strategic Partner Meeting"||meetingFocus==="Builder / Developer";
-  const isNewRealtorMeeting=activityType==="New Realtor Meeting"&&!isStrategicPartnerMeeting&&rmConfirmedHeldOutcome(outcome);
-  const intakeStates=isNewRealtorMeeting?getIntakeStates():null;
-  let intakeComplete=isNewRealtorMeeting?allIntakeDone(intakeStates):true;
-  if(isNewRealtorMeeting)window._rmLastMeetingProfileMissing=[];
+  const activityType=$v("activityType");
+  const entry={agent:$v("agentInput").trim(),type:activityType,date:$v("activityDate"),outcome:$v("activityOutcome"),followupDate:$v("followupDate")||null,
+    contactMethod:document.getElementById("activityContactMethod")?$v("activityContactMethod"):"Call",notes:$v("activityNotes"),referredBy:$v("referredByInput"),
+    rmAttendees:[document.getElementById("activityRmAmanda")?.checked?"Amanda":"",document.getElementById("activityRmNyny")?.checked?"Nyny":""].filter(Boolean),
+    owner:$v("activityOwner"),meetingFocus:$v("meetingFocus"),company:$v("v333BuilderCompany"),category:$v("v334StrategicCategory"),lp:$v("activityLpAttendee"),nextStepOwner:$v("activityNextStepOwner"),
+    intakeStates:activityType==="New Realtor Meeting"?getIntakeStates():null};
+  if(!window.RM27Log){toast("The save service did not load. Refresh the page.","error");return;}
   const btn=document.getElementById("logBtn");
   if(btn.disabled)return;
-  btn.disabled=true;btn.textContent="Checking...";
-  try{
-    const existing=await sbFetch("amanda_activities?agent_name=ilike."+encodeURIComponent(agentName)+"&act_type=eq."+encodeURIComponent(activityType)+"&act_date=eq."+date+"&limit=1");
-    if(existing.length>0){
-      const proceed=confirm("⚠️ "+activityType+" is already logged for "+agentName+" on "+date+".\n\nIf this is the SAME meeting, cancel and edit the existing record to add RM/LP attendees instead of creating a duplicate.\n\nLog a separate activity anyway?");
-      if(!proceed){btn.disabled=false;btn.textContent="Log activity";return;}
-    }
-  }catch(e){
-    console.warn("Duplicate check failed (non-critical):",e);
+  let r;
+  try{btn.disabled=true;btn.textContent="Saving...";r=await window.RM27Log.save(entry,{gate:"full"});}
+  finally{btn.disabled=false;if(!openIntake)btn.textContent="Log activity";}
+  if(r.silent)return;
+  if(r.banner)showLogErrorBanner(r.banner);
+  if(!r.ok&&!r.partial){toast(r.message,"error");return;}
+  if(r.partial){toast(r.message,"warning",8000);document.getElementById("agentInput").value="";document.getElementById("activityNotes").value="";return;}
+  if(r.queued){
+      document.getElementById("agentInput").value="";
+      document.getElementById("activityType").selectedIndex=0;
+      document.getElementById("activityDate").value=today();
+      document.getElementById("activityOutcome").value="";
+      document.getElementById("activityNotes").value="";
+      if(document.getElementById("activityRmAmanda"))document.getElementById("activityRmAmanda").checked=true;if(document.getElementById("activityRmNyny"))document.getElementById("activityRmNyny").checked=false;if(document.getElementById("activityLpAttendee"))document.getElementById("activityLpAttendee").value="";if(document.getElementById("activityNextStepOwner"))document.getElementById("activityNextStepOwner").value="";syncActivityParticipants();updateActivityRelationshipOwnerHint("");
+      toast(r.message,"success",4000);return;
   }
-  let finalNotes=notes;
-  if(isNewRealtorMeeting){
-    finalNotes=intakeComplete?(notes?COMPLETE_TAG+"\n\n"+notes:COMPLETE_TAG):buildPendingNotes(intakeStates,notes);
-  }
-  btn.textContent="Saving...";
-  let activityWasSaved=false;
-  try{
-    const inserted=await sbFetch("amanda_activities",{method:"POST",body:JSON.stringify({agent_name:agentName,act_type:activityType,act_date:date,outcome,follow_up_date:followupDate,notes:finalNotes})});
-    activityWasSaved=true;
-    const insertedRow=inserted&&inserted[0]?inserted[0]:null;
-    await clearOldFollowups(agentName,insertedRow&&insertedRow.id);
-    await completeActiveFlagAfterActivity(agentName);
-    await rmSmartUpdateNurtureCadence(agentName,outcome,date,followupDate);
-    if(isStrategicPartnerMeeting&&typeof rmSmartEnsureStrategicProfile==="function"){
-      try{await rmSmartEnsureStrategicProfile(agentName,{category:meetingCategory||(meetingFocus==="Builder / Developer"?"Builder / Developer":"Other"),brokerage:meetingCompany,meetingDate:(outcome==="Meeting Scheduled"?followupDate:date),held:rmConfirmedHeldOutcome(outcome),lp:lpAttendee});}
-      catch(e){console.warn("v332 strategic profile bridge",e);toast("Meeting saved, but the strategic relationship profile still needs attention.","warning",4500);}
-    }
-    if(outcome==="Meeting Scheduled"&&!isStrategicPartnerMeeting&&typeof rmSmartPromoteScheduledProspect==="function"){
-      try{await rmSmartPromoteScheduledProspect(agentName,{meetingDate:followupDate,source:"Log Activity",activityType:activityType,activityOwner:activityOwner,lp:lpAttendee});}
-      catch(e){console.warn("v330 scheduled-meeting profile bridge",e);toast("Activity saved, but the contact profile still needs attention.","warning",4500);}
-    }
-    if(isNewRealtorMeeting){
-      try{
-        const prospectRows=await sbFetch("outreach_prospects?agent_name=ilike."+encodeURIComponent(agentName)+"&select=id,status&limit=50").catch(()=>[]);
-        for(const pr of (prospectRows||[])){
-          await sbFetch("outreach_prospects?id=eq."+encodeURIComponent(pr.id),{method:"PATCH",prefer:"return=minimal",body:JSON.stringify({status:"Converted",follow_up_date:null})}).catch(()=>{});
-        }
-      }catch(e){console.warn("Could not convert prospect lifecycle after New Realtor Meeting:",e);}
-      if(typeof rmSmartPromoteHeldMeeting==="function"){
-        try{await rmSmartPromoteHeldMeeting(agentName,{meetingDate:date,activityOwner:activityOwner,lp:lpAttendee});}
-        catch(e){console.warn("v330 held-meeting profile bridge",e);window._rmLastMeetingProfileMissing=["contact profile"]; }
-      }
-      if(intakeComplete&&typeof rmSmartRequireMeetingProfile==="function"){
-        let profileReady=false;
-        try{profileReady=await rmSmartRequireMeetingProfile(agentName,{activityOwner:activityOwner});}
-        catch(e){
-          console.warn("Meeting activity saved; profile verification failed after the primary save:",e);
-          window._rmLastMeetingProfileMissing=["contact profile"];
-        }
-        if(!profileReady){
-          intakeComplete=false;
-          if(intakeStates)intakeStates.intakeContactConfirm=false;
-          finalNotes=buildPendingNotes(intakeStates,notes);
-          if(insertedRow&&insertedRow.id)await sbFetch("amanda_activities?id=eq."+encodeURIComponent(insertedRow.id),{method:"PATCH",prefer:"return=minimal",body:JSON.stringify({notes:finalNotes,edited_at:new Date().toISOString()})}).catch(e=>console.warn("Could not mark saved meeting checklist pending:",e));
-        }
-      }
-    }
     document.getElementById("agentInput").value="";
     document.getElementById("activityType").selectedIndex=0;
     document.getElementById("activityDate").value=today();
@@ -5626,50 +5515,17 @@ async function logActivity(){
     document.getElementById("personalNotesReminder").style.display="none";
     updateNotesRequirementHint();
     vibrateSaved();
-    if(isNewRealtorMeeting){
-      const needsAttention=!intakeComplete||((window._rmLastMeetingProfileMissing||[]).length>0);
-      const message="Meeting saved for "+properCase(agentName)+(needsAttention?". Contact details or checklist items still need attention.":".");
-      toast(message,needsAttention?"warning":"success",needsAttention?5500:4000);
-      openIntake=null;
-      resetIntakeChecklist();
-    }else{
-      if(outcome==="Meeting Scheduled")toast("YES! Meeting booked with "+properCase(agentName)+"! Go get them!","success",5000);
-      else toast("Logged successfully","success");
-      resetIntakeChecklist();
-    }
-    applyLockState();
-    initAutocomplete();
-    await rmRefreshAfterMutation("activity saved");
-  }catch(e){
-    const msg=e.message||"Unknown error";
-    console.error("Log error:",e);
-    if(activityWasSaved){
-      toast("Activity saved. A follow-up update or refresh failed. Do not save again; check Activity Feed and refresh.","warning",8000);
-      document.getElementById("agentInput").value="";
-      document.getElementById("activityNotes").value="";
-    }else if(isNetworkFailure(e)&&!isNewRealtorMeeting){
-      queueOffline(agentName,activityType,date,outcome,finalNotes,followupDate);
-      document.getElementById("agentInput").value="";
-      document.getElementById("activityType").selectedIndex=0;
-      document.getElementById("activityDate").value=today();
-      document.getElementById("activityOutcome").value="";
-      document.getElementById("activityNotes").value="";
-      if(document.getElementById("activityRmAmanda"))document.getElementById("activityRmAmanda").checked=true;if(document.getElementById("activityRmNyny"))document.getElementById("activityRmNyny").checked=false;if(document.getElementById("activityLpAttendee"))document.getElementById("activityLpAttendee").value="";if(document.getElementById("activityNextStepOwner"))document.getElementById("activityNextStepOwner").value="";syncActivityParticipants();updateActivityRelationshipOwnerHint("");
-      toast("No connection — saved offline, will sync automatically ✓","success",4000);
-    }else if(msg.includes("permission")||msg.includes("policy")||msg.includes("RLS")){
-      showLogErrorBanner("Write permission denied – check RLS policy on amanda_activities table");
-      toast("Save failed: Permission denied (RLS policy).","error");
-    }else if(msg.includes("401")||msg.includes("403")){
-      showLogErrorBanner("Authentication failed – may need to whitelist Supabase domain");
-      toast("Save failed: Auth error. Contact IT.","error");
-    }else{
-      toast("Save failed: "+msg,"error");
-    }
+  if(r.isNewRealtorMeeting){
+    toast(r.message,r.level,r.level==="warning"?5500:4000);
+    openIntake=null;
+    resetIntakeChecklist();
+  }else{
+    toast(r.message,"success",r.outcome==="Meeting Scheduled"?5000:undefined);
+    resetIntakeChecklist();
   }
-  finally{
-    btn.disabled=false;
-    if(!openIntake)btn.textContent="Log activity";
-  }
+  applyLockState();
+  initAutocomplete();
+  try{await rmRefreshAfterMutation("activity saved");}catch(e){toast("Activity saved. A follow-up update or refresh failed. Do not save again; check Activity Feed and refresh.","warning",8000);}
 }
 async function loadFollowups(){/* Screen replaced by Activity History / Today's Work. */}
 
@@ -19961,6 +19817,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <link rel="stylesheet" href="./ui/rm-workspace-sections-2027.css?v=20261218-ws1">
 <script defer src="./ui/rm-workspace-sections-2027.js?v=20261218-ws2"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261218-te1"></script>
+<script defer src="./ui/rm-log-service-2027.js?v=20261219-ls1"></script>
 <script defer src="./ui/rm-2027-app.js?v=20261219-ws3"></script>
 </body>
 <style id="rm-daily-path-style-v1">
