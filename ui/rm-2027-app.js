@@ -58,20 +58,8 @@ const SOURCES={
   snapshots:()=>api('rm_monthly_snapshots?select=*&order=month.desc&limit=24'),
   tierMoves:()=>api('tier_migrations?select=*&order=migration_date.desc.nullslast&limit=200'),
   newRealtor:()=>all('amanda_activities?act_type=in.(New%20Realtor%20Meeting,Break%20Breads,Break%20Bread,Business%20Planning,Team%20Meeting,Strategic%20Partner%20Meeting,Partner%20Meeting,Co-hosted%20Event,Retention%20Meeting)&act_date=gte.2026-10-01&select=id,agent_name,act_type,act_date,outcome'),
-  morning:async()=>{
-    // Use the Today board's own open-work list and transaction outcome checks.
-    if(typeof window.rmReadOpenTransactionCalls!=='function'||typeof window.rmRefreshExecutionCoaching!=='function')throw new Error('Today board worklist is not available');
-    // Wait for the Today board's fully verified list; a partial one would show work as missing.
-    const fresh=()=>window.rmExecOpenWork&&window.rmExecOpenWork.date===todayISO()&&window.rmExecOpenWork.loaded;
-    const done=()=>fresh()&&window.rmExecOpenWork.complete;
-    if(!fresh()){try{await window.rmRefreshExecutionCoaching();}catch(e){}}
-    // Brief wait for the verified list on first load; after that the 'rm-exec-open-work' listener updates the page when it arrives.
-    for(let i=0;i<(window.rmExecOpenWork?0:40)&&!done();i++)await new Promise(r=>setTimeout(r,250));
-    if(!fresh())throw new Error('Today board worklist did not load');
-    const tx=await window.rmReadOpenTransactionCalls();
-    let react=null;try{if(window.rmReactivation&&typeof window.rmReactivation.load==='function'){const st=await window.rmReactivation.load();if(st&&st.loaded&&!st.error)react=st.rows;}}catch(e){}
-    return {exec:window.rmExecOpenWork,tx,react};
-  },
+  // Today's Work engine (ui/rm-today-engine-2027.js): computed from the shared records, independent of the old Today board.
+  morning:async()=>{if(!window.RM27Today)throw new Error('Today engine not loaded');const r=await window.RM27Today.load(true);if(!r.exec.loaded)throw new Error('Today worklists did not load: '+r.exec.warnings.join(', '));return r;},
   recentActs:()=>all('amanda_activities?act_date=gte.'+new Date(Date.now()-120*864e5).toISOString().slice(0,10)+'&act_type=neq.Cold%20Calls&select=agent_name,act_date'),
   targets:()=>api('rm_tier_targets?select=*'),
   tierPortfolio:()=>all('rm2027_tier_portfolio?select=*'),
@@ -1099,7 +1087,8 @@ function boot(){
   load().then(()=>{updateBadge();});
   setInterval(()=>{if(document.visibilityState==='visible'&&!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus')){load(true).then(rerender);}},5*60*1000);
 }
-let execTimer=0;window.addEventListener('rm-exec-open-work',()=>{clearTimeout(execTimer);execTimer=setTimeout(async()=>{if(!S.loaded||!window.rmExecOpenWork)return;try{S.data.morning={exec:window.rmExecOpenWork,tx:await window.rmReadOpenTransactionCalls()};S.err.morning=null;}catch(e){}if(current==='home'||current==='daily')rerender();else updateBadge();},400);});
+// Today's Work refreshes from its own engine; a save anywhere reloads it.
+let execTimer=0;['rm-transaction-saved','rm-exec-open-work'].forEach(ev=>window.addEventListener(ev,()=>{clearTimeout(execTimer);execTimer=setTimeout(async()=>{if(!S.loaded||!window.RM27Today)return;try{S.data.morning=await window.RM27Today.load(true);S.err.morning=null;}catch(e){}if(['today','home','daily'].includes(current))rerender();else updateBadge();},600);}));
 window.RM2027={load,state:S,go,openProfile,openOutreach,worklist,riskTable};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,0));else setTimeout(boot,0);
 })();

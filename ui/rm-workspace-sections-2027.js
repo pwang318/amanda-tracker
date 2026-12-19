@@ -334,7 +334,14 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // Old links to the separate import page now open the Transactions section.
 (function redirectImportPage(){let n=0;const t=setInterval(()=>{const f=window.rmTxnImportShow;if(typeof f==='function'&&!f.__rm27&&window.RM2027){const w=function(){if(importNode&&window.RM2027)return window.RM2027.go('transactions');return f.apply(this,arguments);};w.__rm27=true;window.rmTxnImportShow=w;clearInterval(t);}else if(++n>80)clearInterval(t);},250);})();
 
+// Open transaction calls for Today's Work: every agent side on the latest uploaded report without recorded outreach.
+async function openTransactionCalls(){
+  if(!T.groups||!T.loadedAt||Date.now()-new Date(T.loadedAt).getTime()>45000)await loadTxn();
+  const out=[];(T.groups||[]).forEach(g=>{if(!g.inLatest)return;['Buyer','Listing'].forEach(k=>{const s=g.sides[k],st=sideState(s);if(st.needed&&!st.recorded)out.push({kind:g.ms==='ctc'?'ctc':'contract',agent:proper(s.name),role:k,client:g.client,property:g.property,closeDate:g.close,id:g.id});});});
+  return out;
+}
 window.RM27Sections={transactions:vTransactions,activity:vActivity,datahub:vDataHub,
+  openTransactionCalls,
   focus:q=>{T.q=clean(q);T.filter='all';T.type='all';T.limit=40;T.autoOpen=true;},
   _test:{waText,txnState,outcomeLabel,phoneFmt,loadTxn,contactKind,workKind,state:T,act:A,buildNotes}};
 })();

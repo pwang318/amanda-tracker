@@ -1,0 +1,33 @@
+// Today engine: the ported 4-week campaign rule must match the original (V462) exactly, and the
+// follow-up / ownership / system-row rules must behave as before.
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const E=require('../ui/rm-today-engine-2027.js');
+const html=fs.readFileSync(__dirname+'/../index.html','utf8');
+const m=html.match(/<script id="rm-v462-morning-export">([\s\S]*?)<\/script>/);
+if(m){ // differential check while the original still exists (removed in Phase 4)
+  const src=m[1],start=src.indexOf('const key='),end=src.indexOf('function row(');
+  const ctx={window:{}};vm.createContext(ctx);vm.runInContext(src.slice(start,end)+';this.cw=completedWeeks;',ctx);
+  let seed=7;const rnd=n=>{seed=(seed*1103515245+12345)%2147483648;return seed%n;};
+  const add=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10);};
+  const long='Talked through the market and next steps for their buyers this coming month together';
+  for(let t=0;t<400;t++){const meet=add('2026-10-01',rnd(60)),acts=[];const k=rnd(7);
+    for(let i=0;i<k;i++){const tag=rnd(4)===0?'[4-WEEK CONVERSION W'+(1+rnd(4))+'] ':'';acts.push({agent_name:rnd(5)?'Pat Sample':'Other Person',act_type:rnd(3)?'New Agent Follow-up':'Agent Talk-to',act_date:add(meet,rnd(40)-3),created_at:'2026-01-01T00:00:0'+i,notes:tag+(rnd(2)?long:'short note')});}
+    assert.deepStrictEqual(Array.from(E.rules.completedWeeks(acts,'Pat Sample',meet)),Array.from(ctx.cw(acts,'Pat Sample',meet)),'case '+t);}
+}
+const R=E.rules;
+assert.strictEqual(R.amandaAllowed('A',{tier:'C'},{}),true);
+assert.strictEqual(R.amandaAllowed('A',{tier:'B'},{}),false);
+assert.strictEqual(R.amandaAllowed('A',{tier:'B'},{a:'Amanda'}),true,'assignment to Amanda wins');
+assert.strictEqual(R.amandaAllowed('A',{tier:'C',do_not_contact:true},{a:'Amanda'}),false);
+assert.strictEqual(R.amandaAllowed('A',{relationship_type:'strategic_partner'},{}),false);
+assert.strictEqual(R.systemActivity({act_type:'Tuesday Call Plan Snapshot'}),true);
+assert.strictEqual(R.systemActivity({act_type:'Agent Talk-to',notes:'x'}),false);
+const day='2026-12-18';
+const out=R.compute(day,{profiles:[{agent_name:'Cee Agent',tier:'C',phone:'1',email:'e'},{agent_name:'Bee Agent',tier:'B',phone:'1',email:'e'},{agent_name:'New Agent',tier:'',phone:'1',email:'e'}],assignments:[],
+  followups:[{agent_name:'Cee Agent',act_type:'Agent Talk-to',follow_up_date:'2026-12-18',notes:'call back'},{agent_name:'Bee Agent',act_type:'Agent Talk-to',follow_up_date:'2026-12-18',notes:'x'},
+    {agent_name:'Cee Agent',act_type:'Tuesday Call Plan Snapshot',follow_up_date:'2026-12-10',notes:''},{agent_name:'Cee Agent',act_type:'Cold Calls',follow_up_date:'2026-12-18',notes:''}],
+  meetings:[{agent_name:'New Agent',act_date:'2026-12-04'}],campaignActs:[],queue:[{id:1,agent_name:'Cee Agent',activity_type:'Reconnect Outreach',work_date:'2026-12-01',reason:'r'}],recentActs:[]});
+assert.deepStrictEqual(out.dueToday.map(q=>q.agent_name+'|'+q.activity_type),['Cee Agent|Follow-up'],'B-tier and system rows excluded');
+assert.deepStrictEqual(out.review.map(q=>q.agent_name+'|'+q.activity_type+'|'+q.work_date),['New Agent|4-Week Campaign|2026-12-11'],'week 1 of the campaign is due 7 days after the meeting');
+assert.strictEqual(out.overdue.length,0,'saved outreach before 2026-12-07 is not resurfaced');
+console.log('PASS Today engine: campaign rule identical to original on 400 generated cases, ownership, system rows and follow-ups');
