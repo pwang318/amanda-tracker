@@ -2,14 +2,14 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync('index.html','utf8');
 function match(re,label){const m=html.match(re);assert(m,label+' missing');return m[0]}
-const tuesday=match(/<script id="rm-v312-clean-tuesday-js">[\s\S]*?<\/script>/,'Tuesday implementation');
+const tuesday='<script>'+fs.readFileSync('ui/rm-tuesday-2027.js','utf8')+'</script>'; // Tuesday Updates moved to Today's Work (phase 3)
 const portfolio=match(/<script id="rm-v440-portfolio-today-flow">[\s\S]*?<\/script>/,'Amanda portfolio');
 const detail=match(/<script id="rm-v442-portfolio-today-drawer">[\s\S]*?<\/script>/,'flag detail');
 for(const [id,block] of [['Tuesday',tuesday],['Portfolio',portfolio],['Flag detail',detail]]){
  const source=block.replace(/^<script[^>]*>/,'').replace(/<\/script>$/,'');
  new vm.Script(source,{filename:id+'.js'});
 }
-assert(tuesday.includes("displayRows.filter(r=>!noCall(listingClass(r))&&!done(r,S))"),'Completed or cleared Tuesday work must be absent from outstanding rows');
+assert(tuesday.includes("displayRows.filter(r=>!noCall(listingClass(r,S))&&!done(r,S))"),'Completed or cleared Tuesday work must be absent from outstanding rows');
 assert(tuesday.includes("complete=displayRows.filter"),'Tuesday completed counts must be retained for reporting');
 assert(tuesday.includes("rowMatchKey(a)===mk"),'Tuesday completion must match stable transaction identity');
 assert(portfolio.includes("r.owner!=='Amanda'"),'Weekly work must count Amanda-owned relationships only');

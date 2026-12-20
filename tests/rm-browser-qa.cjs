@@ -144,7 +144,7 @@ async function setup(page){
   for(const title of ['New contract calls','CTC calls','Tuesday transaction updates','4-week campaigns','Daily prospecting','Relationship protection','Growth opportunities','Referral handoffs','Overdue commitments','Meetings held today'])assert(titles.some(x=>x.includes(title)),'Missing tile '+title);
   async function home(){await page.evaluate(()=>window.switchTab('week'));const back=page.locator('#execBack');if(await back.isVisible())await back.click();await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});}
   async function tile(label){await home();await page.locator('#execCategoryGrid button').filter({hasText:label}).click();}
-  await tile('Tuesday transaction updates');await page.locator('#view-tuesday').waitFor({state:'visible',timeout:15000});
+  await tile('Tuesday transaction updates');await page.locator('#rm27Tuesday').waitFor({state:'visible',timeout:15000});assert.equal(await page.locator('#rm27Tuesday').evaluate(e=>e.open),true,'Tuesday updates open inside Today\'s Work');
   for(const label of ['New contract calls','CTC calls']){await tile(label);await page.locator('#execWhatsAppTemplate').waitFor({state:'visible'});await page.locator('#execWaClose').click();}
   for(const label of ['4-week campaigns','Overdue commitments','Meetings held today']){await tile(label);await page.locator('#execDetailArea').waitFor({state:'visible'});assert((await page.locator('#execDetailTitle').innerText()).length>0);await page.locator('#execBack').click();}
   await tile('Meetings held today');

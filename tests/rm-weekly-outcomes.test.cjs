@@ -42,18 +42,14 @@ const read=new Function('iso','sbFetch',txnCode+'return rmReadLatestTransactions
  console.log('PASS transaction latest-batch, duplicate, role, correct agent, placeholder and both-side completion fixtures');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
-// Background refreshes preserve existing Tuesday cards and unsaved selections.
-const refreshHtml=fs.readFileSync('index.html','utf8');
-const tuesday=refreshHtml.slice(refreshHtml.indexOf('let rmV319RenderSeq=0,'),refreshHtml.indexOf('if(!window.__rmTuesdayAutoRefresh)'));
-(async()=>{
- let paints=0,reads=0,dirty=false,next={rows:[{id:1}]};const host={querySelector:s=>s==='[data-class-dirty]'?(dirty?{}:null):{},contains:()=>false,classList:{contains:()=>true,add:()=>{}},innerHTML:''};
- const ctx={document:{getElementById:()=>host,activeElement:{}},state:async()=>{reads++;return next},renderCurrent:()=>paints++,S:{},console};
- const run=vm.runInNewContext(tuesday+';render',ctx);
- await Promise.all([run(),run()]);assert.equal(reads,1);assert.equal(paints,1);
- await run();assert.equal(paints,1);
- next={rows:[{id:2}]};dirty=true;await run();assert.equal(paints,1);
- dirty=false;await run();assert.equal(paints,2);
+// Background refreshes preserve an update Amanda is typing on the Tuesday card (ui/rm-tuesday-2027.js).
+{
+ const src=fs.readFileSync('ui/rm-tuesday-2027.js','utf8');
+ assert(src.includes("if(b&&(force||!drafting()))b.innerHTML=cardBody(VM);"),'background repaint skips an open draft');
+ assert(src.includes("async function refresh(force){try{await load(force);}catch(e){VM={error:e.message,open:[]};}paint(false);}"),'refresh never forces over a draft');
+ assert(/async function load\(force\)\{if\(loading\)return loading;/.test(src),'concurrent refreshes share one read');
+ const refreshHtml=fs.readFileSync('index.html','utf8');
  assert(refreshHtml.includes('setInterval(()=>refresh(false),120000)'));
  console.log('PASS RM quiet refresh and Tuesday draft preservation');
-})().catch(err=>{console.error(err);process.exitCode=1});
+}
 require('./rm-operating-plan.test.cjs');

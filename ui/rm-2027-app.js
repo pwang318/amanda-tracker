@@ -196,6 +196,7 @@ async function render(k){
   if(!fn){host.innerHTML='<p class="err">This section did not load. Refresh the page.</p>';return;}
   let out;try{out=await fn();}catch(e){out='<p class="err">This section could not load — '+esc(e.message)+'</p>';}
   host.innerHTML=out;
+  if(k==='today'&&window.RM27Tuesday&&S.scope!=='team')window.RM27Tuesday.refresh(false);
   updateBadge();
 }
 function rerender(){if(TABS.some(t=>t[0]===current)&&document.getElementById('view-'+VIEW(current)).classList.contains('active'))render(current);updateBadge();}
@@ -891,7 +892,7 @@ function vToday(){
   const body=TODAY_SECTIONS.map(sec).join('');
   return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':'')+
-   '<div class="card">'+(S.scope==='team'?'':coreStatus(wl))+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
+   '<div class="card">'+(S.scope==='team'?'':coreStatus(wl))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ cold-call attempts'+(cold==null?'':' · '+cold+' logged today')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="week">Open Today board</button><button class="btn ghost sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['week','tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>'+
    (S.err.sync?'<p class="warn">Recovery cases could not be refreshed. <button class="lnk" data-act="reload">Try again</button></p>':'')+freshLine();
