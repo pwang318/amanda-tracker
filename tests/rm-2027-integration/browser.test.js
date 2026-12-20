@@ -47,7 +47,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   const secOrder=await p.$$eval('#view-rm27today details.tsec',d=>d.map(x=>x.className.match(/t-(\w+)/)[1]));
   const want=['recovery','commit','retention','promotion','newdev','outreach'];
   check("Today's Work sections follow the priority order",secOrder.length>0&&secOrder.every((x,i)=>i===0||want.indexOf(x)>want.indexOf(secOrder[i-1])),secOrder.join(','));
-  check("every Today's Work section states purpose and completion criteria",await p.$$eval('#view-rm27today details.tsec',d=>d.every(x=>/Done when/.test(x.textContent)&&x.querySelector('.purpose'))));
+  check("Today's Work sections have no description or 'Done when' lines",await p.$$eval('#view-rm27today details.tsec',d=>d.every(x=>!/Done when/.test(x.textContent)&&!x.querySelector('.purpose'))));
   check('Today board worklist loads into Daily Work',await p.evaluate(()=>{const M=window.RM2027.state.data.morning;return !window.RM2027.state.err.morning&&!!M&&!!M.exec&&M.exec.loaded&&Array.isArray(M.tx.calls);}));
   check('core call status always visible (contracts, CTC, campaigns, follow-ups)',await p.evaluate(()=>{const t=(document.querySelector('#view-rm27today .corestat')||{}).innerText||'';return /New contract calls/.test(t)&&/CTC calls/.test(t)&&/4-week campaigns/.test(t)&&/Follow-ups/.test(t);}));
   check('row buttons act on that agent (no generic Today board jump except transaction calls)',await p.evaluate(()=>[...document.querySelectorAll('.rm27 .task')].every(r=>!r.querySelector('[data-legacy]')||r.classList.contains('g-transaction'))));
