@@ -197,6 +197,8 @@ async function render(k){
   let out;try{out=await fn();}catch(e){out='<p class="err">This section could not load — '+esc(e.message)+'</p>';}
   host.innerHTML=out;
   if(k==='today'&&window.RM27Tuesday&&S.scope!=='team')window.RM27Tuesday.refresh(false);
+  if(k==='portfolio'&&window.RM27Reconnect&&window.__rm27OpenReconnect){window.__rm27OpenReconnect=false;window.RM27Reconnect.refresh();setTimeout(()=>{const r=document.getElementById('rm27Reconnect');if(r)r.scrollIntoView({block:'start',behavior:'smooth'});},300);}
+  else if(k==='portfolio'&&window.RM27Reconnect&&window.RM27Reconnect.state.loaded)window.RM27Reconnect.paint(true);
   updateBadge();
 }
 function rerender(){if(TABS.some(t=>t[0]===current)&&document.getElementById('view-'+VIEW(current)).classList.contains('active'))render(current);updateBadge();}
@@ -1013,6 +1015,7 @@ function vPortfolio(){
   const ret=vRetention(),retBody=ret.slice(ret.indexOf('</section>')+10);
   const dir=vDirectory(),dirBody=dir.slice(dir.indexOf('</section>')+10);
   return '<section class="hero slim"><div><h2>Realtor Relationships</h2></div>'+scopeToggle()+'</section>'+
+   (S.scope==='team'||!window.RM27Reconnect?'':window.RM27Reconnect.html())+
    metricTiles()+'<div class="grid4" style="margin-top:10px">'+['needs_attention','critical','emergency','early_warning'].map(band).join('')+'</div>'+
    '<div id="rm27DirBody">'+dirBody+'</div>'+
    '<details class="card"'+(S.portOpen==='retention'?' open':'')+' data-psec="retention"><summary>Retention and recovery</summary>'+retBody+'</details>'+
