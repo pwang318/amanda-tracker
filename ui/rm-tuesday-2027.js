@@ -193,13 +193,13 @@ function cardBody(vm){
 function html(){
   const vm=VM;const n=vm&&!vm.error?vm.open.length:0;
   const want=root.__rm27OpenTuesday;
-  return '<details class="g tue-card" id="rm27Tuesday"'+(n||want?' open':'')+'><summary><span>Tuesday listing-agent updates</span><span class="ct">'+(vm&&!vm.error?n:'…')+'</span></summary><div class="tue-body" id="rm27TuesdayBody">'+cardBody(vm)+'</div></details>';
+  return '<details class="grp tsec tue-card" id="rm27Tuesday"'+(n||want?' open':'')+'><summary><span class="ic">'+(root.RM2027&&root.RM2027.icon?root.RM2027.icon('weekly'):'')+'</span>Tuesday listing-agent updates<span class="n">'+(vm&&!vm.error?n:'…')+'</span></summary><div class="tue-body" id="rm27TuesdayBody">'+cardBody(vm)+'</div></details>';
 }
 // The old Today board reads this badge for its Tuesday tile.
 function syncBadge(){const badge=document.getElementById('rmV1TuesdayBadge');if(badge&&VM&&!VM.error){badge.textContent=String(VM.due);badge.title=VM.due+' outstanding listing-agent update'+(VM.due===1?'':'s')+' this week';try{root.dispatchEvent(new Event('rm-outstanding-changed'))}catch(e){}}}
 // Background refreshes never wipe an update or listing agent Amanda is typing.
 function drafting(){const f=document.querySelector('#rm27Tuesday .tue-form');return !!f&&([...f.querySelectorAll('input,textarea')].some(x=>String(x.value||'').trim()&&x.defaultValue!==x.value)||f.contains(document.activeElement));}
-function paint(force){syncBadge();const b=document.getElementById('rm27TuesdayBody');if(b&&(force||!drafting()))b.innerHTML=cardBody(VM);const c=document.querySelector('#rm27Tuesday .ct');if(c)c.textContent=VM&&!VM.error?VM.open.length:'…';}
+function paint(force){syncBadge();const b=document.getElementById('rm27TuesdayBody');if(b&&(force||!drafting()))b.innerHTML=cardBody(VM);const c=document.querySelector('#rm27Tuesday summary .n');if(c)c.textContent=VM&&!VM.error?VM.open.length:'…';}
 async function refresh(force){try{await load(force);}catch(e){VM={error:e.message,open:[]};}paint(false);}
 document.addEventListener('click',async e=>{
   const b=e.target.closest&&e.target.closest('[data-tueaction]');if(!b||!b.closest('#rm27Tuesday'))return;e.preventDefault();

@@ -1092,6 +1092,6 @@ function boot(){
 }
 // Today's Work refreshes from its own engine; a save anywhere reloads it.
 let execTimer=0;['rm-transaction-saved','rm-exec-open-work'].forEach(ev=>window.addEventListener(ev,()=>{clearTimeout(execTimer);execTimer=setTimeout(async()=>{if(!S.loaded||!window.RM27Today)return;try{S.data.morning=await window.RM27Today.load(true);S.err.morning=null;}catch(e){}if(['today','home','daily'].includes(current))rerender();else updateBadge();},600);}));
-window.RM2027={load,state:S,go,openProfile,openOutreach,worklist,riskTable};
+window.RM2027={load,state:S,go,openProfile,openOutreach,worklist,riskTable,icon:g=>ICON[g]||ICON.other};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,0));else setTimeout(boot,0);
 })();
