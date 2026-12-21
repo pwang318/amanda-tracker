@@ -197,6 +197,7 @@ async function render(k){
   let out;try{out=await fn();}catch(e){out='<p class="err">This section could not load — '+esc(e.message)+'</p>';}
   host.innerHTML=out;
   if(k==='today'&&window.RM27Tuesday&&S.scope!=='team')window.RM27Tuesday.refresh(false);
+  if(k==='portfolio'&&window.RM27Contacts){if(window.__rm27OpenContacts)window.RM27Contacts.finishOpen();else window.RM27Contacts.bind();}
   if(k==='portfolio'&&window.RM27Reconnect&&window.__rm27OpenReconnect){window.__rm27OpenReconnect=false;window.RM27Reconnect.refresh();setTimeout(()=>{const r=document.getElementById('rm27Reconnect');if(r)r.scrollIntoView({block:'start',behavior:'smooth'});},300);}
   else if(k==='portfolio'&&window.RM27Reconnect&&window.RM27Reconnect.state.loaded)window.RM27Reconnect.paint(true);
   updateBadge();
@@ -1016,6 +1017,7 @@ function vPortfolio(){
   const dir=vDirectory(),dirBody=dir.slice(dir.indexOf('</section>')+10);
   return '<section class="hero slim"><div><h2>Realtor Relationships</h2></div>'+scopeToggle()+'</section>'+
    (S.scope==='team'||!window.RM27Reconnect?'':window.RM27Reconnect.html())+
+   (window.RM27Contacts?window.RM27Contacts.html():'')+
    metricTiles()+'<div class="grid4" style="margin-top:10px">'+['needs_attention','critical','emergency','early_warning'].map(band).join('')+'</div>'+
    '<div id="rm27DirBody">'+dirBody+'</div>'+
    '<details class="card"'+(S.portOpen==='retention'?' open':'')+' data-psec="retention"><summary>Retention and recovery</summary>'+retBody+'</details>'+
@@ -1035,6 +1037,7 @@ async function onClick(e){
   const ge=t.closest('[data-goaledit]');if(ge&&ge.closest('.rm27')){e.preventDefault();return editGoal(ge.dataset.goaledit);}
   const gf=t.closest('[data-goalf]');if(gf&&gf.closest('.rm27')){e.preventDefault();const [tr,m]=gf.dataset.goalf.split(':');Object.assign(F,{q:'',tier:tr,risk:'',plan:'',lp:'',owner:S.scope==='team'?'':EMP,active:'current',cat:'',goal:m});return go('directory');}
   const txo=t.closest('[data-txopen]');if(txo&&txo.closest('.rm27')){e.preventDefault();if(window.RM27Sections&&window.RM27Sections.focus)window.RM27Sections.focus(txo.dataset.txopen);return go('transactions');}
+  if(t.closest('#rm27Contacts'))return;
   const el=t.closest('[data-drill],[data-agent],[data-legacy],[data-go],[data-daily],[data-outreach],[data-done],[data-qa],[data-complete],[data-act],[data-export],[data-print],[data-dirplan]');
   if(!el||!el.closest('.rm27'))return;
   if(el.matches('a'))e.preventDefault();

@@ -861,7 +861,7 @@ body.rm-director-route #view-daniel{display:block!important}
 @media(max-width:900px){#amandaRmScorecardBody>div[style*="repeat(3"]{grid-template-columns:1fr!important}#amandaRmScorecardBody div[style*="repeat(6"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
 <style id="v257-unified-ui-scorecard">
-html,body,button,input,select,textarea,#rmxApp,#view-week,#view-scorecard,#view-log,#view-portfolio,#view-pipeline,#view-growth,#view-learn,#view-feed,#view-history,#view-contacts,#view-daniel{
+html,body,button,input,select,textarea,#rmxApp,#view-week,#view-scorecard,#view-log,#view-portfolio,#view-pipeline,#view-growth,#view-learn,#view-feed,#view-history,#rm27Contacts,#view-daniel{
   font-family:var(--ui-font)!important;
 }
 body{font-weight:400!important}
@@ -1076,7 +1076,6 @@ body[data-rm-tab="week"] #view-week .v95-amanda-greeting{
 <div class="nav-group-label">RECORDS</div>
 
 <div class="tab" data-tab="history" onclick="switchTab('history')"><span class="nav-num">09</span><span>Agent History</span></div>
-<div class="tab" data-tab="contacts" onclick="switchTab('contacts')" title="Agent contact details, ownership and portfolio notes"><span class="nav-num">10</span><span>Contacts</span></div>
 </div>
 <div id="globalLockBanner" style="display:none"></div>
 <div class="view active" id="view-week">
@@ -1840,39 +1839,6 @@ body[data-rm-tab="week"] #view-week .v95-amanda-greeting{
 <div id="portfolioReviewBody"><div class="no-data">Open Portfolio to load the shared managed book.</div></div>
 </div>
 
-<div class="view" id="view-contacts">
-<div class="card">
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-<div class="card-title" style="margin-bottom:0">Contacts</div>
-<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-<span style="font-size:10.5px;color:#315B40;background:#EDF7F0;border:1px solid #CFE4D7;border-radius:999px;padding:5px 9px;font-weight:700">Shared directory</span>
-<button onclick="openAddAgentModal()" style="padding:8px 14px;background:var(--brand);color:#fff;border:none;border-radius:var(--radius-sm);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap">+ Add relationship</button>
-</div>
-</div>
-
-<div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
-<input id="contactsSearch" oninput="filterContacts()" placeholder="Find a contact by name, phone or email…" style="flex:1;min-width:180px;padding:9px 11px;border:0.5px solid #D9D3C7;border-radius:8px;font-size:13px;font-family:inherit;color:#1a1a2e;outline:none" type="text"/>
-<select id="contactsFilter" onchange="filterContacts()" style="padding:8px 11px;border:0.5px solid var(--border);border-radius:8px;font-size:12px;font-family:inherit;color:var(--text-2);background:var(--surface);">
-<option value="active">Active agents</option>
-<option value="inactive">Inactive agents</option>
-<option value="all">All agents</option>
-<option value="tier-Channel">Channel</option>
-<option value="tier-A">A-tier</option>
-<option value="tier-B">B-tier</option>
-<option value="tier-C">C-tier</option>
-<option value="notier">No tier set</option>
-<option value="rm-nyny">RM owner: Nyny</option>
-<option value="rm-amanda">RM owner: Amanda</option>
-<option value="rm-unassigned">RM owner: Unassigned</option>
-<option value="bday">Has birthday</option>
-
-</select>
-</div>
-<details class="rm-compact-disclosure" id="rmContactManage"><summary>Filters, export &amp; bulk management</summary><div class="rmV468SelectionToolbar"><label class="rmV468SelectAll"><input id="rmV468SelectAllShown" type="checkbox" onchange="rmV468SelectShown(this.checked)"/><span>Select all shown</span></label><span id="rmV468SelectionCount" aria-live="polite">0 selected</span><button class="btn-sm" type="button" onclick="rmV468ClearSelection()">Clear selection</button><button class="btn-sm danger" id="rmV468DeleteSelectedBtn" type="button" onclick="rmV468DeleteSelected()" disabled>Permanently delete selected</button></div>
-</details><div id="contactsDupeBanner"></div>
-<div id="contacts-list"><div class="no-data">Loading contacts...</div></div>
-</div>
-</div>
 <div class="view" id="view-growth">
 <div class="card" style="background:linear-gradient(135deg,#EEEBF8,#DDD8F0);border:1px solid #C8C0E0">
 <div class="card-title" style="font-size:15px">Agent Growth</div>
@@ -4450,8 +4416,8 @@ function rmCoreAgentRole(role) {
 }
 function switchTab(name){
   // Screens replaced by the six-section workspace open their replacement.
-  const moved={feed:'activity',network:'activity',followups:'today',tuesday:'today',reconnect:'portfolio'}[name];
-  if(moved&&window.RM2027&&typeof window.RM2027.go==='function'){if(name==='tuesday')window.__rm27OpenTuesday=true;if(name==='reconnect')window.__rm27OpenReconnect=true;window.RM2027.go(moved);if(name==='tuesday')setTimeout(()=>{const t=document.getElementById('rm27Tuesday');if(t){t.open=true;t.scrollIntoView({block:'start',behavior:'smooth'});}},700);return;}
+  const moved={feed:'activity',network:'activity',followups:'today',tuesday:'today',reconnect:'portfolio',contacts:'portfolio'}[name];
+  if(moved&&window.RM2027&&typeof window.RM2027.go==='function'){if(name==='tuesday')window.__rm27OpenTuesday=true;if(name==='reconnect')window.__rm27OpenReconnect=true;if(name==='contacts'&&window.RM27Contacts){window.RM27Contacts.open(null);return;}window.RM2027.go(moved);if(name==='tuesday')setTimeout(()=>{const t=document.getElementById('rm27Tuesday');if(t){t.open=true;t.scrollIntoView({block:'start',behavior:'smooth'});}},700);return;}
   if (name === 'standard') void loadRmCorePortfolio();
   if(name==="newagents")name="pipeline";
   if(name==="tiergrowth")name="growth";
@@ -7598,8 +7564,7 @@ async function loadContactsOnce(){
   const wasReady=window.rmContactLoadState==='ready';
   if(!wasReady)window.rmContactLoadState='loading';
   const el=document.getElementById("contacts-list");
-  if(!el)return;
-  if(!wasReady)el.innerHTML='<div class="no-data">Loading...</div>';
+  if(el&&!wasReady)el.innerHTML='<div class="no-data">Loading...</div>';
   try{
     const[profiles,ownershipRows,activityRows,prospectRows,lpCallRows,curatedRows]=await Promise.all([
       rm470LoadAllProfiles(),
@@ -7639,7 +7604,7 @@ async function loadContactsOnce(){
     window.rmContactLoadState='ready';
     renderContactsDupeBanner(allContacts);
     filterContacts();
-  }catch(e){if(!wasReady){window.rmContactLoadState='error';el.innerHTML='<div class="no-data">Unable to load contacts. Refresh to retry.</div>';}else console.warn("Contact refresh failed; keeping saved view",e);}
+  }catch(e){if(!wasReady){window.rmContactLoadState='error';if(el)el.innerHTML='<div class="no-data">Unable to load contacts. Refresh to retry.</div>';}else console.warn("Contact refresh failed; keeping saved view",e);}
 }
 function nameEditDistance(a,b){
   a=agentMatchKey(a);b=agentMatchKey(b);
@@ -7744,33 +7709,7 @@ function renderDupeCleanupList(){
   }
   listEl.innerHTML=html;
 }
-function filterContacts(){
-  const q=(document.getElementById("contactsSearch")?.value||"").toLowerCase().trim();
-  const f=document.getElementById("contactsFilter")?.value||"all";
-  let list=f==="missing-profile"?[...(activityOnlyContacts||[])]:[...(allContacts||[])];
-  if(f!=="missing-profile"){
-    if(f==="inactive") list=list.filter(c=>c.relationship_status==="inactive");
-    else list=list.filter(c=>c.relationship_status!=="inactive");
-    if(q&&f==="all")list=list.concat((activityOnlyContacts||[]).filter(c=>{
-      return (c.agent_name||"").toLowerCase().includes(q)||(c.phone||"").includes(q)||(c.email||"").toLowerCase().includes(q);
-    }));
-  }
-  if(q)list=list.filter(c=>(c.agent_name||"").toLowerCase().includes(q)||(c.phone||"").includes(q)||(c.email||"").toLowerCase().includes(q)||(c.birthday||"").toLowerCase().includes(q)||(c.brokerage||"").toLowerCase().includes(q)||(c.team||"").toLowerCase().includes(q));
-  if(f==="tier-Channel")list=list.filter(c=>c.tier==="Channel");
-  else if(f==="tier-A")list=list.filter(c=>c.tier==="A");
-  else if(f==="tier-B")list=list.filter(c=>c.tier==="B");
-  else if(f==="tier-C")list=list.filter(c=>c.tier==="C");
-  else if(f==="notier")list=list.filter(c=>!c.tier);
-  else if(f==="rm-nyny")list=list.filter(c=>getAgentOwnership(c.agent_name).rm==="Nyny");
-  else if(f==="rm-amanda")list=list.filter(c=>getAgentOwnership(c.agent_name).rm==="Amanda");
-  else if(f==="rm-unassigned")list=list.filter(c=>!getAgentOwnership(c.agent_name).rm);
-  else if(f==="bday")list=list.filter(c=>c.birthday);
-  else if(f==="nobday")list=list.filter(c=>!c.birthday);
-  else if(f==="noaddress")list=list.filter(c=>!c.address);
-  else if(f==="noemail")list=list.filter(c=>!c.email);
-  else if(f==="nophone")list=list.filter(c=>!c.phone);
-  renderContacts(list);
-}
+
 async function quickLogBuddyAsk(btn){
   const name=btn&&btn.dataset?btn.dataset.name:"";
   if(!name)return;
@@ -7804,56 +7743,6 @@ async function quickLogBuddyIntro(btn){
   }catch(e){
     btn.disabled=false;btn.textContent=original;toast("Could not log buddy intro: "+e.message,"error");
   }
-}
-function renderContacts(list){
-  const el=document.getElementById("contacts-list");
-  if(!el)return;
-  if(!list.length){el.innerHTML='<div class="no-data">No contacts found.</div>';return;}
-  el.innerHTML=list.map(c=>{
-    const shownName=(c.display_name&&c.display_name.trim())?c.display_name.trim():resolvedDisplayName(c.agent_name);
-    if(c._activityOnly){
-      const initials=(shownName||"?").split(" ").map(w=>w[0]).slice(0,2).join("").toUpperCase();
-      const safeName=encodeURIComponent(String(c.agent_name||''));
-      const safePhone=encodeURIComponent(String(c.phone||''));
-      const safeEmail=encodeURIComponent(String(c.email||''));
-      const safeBrokerage=encodeURIComponent(String(c.brokerage||''));
-      const o=getAgentOwnership(c.agent_name);
-      return '<div class="contact-row" style="border-color:#E7CC82;background:#FFFCF3">'+
-        '<div class="contact-avatar">'+initials+'</div>'+
-        '<div class="contact-info">'+
-          '<div class="contact-name" style="display:flex;align-items:center;gap:7px">'+escHtml(shownName)+' <span style="font-size:9px;font-weight:800;padding:3px 7px;border-radius:999px;background:#FFF2D6;color:#8A5A00">NEEDS CONTACT PROFILE</span></div>'+
-          '<div style="font-size:10.5px;color:var(--text-3);margin-top:3px"><strong style="color:var(--brand)">RM:</strong> '+escHtml(o.rm||"Unassigned")+' &nbsp;·&nbsp; '+escHtml(c._contactSource||"Activity history")+'</div>'+
-          (c.brokerage?'<div style="font-size:10.5px;color:var(--text-3);margin-top:2px">'+escHtml(c.brokerage)+'</div>':'')+
-          '<div class="contact-meta">'+(c.phone?'<span>'+escHtml(c.phone)+'</span>':'<span style="color:#A56A00">No saved phone</span>')+(c.email?'<span>'+escHtml(c.email)+'</span>':'')+'</div>'+
-        '</div>'+
-        '<div style="display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">'+
-          '<button class="btn-sm" onclick="openContactModal(decodeURIComponent(\''+safeName+'\'),decodeURIComponent(\''+safePhone+'\'),decodeURIComponent(\''+safeEmail+'\'),decodeURIComponent(\''+safeBrokerage+'\'))" style="background:var(--brand);color:#fff;border-color:var(--brand)">Create contact</button>'+
-        '</div></div>';
-    }
-    const initials=(shownName||"?").split(" ").map(w=>w[0]).slice(0,2).join("").toUpperCase();
-    const hasBday=c.birthday?true:false;
-    const sn=(c.agent_name||"").replace(/"/g,"&quot;");
-    return'<div class="contact-row">'+
-      '<div class="contact-avatar">'+initials+'</div>'+
-      '<div class="contact-info">'+
-        '<div class="contact-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">'+escHtml(shownName)+tierBadge(c.tier)+(c._affiliation?"<small>"+escHtml(c._affiliation)+"</small>":"")+(c.lp_outreach_status==="nurture"?"<small>Nurture</small>":"")+(typeof rmSmartContactStageBadge==='function'?rmSmartContactStageBadge(c):'')+'</div>'+
-        (function(){const o=getAgentOwnership(c.agent_name);return '<div style="font-size:10.5px;color:var(--text-3);margin-top:2px"><strong style="color:var(--brand)">RM:</strong> '+escHtml(o.rm||"Unassigned")+' &nbsp;·&nbsp; <strong style="color:var(--text-2)">LP:</strong> '+escHtml((o.lp&&o.lp!=="Unassigned")?o.lp:"Unassigned")+'</div>';})()+
-        (c.brokerage?'<div style="font-size:10.5px;color:var(--text-3);margin-top:2px">'+escHtml(c.brokerage)+'</div>':'')+
-        '<div class="contact-meta">'+
-          (c.phone?'<span>'+phoneCallLink(c.agent_name,c.phone)+'</span>':'<span style="color:#ffb3b3">No phone</span>')+
-          (c.email?'<span>'+escHtml(c.email)+'</span>':'')+
-          (String(c.relationship_type||'').toLowerCase()==='strategic_partner'?'':(c.birthday?'<span class="contact-bday">'+formatBirthdayDisplay(c.birthday)+'</span>':'<span style="color:#ffb3b3">No birthday</span>'))+
-        '</div>'+
-      '</div>'+
-      '<div style="display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">'+
-        (c.relationship_status==="inactive"?('<button class="btn-sm" onclick="rmV456ReactivateContact(encodeURIComponent(\''+String(c.agent_name||"").replace(/\'/g,"%27")+'\'),this)" title="Move this contact back to active">Reactivate</button>'):'')+
-        ((c.relationship_status!=="inactive"&&c.do_not_contact!==true)?('<button class="btn-sm" data-name="'+c.agent_name.replace(/"/g,'&quot;')+'" onclick="quickLogBuddyAsk(this)" title="Log that you asked this agent for a buddy introduction">Asked buddy</button>'+
-        '<button class="btn-sm" data-name="'+c.agent_name.replace(/"/g,'&quot;')+'" onclick="quickLogBuddyIntro(this)" title="Log an actual buddy introduction received from this agent">Intro received</button>'):'')+
-        '<button class="btn-sm" onclick="openPortfolioNotes(this)" data-name="'+c.agent_name.replace(/"/g,'&quot;')+'" title="Open Portfolio Review / Partner Health notes">Portfolio notes</button>'+
-        '<button class="btn-sm" onclick="openContactsEdit(this)" data-name="'+c.agent_name.replace(/"/g,'&quot;')+'">Contact</button>'+
-      '</div>'+
-    '</div>';
-  }).join("");
 }
 function openPortfolioNotes(nameOrEl){
   const name=typeof nameOrEl==="string"?nameOrEl:(nameOrEl&&nameOrEl.dataset?nameOrEl.dataset.name:String(nameOrEl));
@@ -9243,7 +9132,7 @@ window.v109RenderAmandaTasks=v112RenderAmandaTasks;
     details.insertBefore(hint,details.firstChild);
   };
   window.v115OpenCleanupContact=function(name){
-    closeDupeCleanupModal();switchTab('contacts');setTimeout(function(){var q=document.getElementById('contactsSearch');if(q){q.value=name||'';filterContacts();q.focus();}toast('Open the duplicate profile, keep the correct record, and use Delete bad/duplicate only on the extra/bad profile.','success',5500);},150);
+    closeDupeCleanupModal();if(window.RM27Contacts)window.RM27Contacts.open(name||'');setTimeout(function(){toast('Open the duplicate profile, keep the correct record, and use Delete bad/duplicate only on the extra/bad profile.','success',5500);},150);
   };
   var _oldDupe=window.renderDupeCleanupList;
   window.renderDupeCleanupList=function(){
@@ -9726,7 +9615,7 @@ setTimeout(function(){v124MountAudit();v122RenderAudit();},1200);
 <script id="final-daniel-alignment-audit">
 (function(){
   window.rmFinalIntegrityCheck=function(){
-    const requiredIds=['view-week','view-log','view-portfolio','view-history','view-contacts','portfolioReviewBody'];
+    const requiredIds=['view-week','view-log','view-portfolio','view-history','portfolioReviewBody'];
     const missingIds=requiredIds.filter(id=>!document.getElementById(id));
     const missingFns=[];
     const ids=Array.from(document.querySelectorAll('[id]')).map(x=>x.id),dupes=ids.filter((id,i)=>ids.indexOf(id)!==i);
@@ -10623,9 +10512,7 @@ setTimeout(function(){v124MountAudit();v122RenderAudit();},1200);
   window.rmOpenContactFor=function(name){
     try{
       if(typeof openContactModal==='function'){openContactModal(name||'');return true}
-      switchTab('contacts');
-      const s=document.getElementById('contactsSearch');
-      if(s){s.value=name||'';if(typeof filterContacts==='function')filterContacts();}
+      if(window.RM27Contacts)window.RM27Contacts.open(name||'');else switchTab('contacts');
       return true;
     }catch(e){console.warn('rmOpenContactFor',e);return false}
   };
@@ -14795,7 +14682,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   --rm-navy:#15184D;--rm-text:#51537A;--rm-muted:#8082A4;--rm-line:#E7E4F1;
   --rm-page:#FCFBFF;--rm-card:#FFFFFF;--rm-pink:#F15A9D;
 }
-html,body,button,input,select,textarea,.tabs,.tabs *,#view-week,#view-week *,#view-tuesday,#view-tuesday *,#view-scorecard,#view-scorecard *,#view-log,#view-log *,#view-portfolio,#view-portfolio *,#view-pipeline,#view-pipeline *,#view-growth,#view-growth *,#view-learn,#view-learn *,#view-feed,#view-feed *,#view-history,#view-history *,#view-contacts,#view-contacts *,#view-daniel,#view-daniel *,#view-txnimports,#view-txnimports *,#rmxApp,#rmxApp *{
+html,body,button,input,select,textarea,.tabs,.tabs *,#view-week,#view-week *,#view-tuesday,#view-tuesday *,#view-scorecard,#view-scorecard *,#view-log,#view-log *,#view-portfolio,#view-portfolio *,#view-pipeline,#view-pipeline *,#view-growth,#view-growth *,#view-learn,#view-learn *,#view-feed,#view-feed *,#view-history,#view-history *,#rm27Contacts,#rm27Contacts *,#view-daniel,#view-daniel *,#view-txnimports,#view-txnimports *,#rmxApp,#rmxApp *{
   font-family:var(--rm-font)!important;font-optical-sizing:auto;
 }
 body{font-weight:400!important;color:var(--rm-navy)!important;background:var(--rm-page)!important}
@@ -18460,16 +18347,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   }
   function mount(){
     if(document.getElementById('rmV467ImportButton'))return true;
-    var view=document.getElementById('view-contacts'),card=view&&view.querySelector('.card'),head=card&&card.firstElementChild,actions=head&&head.lastElementChild;if(!actions)return false;
+    var manage=document.getElementById('rmContactManage');if(!manage)return false;
     var input=el('input',{id:'rmV467ImportFile',type:'file',accept:'.xlsx,.xls,.csv',hidden:true});input.addEventListener('change',function(){prepareImport(input);});
     var button=el('button',{id:'rmV467ImportButton',type:'button',className:'btn-sm'},'Import addresses');button.title='Upload an address workbook to create contacts and fill missing addresses.';button.onclick=function(){input.click();};
-    var manage=document.getElementById('rmContactManage');
     var status=el('div',{id:'rmV467ImportStatus',className:'rmV467ImportStatus'},'');
-    if(manage){manage.append(input,button,status);}else{actions.insertBefore(input,actions.lastElementChild);actions.insertBefore(button,actions.lastElementChild);if(head.nextSibling)card.insertBefore(status,head.nextSibling);else card.appendChild(status);}
+    manage.append(input,button,status);
     return true;
   }
-  function boot(){if(mount())return;var tries=0,timer=setInterval(function(){tries++;if(mount()||tries>20)clearInterval(timer);},250);}
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+  window.rmV467MountImport=mount;
 })();
 </script>
 <style id="rm-v467-contact-import-css">
@@ -18556,88 +18441,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 .rmV468RowSelect:disabled{cursor:not-allowed;opacity:.4}.rmV468DupeSelectionToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 12px;padding:9px 10px;background:#FAF9FC;border:1px solid #E7E2ED;border-radius:10px;font-size:11px;color:var(--text-2)}.rmV468DupeSelectionToolbar #rmV468DupeSelectionCount{font-weight:750;color:var(--brand-dark)}.rmV468DupeSelectionToolbar button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:620px){.rmV468SelectionToolbar{gap:6px}.rmV468SelectionToolbar button{padding:6px 8px}}
 </style>
-<script id="rm-v468-contact-repair-ui">
-(function(){
-  'use strict';
-  var selected=new Set();
-  function el(id){return document.getElementById(id);}
-  
-  function visibleRows(){return Array.from(document.querySelectorAll('#contacts-list .contact-row'));}
-  function sync(){
-    var count=el('rmV468SelectionCount'),button=el('rmV468DeleteSelectedBtn'),master=el('rmV468SelectAllShown');
-    var recordCount=(allContacts||[]).filter(function(c){return c&&!c._activityOnly&&selected.has(String(c.agent_name||''));}).length;
-    if(count)count.textContent=recordCount+' selected';
-    if(button)button.disabled=selected.size===0;
-    var dupeCount=el('rmV468DupeSelectionCount'),dupeButton=el('rmV468DupeDeleteSelectedBtn');if(dupeCount)dupeCount.textContent=selected.size+' selected';if(dupeButton)dupeButton.disabled=selected.size===0;
-    Array.from(document.querySelectorAll('[data-profile-name]')).forEach(function(box){box.checked=selected.has(String(box.dataset.profileName||''));});
-    if(master){var boxes=visibleRows().map(function(row){return row.querySelector('.rmV468RowSelect');}).filter(function(box){return box&&!box.disabled;});var checked=boxes.filter(function(box){return box.checked;}).length;master.checked=boxes.length>0&&checked===boxes.length;master.indeterminate=checked>0&&checked<boxes.length;}
-  }
-  window.rmV468SyncSelection=sync;
-  function renderWithSelection(list){
-    var original=window.rmV468OriginalRenderContacts;
-    if(typeof original==='function')original(list);
-    visibleRows().forEach(function(row,index){
-      var contact=(list||[])[index],wrap=document.createElement('label'),box=document.createElement('input');
-      if(!contact)return;
-      var profileName=String(contact.agent_name||'');
-      wrap.className='rmV468RowSelectWrap';wrap.title=contact._activityOnly?'No saved contact profile to delete':(profileName?'Select '+(contact.display_name||profileName):'No contact name available');
-      box.type='checkbox';box.className='rmV468RowSelect';box.dataset.profileName=profileName;box.checked=!!profileName&&selected.has(profileName);box.disabled=!!contact._activityOnly||!profileName;
-      box.addEventListener('change',function(){var name=String(box.dataset.profileName||'');if(!name)return;if(box.checked)selected.add(name);else selected.delete(name);sync();});
-      wrap.appendChild(box);row.insertBefore(wrap,row.firstChild);
-    });
-    sync();
-  }
-  window.rmV468OriginalRenderContacts=window.renderContacts;
-  window.renderContacts=renderWithSelection;
-  window.filterContacts=function(){
-    var query=el('contactsSearch'),field=el('contactsFilter');
-    var ownership=typeof window.getAgentOwnership==='function'?window.getAgentOwnership:function(){return{};};
-    var list=window.rmV468FilterContacts(allContacts||[],activityOnlyContacts||[],el('rm470Missing')&&el('rm470Missing').value==='profile'?'history-only':(field&&field.value||'active'),query&&query.value||'',ownership);
-    window.renderContacts(list);
-  };
-  window.rmV468SelectShown=function(checked){visibleRows().forEach(function(row){var box=row.querySelector('.rmV468RowSelect');if(!box||box.disabled)return;box.checked=!!checked;var name=String(box.dataset.profileName||'');if(!name)return;if(checked)selected.add(name);else selected.delete(name);});sync();};
-  window.rmV468ClearSelection=function(){selected.clear();visibleRows().forEach(function(row){var box=row.querySelector('.rmV468RowSelect');if(box)box.checked=false;});Array.from(document.querySelectorAll('[data-profile-name]')).forEach(function(box){box.checked=false;});sync();};
-  window.rmV468ToggleProfile=function(name,checked){name=String(name||'');if(!name)return;if(checked)selected.add(name);else selected.delete(name);sync();};
-  window.rmV468SelectDuplicateProfiles=function(checked){var counts=new Map();(allContacts||[]).forEach(function(c){var key=typeof agentMatchKey==='function'?agentMatchKey(c.agent_name):String(c.agent_name||'').trim().toLowerCase();if(key)counts.set(key,(counts.get(key)||0)+1);});(allContacts||[]).forEach(function(c){var key=typeof agentMatchKey==='function'?agentMatchKey(c.agent_name):String(c.agent_name||'').trim().toLowerCase(),name=String(c&&c.agent_name||'');if(!key||counts.get(key)<2||!name||c._activityOnly)return;if(checked)selected.add(name);else selected.delete(name);});sync();};
-  async function removeSelectedProfiles(names){
-    var selectedNames=Array.from(new Set((names||[]).map(function(name){return String(name||'');}).filter(Boolean)));
-    var profiles=(allContacts||[]).filter(function(c){return c&&!c._activityOnly&&selectedNames.includes(String(c.agent_name||''));});
-    if(!profiles.length){if(typeof toast==='function')toast('This is an activity-history entry, not a saved contact profile. Use Agent History to review it.','warning',6000);return;}
-    var counts=new Map();profiles.forEach(function(c){var name=String(c.agent_name||'');counts.set(name,(counts.get(name)||0)+1);});
-    var total=profiles.length,preview=Array.from(counts.entries()).slice(0,8).map(function(entry){return '• '+entry[0]+(entry[1]>1?' ('+entry[1]+' profile rows)':'');}).join('\n');
-    var more=counts.size>8?'\n…plus '+(counts.size-8)+' more names.':'';
-    if(!window.confirm('Permanently delete '+total+' selected contact profile row'+(total===1?'':'s')+'?\n\n'+preview+more+'\n\nMatching contact rows will be removed from both trackers. Activity history stays. Power BI imports will not restore deleted contacts.'))return;
-    var buttons=[el('rmV468DeleteSelectedBtn'),el('rmV468DupeDeleteSelectedBtn')].filter(Boolean);
-    buttons.forEach(function(button){button.disabled=true;button.textContent='Deleting…';});
-    var deleted=0,failed=[];
-    try{
-      for(var i=0;i<selectedNames.length;i++){
-        var name=selectedNames[i];
-        try{
-          await window.sbFetch('agent_profiles?agent_name=eq.'+encodeURIComponent(name),{method:'PATCH',prefer:'return=representation',body:JSON.stringify({relationship_status:'inactive',display_name:HIDDEN_PROFILE_MARKER})});
-          const remaining=await window.sbFetch('agent_profiles?select=agent_name,relationship_status,display_name&agent_name=eq.'+encodeURIComponent(name)+'&limit=5000');
-          if(!Array.isArray(remaining)||!remaining.length||remaining.some(r=>r.relationship_status!=='inactive'||r.display_name!==HIDDEN_PROFILE_MARKER))failed.push({name:name});
-          else{
-            const key=agentMatchKey(name);
-            const siblings=await window.sbFetch('agent_profiles?select=agent_name,relationship_status,display_name&limit=5000');
-            if(!Array.isArray(siblings))throw Error('Could not verify remaining contact aliases');
-            if(!siblings.some(r=>agentMatchKey(r.agent_name)===key&&r.relationship_status!=='inactive'&&r.display_name!==HIDDEN_PROFILE_MARKER))await removeAgentAcrossSharedTrackers(name);
-            deleted+=counts.get(name)||1;selected.delete(name);if((typeof editingContactOriginalName!=='undefined'&&editingContactOriginalName===name)||(typeof editingContactName!=='undefined'&&editingContactName===name)){if(typeof closeContactModal==='function')closeContactModal();}}
-        }catch(error){failed.push({name:name,error:error});}
-      }
-      await window.loadContacts();if(typeof window.initAutocomplete==='function')window.initAutocomplete();
-      if(el('dupeCleanupModal')&&el('dupeCleanupModal').classList.contains('open'))renderDupeCleanupList();
-      var message=deleted+' profile row'+(deleted===1?'':'s')+' permanently deleted; history kept.';
-      if(failed.length)message+=' '+failed.length+' name'+(failed.length===1?'':'s')+' failed — still selected for retry.';
-      if(typeof window.toast==='function')window.toast(message,failed.length?'error':'success',6000);
-    }catch(error){if(typeof window.toast==='function')window.toast('Delete failed: '+String(error&&error.message||error),'error',6000);}
-    finally{buttons.forEach(function(button){button.textContent='Permanently delete selected';});sync();}
-  }
-  window.rmV468DeleteSelected=function(){removeSelectedProfiles(Array.from(selected));};
-  window.rmV468DeleteCurrentProfile=function(){var name=(typeof editingContactOriginalName!=='undefined'&&editingContactOriginalName)|| (typeof editingContactName!=='undefined'&&editingContactName);if(!name)return;var key=typeof agentMatchKey==='function'?agentMatchKey(name):String(name).trim().toLowerCase();var matches=(allContacts||[]).filter(function(c){var candidate=typeof agentMatchKey==='function'?agentMatchKey(c.agent_name):String(c.agent_name||'').trim().toLowerCase();return candidate===key;});if(matches.length>1){if(typeof window.toast==='function')window.toast('More than one profile uses this name. Select the correct row in duplicate review.','error',6000);if(typeof openDupeCleanupModal==='function')openDupeCleanupModal();return;}if(matches.length===1&&matches[0].agent_name){removeSelectedProfiles([matches[0].agent_name]);return;}if(typeof toast==='function')toast('No saved profile found. Activity history is preserved separately.','warning',6000);};
-  if(window.document.readyState==='loading')window.document.addEventListener('DOMContentLoaded',sync,{once:true});else sync();
-})();
-</script>
+
 
 <style id="rm470ContactsStyle">
 .rm470-tools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.rm470-tools button,.rm470-tools select{padding:9px 12px;border:1px solid #d9d3e7;border-radius:8px;background:#fff;color:#4e3d8a;font:inherit;font-size:12px;cursor:pointer}.rm470-tools button:hover{background:#eee9f8}.rm470-help{font-size:12px;color:#645b70;margin:8px 0;line-height:1.5}.rm470-missing{display:inline-block;background:#fff1d6;color:#795300;border-radius:6px;padding:3px 6px;margin:3px 4px 0 0;font-size:11px}.rm470-address{font-size:12px;color:#645b70;margin-top:5px;overflow-wrap:anywhere}#rm470Summary{font-size:12px;font-weight:600;margin-bottom:12px}.contact-row{flex-wrap:wrap}.contact-info{min-width:160px}
@@ -18646,45 +18450,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 (function(){
  'use strict';
  const $=id=>document.getElementById(id);
- const fields=[['email','Email'],['phone','Phone'],['birthday','Birthday'],['address','Home address']];
- let current=[],base=[],lastRenderSignature=null;
- function missing(c){return fields.filter(([key])=>!String(c[key]||'').trim()).map(([key])=>key);}
- function csvCell(value){let s=String(value==null?'':value);if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
- 
- function matches(c,key){const m=missing(c);return !key||(key==='any'?m.length>0:key==='complete'?m.length===0:key==='profile'?!!c._activityOnly:m.includes(key));}
- const previousRender=window.renderContacts;
- window.renderContacts=function(list){
-   if(window.rmContactLoadState!=='ready'){
-     if($('contacts-list'))$('contacts-list').innerHTML='<div class="no-data">'+(window.rmContactLoadState==='error'?'Unable to load contacts. Refresh to retry.':'Loading contacts…')+'</div>';
-     if($('rm470Summary'))$('rm470Summary').textContent=window.rmContactLoadState==='error'?'Contacts could not be loaded.':'Loading your saved contacts…';
-     return;
-   }
-   base=(list||[]).filter(c=>c.display_name!==HIDDEN_PROFILE_MARKER);
-   const need=$('rm470Missing')?.value||'';
-   const lp=$('rmContactLpFilter')?.value||'';
-   const label=c=>window.rmFormatPartnerName?.(c.display_name||c.agent_name)||String(c.display_name||c.agent_name||'');
-   const last=c=>{const raw=String(c.display_name||c.agent_name||'');return raw.includes(',')?raw.split(',')[0].trim():label(c).replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/i,'').split(/\s+/).at(-1)||'';};
-   const owner=c=>typeof getAgentOwnership==='function'?String(getAgentOwnership(c.agent_name)?.lp||'Unassigned'):'Unassigned';
-   const lpSelect=$('rmContactLpFilter');if(lpSelect){const values=[...new Set((allContacts||[]).map(owner))].sort();if(JSON.stringify([...lpSelect.options].map(o=>o.value))!==JSON.stringify(['',...values])){lpSelect.replaceChildren(new Option('All LPs',''),...values.map(v=>new Option(v,v)));lpSelect.value=lp;}}
-   current=base.filter(c=>matches(c,need)&&(!lp||owner(c)===lp));
-   const byLast=$('rmContactSort')?.value==='last';current.sort((a,b)=>(byLast?last(a).localeCompare(last(b),undefined,{sensitivity:'base'}):0)||label(a).localeCompare(label(b),undefined,{sensitivity:'base'}));
-   const signature=JSON.stringify([current,base.map(c=>[c.agent_name,missing(c)]),current.map(c=>[owner(c),getAgentOwnership(c.agent_name)?.rm]),lp,need,byLast]);
-   if(lastRenderSignature===signature&&$('contacts-list')?.querySelector('.contact-row,.no-data'))return;
-   previousRender(current);
-   lastRenderSignature=signature;
-   const counts=fields.map(([key,label])=>label+': '+base.filter(c=>missing(c).includes(key)).length).join(' · ');
-   if($('rm470Summary'))$('rm470Summary').textContent=current.length+' contacts'+(current.length!==base.length?' of '+base.length:'');if($('rm470MissingSummary'))$('rm470MissingSummary').textContent='Missing '+counts;
-   document.querySelectorAll('#contacts-list .contact-row').forEach((row,i)=>{
-     const c=current[i],info=row.querySelector('.contact-info');if(!c||!info)return;
-     const extra=document.createElement('details');extra.className='rm-contact-extra';const extraTitle=document.createElement('summary');extraTitle.textContent='Contact details';extra.append(extraTitle);const address=document.createElement('div');address.className='rm470-address';address.textContent=c.address?'Home: '+c.address:'Home address missing';extra.appendChild(address);const absent=missing(c);if(absent.length){const msg=document.createElement('div');msg.className='rm470-help';msg.textContent='Missing: '+absent.join(', ');extra.append(msg);}info.append(extra);
-     const edit=Array.from(row.querySelectorAll('button')).find(b=>b.textContent.trim()==='Contact');if(edit)edit.textContent='Edit contact';
-     const actions=edit?.parentElement||row;actions.classList.add('rm-contact-actions');
-     const history=document.createElement('button');history.className='btn-sm rm-contact-primary';history.textContent='View history';history.onclick=()=>window.rm352Search(c.agent_name,true);actions.prepend(history);
-     if(!c._activityOnly){const meeting=document.createElement('button');meeting.className='btn-sm';meeting.textContent='Log meeting';meeting.onclick=()=>window.rm470StartMeeting(c.agent_name);actions.appendChild(meeting);
-       const more=document.createElement('details');more.className='rm-contact-more';const label=document.createElement('summary');label.textContent='More';more.append(label);const options=document.createElement('div');options.className='rm-contact-more-actions';more.append(options);const advanced=[...actions.querySelectorAll('button')].filter(b=>['Asked buddy','Intro received','Portfolio notes'].includes(b.textContent.trim()));advanced.forEach(b=>options.append(b));if(advanced.length)actions.append(more);
-     }
-   });
- };
  window.rm470StartMeeting=function(name){
    const input=$('agentInput'),type=$('activityType');
    const oldName=String(input?.value||'').trim().toLowerCase();
@@ -18701,59 +18466,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    if(type){type.value='New Realtor Meeting';type.dispatchEvent(new Event('change',{bubbles:true}));}
    if(typeof toast==='function')toast('Contact ready. Review the meeting date, participants and details, then save the meeting.','success',6000);
  };
- async function exportRows(scope){
-   const buttons=Array.from(document.querySelectorAll('#rm470Tools [data-export]'));
-   buttons.forEach(b=>b.disabled=true);
-   try{
-     // Fetch profiles directly so an unrelated dashboard/roster load error cannot block the export.
-     const profiles=await rm470LoadAllProfiles();
-     const stored=(profiles||[]).filter(c=>c && c.agent_name && c.display_name!==HIDDEN_PROFILE_MARKER);
-     const enriched=new Map((allContacts||[]).filter(Boolean).map(c=>[String(c.agent_name||'').trim().toLowerCase(),c]));
-     const rowsAll=stored.map(c=>Object.assign({},c,enriched.get(String(c.agent_name).trim().toLowerCase())||{},{
-       agent_name:c.agent_name,display_name:c.display_name||'',
-       phone:c.phone||enriched.get(String(c.agent_name).trim().toLowerCase())?.phone||'',
-       email:c.email||enriched.get(String(c.agent_name).trim().toLowerCase())?.email||''
-     }));
-     // The saved-contact export always includes inactive contacts as well.
-     let rows=rowsAll;
-     if(scope!=='all'){
-       const shown=new Set((current||[]).map(c=>String(c.agent_name||'').trim().toLowerCase()));
-       rows=rowsAll.filter(c=>shown.has(String(c.agent_name||'').trim().toLowerCase()));
-     }
-     if(scope==='selected'){
-       const selected=new Set(Array.from(document.querySelectorAll('#contacts-list .rmV468RowSelect:checked')).map(b=>String(b.dataset.profileName||'').trim().toLowerCase()));
-       rows=rows.filter(c=>selected.has(String(c.agent_name||'').trim().toLowerCase()));
-     }
-     if(!rows.length)throw Error('No saved contacts match this export. Try Export all saved contacts.');
-     const header=['Agent Name','Phone Number','Email Address','Brokerage / Team','Tier','RM Owner','LP Owner','Status','Birthday','Home Address'];
-     const data=rows.map(c=>{
-       let o={};try{if(typeof getAgentOwnership==='function')o=getAgentOwnership(c.agent_name)||{};}catch(_){}
-       return [c.display_name||c.agent_name,c.phone||'',c.email||'',c.brokerage||c.team||'',c.tier||'',o.rm||'',o.lp||'',c.relationship_status||'',c.birthday||'',c.address||''];
-     });
-     const csv='\uFEFF'+[header,...data].map(r=>r.map(csvCell).join(',')).join('\r\n');
-     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
-     const link=document.createElement('a');link.href=url;link.download='RM-Agent-Contacts-'+scope+'-'+new Date().toISOString().slice(0,10)+'.csv';
-     document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-     toast(rows.length+' agent contacts exported with phone numbers and emails.','success',6000);
-   }catch(err){
-     console.error('RM contact export failed',err);
-     toast('Contact export failed: '+String(err?.message||err),'error',8000);
-   }finally{buttons.forEach(b=>b.disabled=false);}
- }
  function mount(){
-   const list=$('contacts-list');if(!list||$('rm470Tools'))return;
-   const tools=document.createElement('div');tools.id='rm470Tools';tools.className='rm470-tools';
-   tools.innerHTML='<label>Contact details <select id="rm470Missing" aria-label="Filter missing contact details"><option value="">All details</option><option value="any">Missing any detail</option><option value="email">Missing email</option><option value="phone">Missing phone</option><option value="birthday">Missing birthday</option><option value="address">Missing home address</option><option value="complete">Complete contact details</option><option value="profile">Needs saved contact profile</option></select></label><button type="button" data-export="filtered">Export filtered contacts</button><button type="button" data-export="all">Export all saved contacts</button><button type="button" data-export="selected">Export selected shown</button>';
-   const sort=document.createElement('select');sort.id='rmContactSort';sort.setAttribute('aria-label','Sort contacts');sort.append(new Option('Sort by first name','first'),new Option('Sort by last name','last'));sort.onchange=()=>filterContacts();tools.prepend(sort);
-   const lp=document.createElement('select');lp.id='rmContactLpFilter';lp.setAttribute('aria-label','Filter assigned LP');lp.append(new Option('All LPs',''));lp.onchange=()=>filterContacts();const query=$('contactsFilter')?.parentElement;if(query)query.append(lp);else tools.prepend(lp);
-   const manage=$('rmContactManage');if(manage)manage.append(tools);else list.parentNode.insertBefore(tools,$('contactsDupeBanner'));
-   const help=document.createElement('div');help.className='rm470-help';help.textContent='Power BI is updated in the LP Tracker. Exports include saved contact details. Delete removes contacts from future imports.';tools.after(help);const missingSummary=document.createElement('p');missingSummary.id='rm470MissingSummary';missingSummary.className='rm470-help';help.after(missingSummary);
-   const summary=document.createElement('div');summary.id='rm470Summary';summary.setAttribute('aria-live','polite');list.before(summary);
-   $('rm470Missing').onchange=()=>{if(typeof rmV468ClearSelection==='function')rmV468ClearSelection();filterContacts();};
-   tools.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>exportRows(b.dataset.export));
    const save=$('saveNewAgentBtn');if(save){const label=document.createElement('label');label.className='rm470-help';label.style.display='block';label.innerHTML='<input type="checkbox" id="rm470MeetingAfterSave"> After saving, open the new-agent meeting form';save.before(label);}
    const log=$('agentInput');if(log){const add=document.createElement('button');add.type='button';add.className='btn-sm';add.textContent='+ Add new agent contact';add.onclick=()=>{const name=log.value;openAddAgentModal();$('addAgentName').value=name;$('rm470MeetingAfterSave').checked=true;};log.parentNode.after(add);}
-   filterContacts();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })();
@@ -19088,13 +18803,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script defer src="./ui/rm-language-2027.js?v=20261218-rm2027o"></script>
 <script defer src="./ui/operating-plan-2027.js?v=20261218a"></script>
 <script defer src="./ui/rm-tier-goals-2027.js?v=20261218a"></script>
-<link rel="stylesheet" href="./ui/rm-workspace-sections-2027.css?v=20261220-ws6">
+<link rel="stylesheet" href="./ui/rm-workspace-sections-2027.css?v=20261221-ct1">
 <script defer src="./ui/rm-workspace-sections-2027.js?v=20261218-ws2"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261218-te1"></script>
 <script defer src="./ui/rm-log-service-2027.js?v=20261219-ls1"></script>
 <script defer src="./ui/rm-tuesday-2027.js?v=20261220-tu2"></script>
 <script defer src="./ui/rm-reconnect-2027.js?v=20261220-rc2"></script>
-<script defer src="./ui/rm-2027-app.js?v=20261220-ws7"></script>
+<script defer src="./ui/rm-contacts-2027.js?v=20261221-ct1"></script>
+<script defer src="./ui/rm-2027-app.js?v=20261221-ws8"></script>
 </body>
 <style id="rm-daily-path-style-v1">
 .rm-daily-path{margin:0 0 14px;padding:15px 18px;background:#fff;border:1px solid #DED4EC;border-left:4px solid #7651AE;border-radius:13px;color:#322543}
@@ -19323,19 +19039,19 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 .rm-resource-goals strong{font-size:20px;color:#51327c}
 .rm-resource-goals span{font-size:12px}
 .rm-resource-quick ol{padding-left:20px;font-size:13px;line-height:1.55;margin:0 0 10px}
-#view-contacts .rmV468SelectionToolbar{margin:10px 0!important;padding:7px 8px!important}
-#view-contacts #rmContactManage:not([open])~#contacts-list .rmV468RowSelectWrap{display:none}
-#view-contacts .contact-row{padding:11px 0!important;gap:10px!important;align-items:flex-start!important}
-#view-contacts .contact-info{flex:1 1 220px;min-width:0!important;overflow-wrap:anywhere}
-#view-contacts .rm-contact-actions{display:flex!important;flex-wrap:wrap;gap:6px!important;align-items:flex-start!important;justify-content:flex-end!important}
-#view-contacts .rm-contact-primary{background:var(--brand);color:white;border-color:var(--brand)}
-#view-contacts .rm-contact-extra summary,#view-contacts .rm-contact-more summary{font-size:11px;color:#584779;cursor:pointer;font-weight:650}
-#view-contacts .rm-contact-extra{margin-top:6px}
-#view-contacts .rm-contact-more{position:relative;padding:7px 5px}
-#view-contacts .rm-contact-more-actions{display:flex;gap:5px;flex-direction:column;padding:6px 0}
-#view-contacts #rmContactLpFilter{border:1px solid #d9d3e7;border-radius:8px;background:#fff;padding:8px 10px;font:inherit;font-size:12px;max-width:100%}
-#view-contacts .rm470-help{font-size:11px}#view-contacts #rmV467ImportStatus{margin:5px 0 9px}#view-contacts #rmV467ImportStatus:empty{display:none}#view-contacts #rmV467ImportButton{margin-top:6px}
-#view-contacts #rm470Summary{margin:8px 0;font-size:12px;color:var(--text-3)}
-@media(max-width:650px){.rm-resource-quick{grid-template-columns:1fr}#view-portfolio .pf390-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}#view-contacts .rm-contact-actions{width:100%;justify-content:flex-start!important}#view-contacts .contact-row{align-items:start!important}#view-pipeline .rm-call-row{grid-template-columns:28px minmax(0,1fr)!important}#view-pipeline .rm-call-meta{overflow-wrap:anywhere}#view-pipeline .rm-call-row>.rm-call-meta{grid-column:2}}
+#rm27Contacts .rmV468SelectionToolbar{margin:10px 0!important;padding:7px 8px!important}
+#rm27Contacts #rmContactManage:not([open])~#contacts-list .rmV468RowSelectWrap{display:none}
+#rm27Contacts .contact-row{padding:11px 0!important;gap:10px!important;align-items:flex-start!important}
+#rm27Contacts .contact-info{flex:1 1 220px;min-width:0!important;overflow-wrap:anywhere}
+#rm27Contacts .rm-contact-actions{display:flex!important;flex-wrap:wrap;gap:6px!important;align-items:flex-start!important;justify-content:flex-end!important}
+#rm27Contacts .rm-contact-primary{background:var(--brand);color:white;border-color:var(--brand)}
+#rm27Contacts .rm-contact-extra summary,#rm27Contacts .rm-contact-more summary{font-size:11px;color:#584779;cursor:pointer;font-weight:650}
+#rm27Contacts .rm-contact-extra{margin-top:6px}
+#rm27Contacts .rm-contact-more{position:relative;padding:7px 5px}
+#rm27Contacts .rm-contact-more-actions{display:flex;gap:5px;flex-direction:column;padding:6px 0}
+#rm27Contacts #rmContactLpFilter{border:1px solid #d9d3e7;border-radius:8px;background:#fff;padding:8px 10px;font:inherit;font-size:12px;max-width:100%}
+#rm27Contacts .rm470-help{font-size:11px}#rm27Contacts #rmV467ImportStatus{margin:5px 0 9px}#rm27Contacts #rmV467ImportStatus:empty{display:none}#rm27Contacts #rmV467ImportButton{margin-top:6px}
+#rm27Contacts #rm470Summary{margin:8px 0;font-size:12px;color:var(--text-3)}
+@media(max-width:650px){.rm-resource-quick{grid-template-columns:1fr}#view-portfolio .pf390-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}#rm27Contacts .rm-contact-actions{width:100%;justify-content:flex-start!important}#rm27Contacts .contact-row{align-items:start!important}#view-pipeline .rm-call-row{grid-template-columns:28px minmax(0,1fr)!important}#view-pipeline .rm-call-meta{overflow-wrap:anywhere}#view-pipeline .rm-call-row>.rm-call-meta{grid-column:2}}
 </style><link rel="stylesheet" href="./ui/mobile-parity-2027.css?v=20261215-mobile1">
 </html>
