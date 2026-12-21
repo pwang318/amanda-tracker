@@ -861,7 +861,7 @@ body.rm-director-route #view-daniel{display:block!important}
 @media(max-width:900px){#amandaRmScorecardBody>div[style*="repeat(3"]{grid-template-columns:1fr!important}#amandaRmScorecardBody div[style*="repeat(6"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
 <style id="v257-unified-ui-scorecard">
-html,body,button,input,select,textarea,#rmxApp,#view-week,#view-scorecard,#view-log,#view-portfolio,#view-pipeline,#view-growth,#view-learn,#view-feed,#view-history,#rm27Contacts,#view-daniel{
+html,body,button,input,select,textarea,#rmxApp,#view-week,#view-scorecard,#view-log,#view-portfolio,#rm27ProspectList,#view-growth,#view-learn,#view-feed,#view-history,#rm27Contacts,#view-daniel{
   font-family:var(--ui-font)!important;
 }
 body{font-weight:400!important}
@@ -1068,7 +1068,6 @@ body[data-rm-tab="week"] #view-week .v95-amanda-greeting{
 <div class="tab scorecard-nav-tab" data-tab="scorecard" onclick="switchTab('scorecard')" title="Amanda’s WTD, MTD and YTD RM scorecard"><span class="nav-num">★</span><span>My Scorecard</span></div>
 <div class="nav-group-label">RELATIONSHIPS</div>
 <div class="tab portfolio-priority-tab" data-tab="portfolio" onclick="switchTab('portfolio')" title="Partner Health, portfolio movement, growth opportunities and cadence"><span class="nav-num">03</span><span>Portfolio</span><span class="nav-priority-dot">●</span></div>
-<div class="tab" data-tab="pipeline" onclick="switchTab('pipeline')"><span class="nav-num">04</span><span>New Agents</span></div>
 <div class="tab" data-tab="growth" onclick="switchTab('growth')" title="Historical tier movements and promotion audit"><span class="nav-num">06</span><span>Tier History</span></div>
 <div class="nav-group-label">LEARN</div>
 <div class="tab" data-tab="standard" onclick="switchTab('standard')" title="Relationship Manager role standard, scorecard, cadence and transaction ownership"><span class="nav-num">STD</span><span>Operating Standard</span></div>
@@ -1767,55 +1766,6 @@ body[data-rm-tab="week"] #view-week .v95-amanda-greeting{
 </div>
 <div id="historyResult"><div class="no-data">Loading recent agents...</div></div>
 </div>
-</div>
-<div class="view" id="view-pipeline">
-<div class="rm-page-heading rm-prospect-title"><div><h2>Prospecting</h2><p>Follow up first, then call new agents.</p></div><button class="btn-sm" onclick="toggleAddForm(true)">+ Add prospect</button></div>
-<div class="pipe-stats">
-<div class="ps-card"><div class="ps-num" id="ps-total">—</div><div class="ps-label">Active prospects</div></div>
-<div class="ps-card"><div class="ps-num" id="ps-due">—</div><div class="ps-label">Follow-ups due</div></div>
-<div class="ps-card"><div class="ps-num" id="ps-dnc">—</div><div class="ps-label">Do not contact</div></div>
-<div class="ps-card"><div class="ps-num" id="ps-nfm">—</div><div class="ps-label">Already w/ NFM</div></div>
-</div>
-<div class="add-form" id="addProspectForm" style="display:none">
-<h4 id="addFormTitle">Add new prospect</h4>
-<div class="form-row">
-<div class="field"><label>Name</label><input id="np-name" placeholder="Full name" type="text"/></div>
-<div class="field"><label>Phone</label><input id="np-phone" placeholder="Phone number" type="tel"/></div>
-</div>
-<div class="form-row">
-<div class="field"><label>Brokerage <span class="v261-optional">optional</span></label><input id="np-brokerage" placeholder="Company / Brokerage" type="text"/></div>
-<div class="field"><label>Email <span class="v261-optional">optional</span></label><input id="np-email" placeholder="Email address" type="email"/></div>
-</div>
-<details class="v261-prospect-more" id="npMoreDetails">
-<summary>More details / change call-list status</summary>
-<div class="form-row" style="margin-top:10px">
-<div class="field"><label>Status</label><select id="np-status"><option value="Requires follow-up">Active prospect</option><option value="Meeting Scheduled">Meeting scheduled</option><option disabled="" value="Converted">Meeting held / converted (system)</option><option value="Excluded">Not a prospect / exclude from call list</option><option value="DNC">Do Not Contact</option><option value="NFM">Already with NFM Team</option></select></div>
-<div class="field"><label>Follow-up date</label><input id="np-followup" type="date"/></div>
-</div>
-<div class="form-row one"><div class="field"><label>Notes</label><textarea id="np-notes" placeholder="Optional context, prior touch, or next step..."></textarea></div></div>
-</details>
-<div class="v261-prospect-actions">
-<button class="btn-primary" id="saveProspectBtn" onclick="saveProspect()">Save prospect</button>
-<button class="btn-sm" onclick="toggleAddForm(false)">Cancel</button>
-</div>
-</div>
-<details class="card rm-compact-disclosure" id="rmProspectDirectory"><summary>All prospects &amp; status</summary><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
-<input id="pipelineSearch" oninput="filterPipeline()" placeholder="Search by name or brokerage..." style="flex:1;min-width:160px;padding:8px 11px;border:0.5px solid var(--border);border-radius:8px;font-size:12px;font-family:inherit;color:var(--text-1);background:var(--surface);outline:none" type="text"/>
-<div style="display:flex;gap:8px;flex-wrap:wrap">
-<select id="pipelineFilter" onchange="filterPipeline()" style="padding:7px 11px;border:0.5px solid var(--border);border-radius:8px;font-size:12px;font-family:inherit;color:var(--text-2);background:var(--surface);">
-<option value="all">All statuses</option>
-<option value="Requires follow-up">Requires Follow-up</option>
-<option value="Meeting Scheduled">Meeting Scheduled</option>
-<option value="Converted">Meeting Held / Converted</option>
-<option value="Excluded">Not a prospect</option>
-<option value="DNC">Do Not Contact</option>
-<option value="NFM">Already w/ NFM</option>
-</select>
-<button class="btn-primary" onclick="toggleAddForm(true)" style="padding:7px 14px;font-size:12px">+ Add prospect</button>
-</div>
-</div>
-<div id="prospectList"><div class="no-data">Loading...</div></div>
-</details>
 </div>
 <div class="view" id="view-portfolio">
 <div class="card" style="border:2px solid #8C7ABB;background:linear-gradient(180deg,#FFFFFF 0%,#FBFAFE 100%);padding:18px 20px;margin-bottom:14px">
@@ -4416,8 +4366,8 @@ function rmCoreAgentRole(role) {
 }
 function switchTab(name){
   // Screens replaced by the six-section workspace open their replacement.
-  const moved={feed:'activity',network:'activity',followups:'today',tuesday:'today',reconnect:'portfolio',contacts:'portfolio'}[name];
-  if(moved&&window.RM2027&&typeof window.RM2027.go==='function'){if(name==='tuesday')window.__rm27OpenTuesday=true;if(name==='reconnect')window.__rm27OpenReconnect=true;if(name==='contacts'&&window.RM27Contacts){window.RM27Contacts.open(null);return;}window.RM2027.go(moved);if(name==='tuesday')setTimeout(()=>{const t=document.getElementById('rm27Tuesday');if(t){t.open=true;t.scrollIntoView({block:'start',behavior:'smooth'});}},700);return;}
+  const moved={feed:'activity',network:'activity',followups:'today',tuesday:'today',reconnect:'portfolio',contacts:'portfolio',pipeline:'today',newagents:'today'}[name];
+  if(moved&&window.RM2027&&typeof window.RM2027.go==='function'){if(name==='tuesday')window.__rm27OpenTuesday=true;if(name==='reconnect')window.__rm27OpenReconnect=true;if(name==='contacts'&&window.RM27Contacts){window.RM27Contacts.open(null);return;}if((name==='pipeline'||name==='newagents')&&window.RM27Prospecting){window.RM27Prospecting.open('list');return;}window.RM2027.go(moved);if(name==='tuesday')setTimeout(()=>{const t=document.getElementById('rm27Tuesday');if(t){t.open=true;t.scrollIntoView({block:'start',behavior:'smooth'});}},700);return;}
   if (name === 'standard') void loadRmCorePortfolio();
   if(name==="newagents")name="pipeline";
   if(name==="tiergrowth")name="growth";
@@ -7070,10 +7020,11 @@ async function loadPipeline(){
 }
 function renderPipelineStats(){
   const todayStr=today();
-  document.getElementById("ps-total").textContent=allProspects.filter(p=>p.status==="Requires follow-up").length;
-  document.getElementById("ps-due").textContent=allProspects.filter(p=>p.follow_up_date&&p.follow_up_date<=todayStr&&p.status==="Requires follow-up").length;
-  document.getElementById("ps-dnc").textContent=allProspects.filter(p=>p.status==="DNC").length;
-  document.getElementById("ps-nfm").textContent=allProspects.filter(p=>p.status==="NFM").length;
+  const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+  set("ps-total",allProspects.filter(p=>p.status==="Requires follow-up").length);
+  set("ps-due",allProspects.filter(p=>p.follow_up_date&&p.follow_up_date<=todayStr&&p.status==="Requires follow-up").length);
+  set("ps-dnc",allProspects.filter(p=>p.status==="DNC").length);
+  set("ps-nfm",allProspects.filter(p=>p.status==="NFM").length);
 }
 function filterPipeline(){
   const q=(document.getElementById("pipelineSearch")?.value||"").toLowerCase();
@@ -7111,6 +7062,7 @@ async function openPipelineContact(idOrName){
 }
 function renderProspects(list){
   const todayStr=today();
+  if(!document.getElementById("prospectList"))return;
   if(!list.length){document.getElementById("prospectList").innerHTML='<div class="no-data">No prospects found.</div>';return;}
   document.getElementById("prospectList").innerHTML=list.map(p=>{
     const isDNC=p.status==="DNC",isNFM=p.status==="NFM",isExcluded=p.status==="Excluded";
@@ -7144,6 +7096,7 @@ function renderProspects(list){
   }).join("");
 }
 function toggleAddForm(show){
+  if(show&&!document.getElementById("addProspectForm")&&window.RM27Prospecting){window.RM27Prospecting.open('form');setTimeout(()=>{if(document.getElementById("addProspectForm"))toggleAddForm(true);},600);return;}
   editingProspectId=null;
   const form=document.getElementById("addProspectForm");if(!form)return;
   form.style.display=show?"block":"none";
@@ -7157,6 +7110,7 @@ function toggleAddForm(show){
   }
 }
 function editProspect(id){
+  if(!document.getElementById("addProspectForm")&&window.RM27Prospecting){window.RM27Prospecting.open('form');setTimeout(()=>{if(document.getElementById("addProspectForm"))editProspect(id);},900);return;}
   const p=allProspects.find(x=>x.id===id);if(!p)return;
   editingProspectId=id;
   document.getElementById("np-name").value=p.agent_name||"";document.getElementById("np-brokerage").value=p.brokerage||"";
@@ -8418,7 +8372,7 @@ async function v23LoadAmandaSnapshot(force){
   }
 }
 /* RMX stability: Director/Amanda plans load on demand. */
-function runRmUiIntegrityCheck(){const requiredViews=["week","log","portfolio","pipeline","growth","learn","history","contacts"];const missingViews=requiredViews.filter(n=>!document.getElementById("view-"+n));if(missingViews.length)console.error("RM Tracker UI integrity issue",{missingViews});else console.log("RM Tracker UI integrity check passed");}
+function runRmUiIntegrityCheck(){const requiredViews=["week","log","portfolio","growth","learn","history"];const missingViews=requiredViews.filter(n=>!document.getElementById("view-"+n));if(missingViews.length)console.error("RM Tracker UI integrity issue",{missingViews});else console.log("RM Tracker UI integrity check passed");}
 setTimeout(runRmUiIntegrityCheck,0);
 </script>
 
@@ -13327,7 +13281,7 @@ window.rmV234AddTransactionRule=addRule;
    return rows
  }
  function render(){const h=document.getElementById('rmProspectImportPreview'),b=document.getElementById('rmProspectImportBtn');if(!h)return;if(!preview.length){h.innerHTML='<div style="font-size:10.5px;color:#807489;padding:4px 0">Choose an Excel/CSV prospecting file. Nothing is imported until you review the preview.</div>';if(b)b.disabled=true;return}const c={new:0,dup:0,routed:0,review:0};preview.forEach(r=>r.status==='new'?c.new++:(r.status==='prospect'||r.status==='filedup')?c.dup++:(r.status==='partner'||r.status==='reconnect'||r.status==='worked'||r.status==='owned')?c.routed++:c.review++);if(b){b.disabled=!c.new;b.textContent='Import '+c.new+' clean new prospect'+(c.new===1?'':'s')}const stat=(n,l)=>'<div class="rm-pim-stat"><b>'+n+'</b><span>'+l+'</span></div>',cl=s=>s==='new'?'new':(s==='prospect'||s==='filedup')?'duplicate':(s==='partner'||s==='reconnect'||s==='worked'||s==='owned')?'blocked':'review',lab=s=>({new:'NEW',prospect:'ALREADY PROSPECT',filedup:'DUPLICATE IN FILE',partner:'CURRENT RELATIONSHIP',reconnect:'RECONNECT',existing:'EXISTING CONTACT',worked:'ALREADY WORKED',owned:'NYNY OWNED'})[s]||'REVIEW';h.innerHTML='<div class="rm-pim-summary">'+stat(preview.length,'rows in file')+stat(c.new,'clean new')+stat(c.dup,'duplicates')+stat(c.routed,'already routed')+stat(c.review,'needs review')+'</div><div class="rm-pim-table-wrap"><table class="rm-pim-table"><thead><tr><th>#</th><th>Agent</th><th>Brokerage</th><th>Production</th><th>Contact</th><th>Result</th></tr></thead><tbody>'+preview.map(r=>'<tr><td>'+ESC(r.rank||r.row)+'</td><td><b>'+ESC(r.name)+'</b><br><span style="color:#8B8192">'+ESC(r.city)+'</span></td><td>'+ESC(r.brokerage||'—')+'</td><td><b>'+r.units+' units</b><br>'+r.buyerUnits+' buyer · '+r.listingUnits+' listing'+(r.volumeK?' · $'+(r.volumeK/1000).toFixed(1)+'M':'')+'</td><td>'+ESC(r.phone||'—')+'<br>'+ESC(r.email)+'</td><td><span class="rm-pim-status '+cl(r.status)+'">'+lab(r.status)+'</span><br><span style="font-size:9px;color:#81778A">'+ESC(r.reason)+'</span></td></tr>').join('')+'</tbody></table></div>'}
- function ensure(){const v=document.getElementById('view-pipeline');if(!v||document.getElementById('rmProspectImportManager'))return;const first=v.querySelector('.rm-prospect-title'),box=document.createElement('details');box.id='rmProspectImportManager';box.className='rm-compact-disclosure';box.innerHTML='<summary>Import prospect list</summary><div class="rm-pim-head"><div><p>Preview duplicates before importing new prospects.</p></div><div class="rm-pim-actions"><input id="rmProspectFile" type="file" accept=".xlsx,.xls,.csv" style="display:none"><button class="rm-pim-btn" onclick="document.getElementById(\'rmProspectFile\').click()">Upload prospecting list</button><button class="rm-pim-btn primary" id="rmProspectImportBtn" disabled onclick="rmImportCleanProspects()">Import new prospects</button></div></div><div id="rmProspectImportPreview"></div>';if(first&&first.nextSibling)v.insertBefore(box,first.nextSibling);else v.prepend(box);document.getElementById('rmProspectFile').addEventListener('change',handle);render();ensureList()}
+ function ensure(){const v=document.getElementById('rm27ProspectBody');if(!v||document.getElementById('rmProspectImportManager'))return;const first=v.querySelector('.rm-prospect-title'),box=document.createElement('details');box.id='rmProspectImportManager';box.className='rm-compact-disclosure';box.innerHTML='<summary>Import prospect list</summary><div class="rm-pim-head"><div><p>Preview duplicates before importing new prospects.</p></div><div class="rm-pim-actions"><input id="rmProspectFile" type="file" accept=".xlsx,.xls,.csv" style="display:none"><button class="rm-pim-btn" onclick="document.getElementById(\'rmProspectFile\').click()">Upload prospecting list</button><button class="rm-pim-btn primary" id="rmProspectImportBtn" disabled onclick="rmImportCleanProspects()">Import new prospects</button></div></div><div id="rmProspectImportPreview"></div>';if(first&&first.nextSibling)v.insertBefore(box,first.nextSibling);else v.prepend(box);document.getElementById('rmProspectFile').addEventListener('change',handle);render();ensureList()}
  async function rmParseXlsxFallback(ab){
    const u=new Uint8Array(ab),dv=new DataView(ab),td=new TextDecoder('utf-8');
    const u16=o=>dv.getUint16(o,true),u32=o=>dv.getUint32(o,true),sig=(o,n)=>o>=0&&o+4<=u.length&&u32(o)===n;
@@ -13379,9 +13333,9 @@ window.rmV234AddTransactionRule=addRule;
    }).catch(()=>{if(seq===profileSequence&&dialog.open)history.replaceChildren(mk('strong','Recent outreach'),mk('p','Could not load activity. Saved prospect details are still available.'))});
  }
  window.rmOpenCallProfile=showCallProfile;
- function ensureList(){const v=document.getElementById('view-pipeline');if(!v||document.getElementById('rmNewAgentCallList'))return;const m=document.getElementById('rmProspectImportManager'),box=document.createElement('div');box.id='rmNewAgentCallList';box.innerHTML='<div class="rm-call-head"><div><b>Call list</b></div><button class="rm-pim-btn" onclick="rmRenderNewAgentCallList()">Refresh</button></div><div id="rmNewAgentCallRows"><div style="padding:12px;color:#81778A">Loading…</div></div>';m&&m.nextSibling?v.insertBefore(box,m.nextSibling):v.prepend(box);list()}
+ function ensureList(){const v=document.getElementById('rm27ProspectBody');if(!v||document.getElementById('rmNewAgentCallList'))return;const m=document.getElementById('rmProspectImportManager'),box=document.createElement('div');box.id='rmNewAgentCallList';box.innerHTML='<div class="rm-call-head"><div><b>Call list</b></div><button class="rm-pim-btn" onclick="rmRenderNewAgentCallList()">Refresh</button></div><div id="rmNewAgentCallRows"><div style="padding:12px;color:#81778A">Loading…</div></div>';m&&m.nextSibling?v.insertBefore(box,m.nextSibling):v.prepend(box);list()}
  async function list(){
-   const h=document.getElementById('rmNewAgentCallRows');if(!h)return;
+   const h=document.getElementById('rmNewAgentCallRows')||document.createElement('div');
    const [pr,as,ap,rc,acts]=await Promise.all([
      sbFetch('outreach_prospects?select=id,agent_name,phone,email,brokerage,status,follow_up_date,notes,created_at&order=follow_up_date.asc.nullslast&limit=5000').catch(()=>[]),
      sbFetch('agent_assignments?select=agent_name,rm&limit=5000').catch(()=>[]),
@@ -14682,7 +14636,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   --rm-navy:#15184D;--rm-text:#51537A;--rm-muted:#8082A4;--rm-line:#E7E4F1;
   --rm-page:#FCFBFF;--rm-card:#FFFFFF;--rm-pink:#F15A9D;
 }
-html,body,button,input,select,textarea,.tabs,.tabs *,#view-week,#view-week *,#view-tuesday,#view-tuesday *,#view-scorecard,#view-scorecard *,#view-log,#view-log *,#view-portfolio,#view-portfolio *,#view-pipeline,#view-pipeline *,#view-growth,#view-growth *,#view-learn,#view-learn *,#view-feed,#view-feed *,#view-history,#view-history *,#rm27Contacts,#rm27Contacts *,#view-daniel,#view-daniel *,#view-txnimports,#view-txnimports *,#rmxApp,#rmxApp *{
+html,body,button,input,select,textarea,.tabs,.tabs *,#view-week,#view-week *,#view-tuesday,#view-tuesday *,#view-scorecard,#view-scorecard *,#view-log,#view-log *,#view-portfolio,#view-portfolio *,#rm27ProspectList,#rm27ProspectList *,#view-growth,#view-growth *,#view-learn,#view-learn *,#view-feed,#view-feed *,#view-history,#view-history *,#rm27Contacts,#rm27Contacts *,#view-daniel,#view-daniel *,#view-txnimports,#view-txnimports *,#rmxApp,#rmxApp *{
   font-family:var(--rm-font)!important;font-optical-sizing:auto;
 }
 body{font-weight:400!important;color:var(--rm-navy)!important;background:var(--rm-page)!important}
@@ -18784,7 +18738,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm350Workboard .rm-daily-prospect-step .rm-daily-step-copy b{color:#3f2366}
 @media(max-width:650px){#rm350Workboard .rm-daily-step-actions{width:100%}#rm350Workboard .rm-daily-step-link{flex:1 1 165px}}
 </style>
-<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts&copy=partners-20261208"></script><script defer src="./ui/daily-execution-coaching.js?v=20261218-open-work2"></script><script defer src="./ui/powerbi-reactivation.js?v=20261217-rx3"></script><script defer src="./ui/reactivation-portfolio.js?v=20261218-rx3"></script><script defer src="./ui/fast-activity-workflow.js?v=20261208-simple-log"></script><script defer src="./ui/relationship-funnel.js?v=20261208-compact-score"></script><script defer src="./ui/scorecard-source-summary.js?v=20261208-io-refresh"></script>
+<script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261204-contacts&copy=partners-20261208"></script><script defer src="./ui/daily-execution-coaching.js?v=20261221-pp1"></script><script defer src="./ui/powerbi-reactivation.js?v=20261217-rx3"></script><script defer src="./ui/reactivation-portfolio.js?v=20261218-rx3"></script><script defer src="./ui/fast-activity-workflow.js?v=20261208-simple-log"></script><script defer src="./ui/relationship-funnel.js?v=20261208-compact-score"></script><script defer src="./ui/scorecard-source-summary.js?v=20261208-io-refresh"></script>
 
 
 
@@ -18803,14 +18757,15 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script defer src="./ui/rm-language-2027.js?v=20261218-rm2027o"></script>
 <script defer src="./ui/operating-plan-2027.js?v=20261218a"></script>
 <script defer src="./ui/rm-tier-goals-2027.js?v=20261218a"></script>
-<link rel="stylesheet" href="./ui/rm-workspace-sections-2027.css?v=20261221-ct1">
+<link rel="stylesheet" href="./ui/rm-workspace-sections-2027.css?v=20261221-pp1">
 <script defer src="./ui/rm-workspace-sections-2027.js?v=20261218-ws2"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261218-te1"></script>
 <script defer src="./ui/rm-log-service-2027.js?v=20261219-ls1"></script>
 <script defer src="./ui/rm-tuesday-2027.js?v=20261220-tu2"></script>
 <script defer src="./ui/rm-reconnect-2027.js?v=20261220-rc2"></script>
 <script defer src="./ui/rm-contacts-2027.js?v=20261221-ct1"></script>
-<script defer src="./ui/rm-2027-app.js?v=20261221-ws8"></script>
+<script defer src="./ui/rm-prospecting-2027.js?v=20261221-pp1"></script>
+<script defer src="./ui/rm-2027-app.js?v=20261221-ws9"></script>
 </body>
 <style id="rm-daily-path-style-v1">
 .rm-daily-path{margin:0 0 14px;padding:15px 18px;background:#fff;border:1px solid #DED4EC;border-left:4px solid #7651AE;border-radius:13px;color:#322543}
@@ -19023,13 +18978,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #view-portfolio .pf390-insights .pf390-grid-2{margin-bottom:12px}
 #view-portfolio .pf390-reporting-copy{display:none!important}
 #view-portfolio .pf390-work-head small{font-size:11px!important}
-#view-pipeline .rm-prospect-title{margin:0}
-#view-pipeline #rmProspectImportManager{padding:0 13px!important;margin:7px 0!important}
-#view-pipeline #rmProspectImportManager .rm-pim-head{padding:5px 0 10px!important}
-#view-pipeline #rmProspectDirectory[open]{padding-bottom:12px!important}
-#view-pipeline .rm-call-head{padding:10px 12px!important;background:#faf8fc!important}
-#view-pipeline .rm-call-row{padding:10px 12px!important}
-#view-pipeline .rm-call-actions button:not(.primary){font-weight:500}
+#rm27ProspectList .rm-prospect-title{margin:0}
+#rm27ProspectList #rmProspectImportManager{padding:0 13px!important;margin:7px 0!important}
+#rm27ProspectList #rmProspectImportManager .rm-pim-head{padding:5px 0 10px!important}
+#rm27ProspectList #rmProspectDirectory[open]{padding-bottom:12px!important}
+#rm27ProspectList .rm-call-head{padding:10px 12px!important;background:#faf8fc!important}
+#rm27ProspectList .rm-call-row{padding:10px 12px!important}
+#rm27ProspectList .rm-call-actions button:not(.primary){font-weight:500}
 #view-standard .rm-standard{max-width:940px;padding:0 0 24px}
 .rm-resource-quick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 14px}
 .rm-resource-quick section{padding:14px;border:1px solid #e4ddea;border-radius:10px;background:#fff}
@@ -19052,6 +19007,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #rm27Contacts #rmContactLpFilter{border:1px solid #d9d3e7;border-radius:8px;background:#fff;padding:8px 10px;font:inherit;font-size:12px;max-width:100%}
 #rm27Contacts .rm470-help{font-size:11px}#rm27Contacts #rmV467ImportStatus{margin:5px 0 9px}#rm27Contacts #rmV467ImportStatus:empty{display:none}#rm27Contacts #rmV467ImportButton{margin-top:6px}
 #rm27Contacts #rm470Summary{margin:8px 0;font-size:12px;color:var(--text-3)}
-@media(max-width:650px){.rm-resource-quick{grid-template-columns:1fr}#view-portfolio .pf390-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}#rm27Contacts .rm-contact-actions{width:100%;justify-content:flex-start!important}#rm27Contacts .contact-row{align-items:start!important}#view-pipeline .rm-call-row{grid-template-columns:28px minmax(0,1fr)!important}#view-pipeline .rm-call-meta{overflow-wrap:anywhere}#view-pipeline .rm-call-row>.rm-call-meta{grid-column:2}}
+@media(max-width:650px){.rm-resource-quick{grid-template-columns:1fr}#view-portfolio .pf390-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}#rm27Contacts .rm-contact-actions{width:100%;justify-content:flex-start!important}#rm27Contacts .contact-row{align-items:start!important}#rm27ProspectList .rm-call-row{grid-template-columns:28px minmax(0,1fr)!important}#rm27ProspectList .rm-call-meta{overflow-wrap:anywhere}#rm27ProspectList .rm-call-row>.rm-call-meta{grid-column:2}}
 </style><link rel="stylesheet" href="./ui/mobile-parity-2027.css?v=20261215-mobile1">
 </html>

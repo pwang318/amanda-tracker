@@ -171,7 +171,7 @@ async function setup(page){
   await page.getByText('Booked meetings · follow through',{exact:true}).waitFor({state:'visible'});
   await page.waitForFunction(n=>!Array.from(document.querySelectorAll('[data-meeting-candidate]')).some(el=>el.dataset.meetingCandidate===n),invites[0]);
   console.log('PASS meeting invitations respect ownership, rotate across categories, preserve booked vs held');
-  await tile('Daily prospecting');await page.locator('#view-pipeline').waitFor({state:'visible',timeout:15000});
+  await tile('Daily prospecting');await page.locator('#rm27ProspectList').waitFor({state:'visible',timeout:15000});
   await tile('Growth opportunities');await page.getByRole('heading',{name:/Growth follow-ups/}).waitFor({state:'visible',timeout:15000});
   await page.waitForFunction(()=>window.rmGrowthCommand?.rotationResult()?.ready===true);
   const before=await page.evaluate(()=>window.rmGrowthCommand.rotationResult().queue.filter(r=>r.selected&&!r.liveWeek.length).map(r=>r.sourceName));

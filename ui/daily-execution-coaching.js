@@ -1083,6 +1083,7 @@ function openActivityDetail(kind,scroll=true){
 
 // The prospect list is the established Cold Calls work lane, not the activity-summary drawer.
 async function openProspectList(){
+ if(window.RM27Prospecting){window.RM27Prospecting.open('calls');return true;}
  // Source of truth: New Agent Call List in Pipeline (not the Cold Calls summary lane).
  const targetTab=document.getElementById('view-pipeline');
  if(!targetTab||typeof window.switchTab!=='function'){

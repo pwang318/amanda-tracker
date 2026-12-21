@@ -197,6 +197,7 @@ async function render(k){
   let out;try{out=await fn();}catch(e){out='<p class="err">This section could not load — '+esc(e.message)+'</p>';}
   host.innerHTML=out;
   if(k==='today'&&window.RM27Tuesday&&S.scope!=='team')window.RM27Tuesday.refresh(false);
+  if(k==='today'&&window.RM27Prospecting)window.RM27Prospecting.attach();
   if(k==='portfolio'&&window.RM27Contacts){if(window.__rm27OpenContacts)window.RM27Contacts.finishOpen();else window.RM27Contacts.bind();}
   if(k==='portfolio'&&window.RM27Reconnect&&window.__rm27OpenReconnect){window.__rm27OpenReconnect=false;window.RM27Reconnect.refresh();setTimeout(()=>{const r=document.getElementById('rm27Reconnect');if(r)r.scrollIntoView({block:'start',behavior:'smooth'});},300);}
   else if(k==='portfolio'&&window.RM27Reconnect&&window.RM27Reconnect.state.loaded)window.RM27Reconnect.paint(true);
@@ -897,6 +898,7 @@ function vToday(){
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':'')+
    '<div class="card">'+(S.scope==='team'?'':coreStatus(wl))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ cold-call attempts'+(cold==null?'':' · '+cold+' logged today')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="week">Open Today board</button><button class="btn ghost sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
+   (window.RM27Prospecting?window.RM27Prospecting.html():'')+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['week','tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>'+
    (S.err.sync?'<p class="warn">Recovery cases could not be refreshed. <button class="lnk" data-act="reload">Try again</button></p>':'')+freshLine();
 }
@@ -1094,7 +1096,7 @@ function boot(){
   const h=(location.hash||'').slice(1), start=TABS.some(t=>t[0]===h)?h:'home';
   go(start);
   load().then(()=>{updateBadge();});
-  setInterval(()=>{if(document.visibilityState==='visible'&&!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus')){load(true).then(rerender);}},5*60*1000);
+  setInterval(()=>{if(document.visibilityState==='visible'&&!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus')&&!(window.RM27Prospecting&&window.RM27Prospecting.busy())){load(true).then(rerender);}},5*60*1000);
 }
 // Today's Work refreshes from its own engine; a save anywhere reloads it.
 let execTimer=0;['rm-transaction-saved','rm-exec-open-work'].forEach(ev=>window.addEventListener(ev,()=>{clearTimeout(execTimer);execTimer=setTimeout(async()=>{if(!S.loaded||!window.RM27Today)return;try{S.data.morning=await window.RM27Today.load(true);S.err.morning=null;}catch(e){}if(['today','home','daily'].includes(current))rerender();else updateBadge();},600);}));
