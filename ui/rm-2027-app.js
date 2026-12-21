@@ -301,7 +301,7 @@ function worklist(owner){
     if(keep.has(k)){const w=keep.get(k);if(i.g!=='weekly'){w.more=(w.more||0)+1;(w.related||(w.related=[])).push(i);}return;}keep.set(k,i);out.push(i);});
   return out;
 }
-function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=plannedWork(worklist(EMP),todayISO()).filter(i=>i.due<=todayISO()&&i.g!=='weekly').length;el.hidden=!n;el.textContent=n;}
+function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=plannedWork(worklist(EMP),todayISO()).filter(i=>dailyDue(i,todayISO(),EMP)).length;el.hidden=!n;el.textContent=n;}
 // Carry forward (from the old Today board's Manager review): an assigned item that can't be done yet gets a reason and a
 // concrete next action saved on the shared work queue. It never completes the item or changes its due date.
 const CARRY=new Map();
@@ -925,21 +925,24 @@ function availability(day){
   if(!w||w===6||(cfgVal('holidays',[])||[]).includes(day))return 0;
   const n=Number(dates[day]??(day==='2026-12-21'?0:1));return Number.isFinite(n)?Math.max(0,Math.min(1,n)):1;
 }
+function dailyDue(i,t,owner){
+  if(i.due>t||i.g==='weekly'||i.g==='promotion')return false;
+  if(owner===EMP&&availability(t)===0)return ['transaction','overdue','followup','meeting'].includes(i.g);
+  return true;
+}
 function plannedWork(items,t){
-  // The shared database owns the schedule. Attach original dates for transparency,
-  // never redistribute again in the browser or alter promised commitments.
   const plan=cfgVal('amanda_pto_plan_20261221',{})||{};
   return items.map(i=>{const p=i.action&&plan[i.action.id];return p&&p.original_due!==i.due?{...i,originalDue:p.original_due}:i;});
 }
 function vToday(){
-  const t=todayISO(),raw=worklist(S.scope==='team'?null:EMP),all=S.scope==='team'?raw:plannedWork(raw,t),wl=all.filter(i=>i.due<=t&&i.g!=='weekly'),upcoming=all.filter(i=>i.due>t&&i.g!=='weekly'),weekly=all.filter(i=>i.g==='weekly');
+  const t=todayISO(),raw=worklist(S.scope==='team'?null:EMP),all=S.scope==='team'?raw:plannedWork(raw,t),wl=all.filter(i=>dailyDue(i,t,S.scope==='team'?null:EMP)),upcoming=all.filter(i=>i.g!=='weekly'&&i.g!=='promotion'&&!dailyDue(i,t,S.scope==='team'?null:EMP)),weekly=all.filter(i=>i.g==='weekly'),opportunities=all.filter(i=>i.g==='promotion');
   const dueNow=wl.length, cold=S.data.coldToday?S.data.coldToday.length:null,live=S.data.dailyActivities&&typeof window.rmDailyOutcomeRows==='function'&&typeof window.rmActivitySignals==='function'?window.rmDailyOutcomeRows(S.data.dailyActivities,'live').length:null;
   const sec=x=>{const items=wl.filter(i=>x.groups.includes(i.g));
     return '<details class="grp tsec t-'+x.id+'"><summary>'+esc(x.label)+'<span class="n">'+items.length+'</span></summary>'+(items.length?items.map(taskRow).join(''):'<p class="muted">Nothing due.</p>')+'</details>';};
-  const body=TODAY_SECTIONS.map(sec).join('')+(weekly.length?'<details class="grp"><summary>This week’s Realtor calls <span class="n">'+weekly.length+'</span></summary>'+weekly.map(taskRow).join('')+'</details>':'')+(upcoming.length?'<details class="grp"><summary>Upcoming work <span class="n">'+upcoming.length+'</span></summary>'+upcoming.map(taskRow).join('')+'</details>':'');
+  const body=TODAY_SECTIONS.map(sec).join('')+(weekly.length?'<details class="grp"><summary>This week’s Realtor calls <span class="n">'+weekly.length+'</span></summary>'+weekly.map(taskRow).join('')+'</details>':'')+(upcoming.length?'<details class="grp"><summary>Upcoming / deferred work <span class="n">'+upcoming.length+'</span></summary>'+upcoming.map(taskRow).join('')+'</details>':'')+(opportunities.length?'<details class="grp"><summary>Growth opportunities <span class="n">'+opportunities.length+'</span></summary>'+opportunities.map(taskRow).join('')+'</details>':'');
   return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(S.scope!=='team'&&availability(t)===0?'Out of office · '+dueNow+' coverage items':dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+(S.scope!=='team'&&availability(t)===0?'<p class="muted">Amanda is off today. Time-sensitive commitments need team coverage.</p>':S.scope!=='team'&&t==='2026-12-22'?'<p class="muted">Welcome back. Flexible outstanding work from Monday is spread over remaining working days.</p>':'')+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
-   '<div class="card">'+(S.scope==='team'?'':coreStatus(wl))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
+   '<div class="card">'+(S.scope==='team'?'':coreStatus(all.filter(i=>i.due<=t)))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">'+(availability(t)===0?'No daily requirement today':availability(t)===1?'60 min a day · 25+ cold-call attempts':Math.round(60*availability(t))+' min · '+Math.ceil(25*availability(t))+' attempts')+(cold==null?'':' · '+cold+' logged today')+(live==null?'':' · '+live+' live relationship calls')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
    (window.RM27Prospecting?window.RM27Prospecting.html():'')+
    (window.RM27MoreLists&&S.scope!=='team'?'<details class="card"><summary>Calendar and additional worklists</summary>'+window.RM27MoreLists.calHtml()+window.RM27MoreLists.html()+'</details>':'')+
