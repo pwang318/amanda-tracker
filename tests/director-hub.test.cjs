@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const src=fs.readFileSync('ui/director-hub.js','utf8'),daily=fs.readFileSync('ui/rm-daily-outcomes.js','utf8')+fs.readFileSync('ui/daily-execution-coaching.js','utf8'),html=fs.readFileSync('index.html','utf8');
+const src=fs.readFileSync('ui/director-hub.js','utf8'),daily=fs.readFileSync('ui/rm-daily-outcomes.js','utf8'),html=fs.readFileSync('index.html','utf8');
 new vm.Script(src);new vm.Script(daily);
 assert(src.includes('/functions/v1/director-device-access'));
 assert(src.includes("request(pairing?'pair':'unlock'"));
@@ -27,8 +27,6 @@ assert(src.includes('function sharedTeam'));
 assert(src.includes("exportRows('amanda-overdue.csv'"));
 assert(src.includes("exportRows('lp-handoffs.csv'"));
 assert(!src.includes('localStorage.setItem(deviceKey,r.shared)'));
-assert(daily.includes('function dailyRotationPlan'));
-assert(daily.includes('urgent.concat(routine.slice'));
 console.log('PASS device PIN auth syntax, server-only verification, no PIN or session in persistent storage, daily pace');
 // Exercise actual ranking and eligibility helpers without requiring a browser binary.
 const context={document:{createElement:()=>({}),head:{append(){}},readyState:'loading',addEventListener(){}},window:{rmFormatPartnerName:n=>n,addEventListener(){}},Intl,Date};
@@ -230,14 +228,8 @@ assert.equal(get(outcomeFixtures,'live').length,1);
 assert.equal(get(outcomeFixtures,'new').length,1);
 assert.equal(get(outcomeFixtures,'bread').length,1);
 assert.equal(get(outcomeFixtures,'held').length,2);
-assert(daily.includes('liveFor(d)<8'));
-assert(daily.includes('execOutcomeMetrics'));
 console.log('PASS daily goals exclude voicemail, texts, transaction calls, booked meetings, and duplicate agent contacts');
 
-const mixSource=daily.slice(daily.indexOf('const mixKey='),daily.indexOf('function rotationRows('));
-vm.runInContext(mixSource+'\nthis.mix=conversationMix;',noteContext);
-const mix=noteContext.mix(outcomeFixtures,[{sourceName:'Agent A',selected:true}]);
-assert.equal(mix.grow,1);assert.equal(mix.protect+mix.generate+mix.other,0);
 const modelSource=src.slice(src.indexOf('const weeklyKey='),src.indexOf('function amandaWeeklyReview('));
 vm.runInContext(modelSource+'\nthis.weeklyModel=weeklyBusinessModel;',noteContext);
 const owned=[{agent_name:'Partner A',rm:'Amanda',current_source:true,level:'C',closes_past_year:1},{agent_name:'Partner B',rm:'Nyny'}];

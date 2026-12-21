@@ -4,7 +4,7 @@ const html=fs.readFileSync('index.html','utf8');
 const script=html.match(/<script id="rm-v503-shared-data-health">([\s\S]*?)<\/script>/)[1];
 const stamp='2026-12-07T12:00:00Z';
 let now=Date.now();class TestDate extends Date {static now(){return now;}}
-let active='week',interval,indicator=null,fail=false,missing=false,calls=[],pending=[];
+let active='rm27today',interval,indicator=null,fail=false,missing=false,calls=[],pending=[];
 const document={visibilityState:'visible',readyState:'complete',activeElement:null,getElementById:id=>id==='rm-v503-sync-indicator'?indicator:id.startsWith('view-')?{classList:{contains:()=>id==='view-'+active}}:null,createElement:()=>({style:{},setAttribute(){}}),body:{appendChild:x=>indicator=x},addEventListener(){}};
 const window={addEventListener(){},rmV453RefreshPowerBi:async()=>calls.push('powerbi'),rmV428RenderOfficialScorecard:async()=>calls.push('score'),rmV494RefreshLeads:async()=>calls.push('leads'),v23LoadAmandaSnapshot:async()=>calls.push('snapshot'),rmV495RefreshOutstanding:async()=>calls.push('outstanding'),rmRefreshExecutionCoaching:async()=>calls.push('today'),rmRefreshOpenDirectorHub:async()=>calls.push('director')};
 const context={window,document,rmInvalidateReads(){},console:{warn(){}},Date:TestDate,setTimeout:f=>pending.push(f),setInterval:(f,ms)=>{assert.equal(ms,120000);interval=f;},sbFetch:async path=>{
@@ -16,7 +16,7 @@ const context={window,document,rmInvalidateReads(){},console:{warn(){}},Date:Tes
 vm.createContext(context);vm.runInContext(script,context);
 (async()=>{
  await window.rmV503RefreshAll();
- assert.deepEqual(calls,['today','outstanding','powerbi','leads','snapshot','director']);
+ assert.deepEqual(calls,['today','powerbi','leads','director']);
  assert.match(indicator.textContent,/1 unclassified/);assert.match(indicator.textContent,/synced/);
  calls=[];now+=60000;await interval();assert.equal(calls.length,0,'Unchanged data must not repaint workspaces');
  now+=240000;await interval();assert(calls.includes('today')&&calls.includes('director'),'Safety refresh includes both actual workspaces');

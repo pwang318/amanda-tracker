@@ -13,7 +13,7 @@ const TABS=[['today',"Today's Work"],['portfolio','Realtor Relationships'],['tra
 const OLD_TAB={home:'today',daily:'today',directory:'portfolio',retention:'portfolio',reporting:'scorecard',goals:'scorecard',relationships:'portfolio'};
 const VIEW=k=>'rm27'+k;
 const LEGACY_PARENT={week:'today',log:'today',tuesday:'today',learn:'today',portfolio:'portfolio',pipeline:'today',contacts:'portfolio',history:'portfolio',reconnect:'portfolio',growth:'portfolio',scorecard:'scorecard',standard:'scorecard',txnimports:'transactions'};
-const LEGACY_LABEL={week:'Old Today board (calls, CTC, new contracts, prospecting pace)',log:'Log activity (all activity types)',tuesday:'Tuesday Updates',followups:'Follow-ups',learn:'Scripts + Training',portfolio:'Portfolio health',pipeline:'New Agents pipeline',contacts:'Contacts & ownership',history:'Full agent history',reconnect:'Reconnect (reactivation portfolio)',growth:'Tier history',scorecard:'My Scorecard',feed:'Activity feed',standard:'Operating standard',network:'Network activity'};
+const LEGACY_LABEL={log:'Log activity (all activity types)',tuesday:'Tuesday Updates',followups:'Follow-ups',learn:'Scripts + Training',portfolio:'Portfolio health',pipeline:'New Agents pipeline',contacts:'Contacts & ownership',history:'Full agent history',reconnect:'Reconnect (reactivation portfolio)',growth:'Tier history',scorecard:'My Scorecard',feed:'Activity feed',standard:'Operating standard',network:'Network activity'};
 // Four choices for Amanda (spec). Older saved values 'invited' and 'deferred' still display, grouped under the nearest choice.
 const PLAN={not_approached:['Not started',''],invited:['Not started · invited','yellow'],scheduled:['Scheduled','blue'],completed:['Completed','green'],not_interested:['Not interested',''],deferred:['Not interested · revisit later','']};
 const PLAN_PICK=['not_approached','scheduled','completed','not_interested'];
@@ -168,7 +168,7 @@ function buildShell(){
     if(b.dataset.quick==='log')return window.switchTab('log');
     if(b.dataset.quick==='prospect')return window.switchTab('pipeline');
     if(typeof window.openAddAgentModal==='function')window.openAddAgentModal();else window.switchTab('contacts');});
-  const first=document.getElementById('view-week');
+  const first=document.getElementById('view-scorecard');
   TABS.forEach(([k])=>{const v=document.createElement('div');v.className='view';v.id='view-'+VIEW(k);v.innerHTML='<div class="rm27"><p class="muted">Loading…</p></div>';first.parentNode.insertBefore(v,first);});
   nav.addEventListener('click',e=>{const b=e.target.closest('[data-rm27tab]');if(b)go(b.dataset.rm27tab);});
   crumb.addEventListener('click',e=>{if(e.target.closest('[data-back]'))go(LEGACY_PARENT[document.body.getAttribute('data-rm-tab')]||'home');});
@@ -179,7 +179,7 @@ function buildShell(){
   const adopt=()=>{const d=document.getElementById('directorHubNav');if(d&&d.parentNode!==nav){d.style.cssText='';d.className='rm27-dh';nav.appendChild(d);}return !!d;};
   if(!adopt()){let n=0;const t=setInterval(()=>{if(adopt()||++n>60)clearInterval(t);},500);}
 }
-const MOVED_TO={pipeline:'today',newagents:'today',tuesday:'today',followups:'today',contacts:'portfolio',reconnect:'portfolio',feed:'activity',network:'activity'};
+const MOVED_TO={week:'today',pipeline:'today',newagents:'today',tuesday:'today',followups:'today',contacts:'portfolio',reconnect:'portfolio',feed:'activity',network:'activity'};
 function syncNav(name){
   if(MOVED_TO[name])name=VIEW(MOVED_TO[name]);
   const prim=String(name).startsWith('rm27')?name.slice(4):LEGACY_PARENT[name]||null;
@@ -389,7 +389,7 @@ function vHome(){
   const mustCounts=MUST_DO.filter(g=>counts[g]&&g!=='weekly').map(g=>counts[g]+' '+GROUP_LABEL[g].toLowerCase()).join(' · ');
   return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
   (S.scope==='team'?'':'<div class="card mustdo"><div class="cardhead"><h3>Must do today</h3>'+(mustCounts?'<span class="muted">'+esc(mustCounts)+'</span>':'')+'</div>'+coreStatus(wl)+
-    (S.err.morning?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':
+    (S.err.morning?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':
      must.length?must.slice(0,8).map(taskRow).join('')+(must.length>8?'<p><button class="lnk" data-go="daily">See all '+must.length+'</button></p>':''):(S.data.morning&&S.data.morning.exec&&S.data.morning.exec.complete===false?'<p class="muted">Still checking the Today board…</p>':'<p class="muted">No transaction calls, campaign touches or follow-ups due.</p>'))+(counts.weekly?'<p class="wk"><button class="lnk" data-daily="weekly">'+counts.weekly+' weekly Realtor call'+(counts.weekly===1?'':'s')+' this week →</button></p>':'')+'</div>')+
   '<div class="card"><div class="cardhead"><h3>Relationships to recover and grow</h3>'+(rest.length>4?'<button class="lnk" data-go="daily">Open Daily Work</button>':'')+'</div>'+(rest.length?rest.slice(0,4).map(taskRow).join(''):'<p class="muted">Nothing due right now.</p>')+'</div>'+
   '<div class="grid4">'+tile('active',active,'Active partners','active',S.err.signals)+tile('leads',leads,'Referred leads this month','leads',S.err.referrals||S.err.signals)+tile('plans',planDone,'Business plans done','plans',S.err.plans)+tile('react',react,'Reactivated this month','react',S.err.referrals||S.err.signals)+'</div>'+
@@ -634,10 +634,10 @@ function vDaily(){
   const cold=S.data.coldToday?S.data.coldToday.length:null;
   const grp=g=>{const items=list.filter(i=>i.g===g);return '<details class="grp g-'+g+'"'+((MUST_DO.includes(g)&&g!=='weekly')||items.length<=8||dailyFilter===g?' open':'')+'><summary><span class="ic">'+(ICON[g]||ICON.other)+'</span>'+esc(GROUP_LABEL[g])+'<span class="n">'+items.length+'</span></summary>'+items.map(taskRow).join('')+'</details>';};
   return '<section class="hero slim"><div><h2>Daily Work</h2></div>'+scopeToggle()+'</section>'+
-   (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':'')+
+   (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
    '<div class="card">'+(S.scope==='team'?'':coreStatus(list))+(groups.length?groups.map(grp).join(''):'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
-   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ calls · 100 referred leads a month · 80% scorecard'+(cold==null?'':' · '+cold+' session'+(cold===1?'':'s')+' today')+'</span></div><div class="row"><button class="btn sm" data-legacy="week">Open Today board</button><button class="btn ghost sm" data-legacy="log">Log calls</button></div></div>'+
-   '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['week','tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>';
+   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ calls · 100 referred leads a month · 80% scorecard'+(cold==null?'':' · '+cold+' session'+(cold===1?'':'s')+' today')+'</span></div><div class="row"><button class="btn sm" data-act="reload">Retry</button><button class="btn ghost sm" data-legacy="log">Log calls</button></div></div>'+
+   '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>';
 }
 
 /* ---------- Reporting ---------- */
@@ -927,12 +927,12 @@ function vToday(){
     return '<details class="grp tsec t-'+x.id+'"'+(items.length<=8||x.id==='commit'||x.id==='recovery'?' open':'')+'><summary><span class="ic">'+(ICON[x.groups[0]]||ICON.other)+'</span>'+esc(x.label)+'<span class="n">'+items.length+'</span></summary>'+items.map(taskRow).join('')+'</details>';};
   const body=TODAY_SECTIONS.map(sec).join('');
   return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+(window.RM27MoreLists&&S.scope!=='team'?window.RM27MoreLists.calHtml():'')+
-   (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-legacy="week">Open Today board</button></p>':'')+
+   (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
    '<div class="card">'+(S.scope==='team'?'':coreStatus(wl))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ cold-call attempts'+(cold==null?'':' · '+cold+' logged today')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
    (window.RM27Prospecting?window.RM27Prospecting.html():'')+
    (window.RM27MoreLists&&S.scope!=='team'?window.RM27MoreLists.html():'')+
-   '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['week','tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>'+
+   '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>'+
    (S.err.sync?'<p class="warn">Recovery cases could not be refreshed. <button class="lnk" data-act="reload">Try again</button></p>':'')+freshLine();
 }
 
@@ -1125,7 +1125,7 @@ document.addEventListener('submit',async e=>{
 function boot(){
   if(!Risk||!Act)return console.warn('RM 2027 modules missing');
   if(typeof directorMode==='function'&&directorMode())return; // Director route keeps its own view
-  if(!document.getElementById('view-week')||typeof window.switchTab!=='function')return setTimeout(boot,300);
+  if(!document.getElementById('view-scorecard')||typeof window.switchTab!=='function')return setTimeout(boot,300);
   buildShell();
   const h=(location.hash||'').slice(1), start=TABS.some(t=>t[0]===h)?h:'home';
   go(start);

@@ -10,11 +10,10 @@ for(const [path,signals] of [
  new vm.Script(src,{filename:path});
  for(const signal of signals)assert(src.includes(signal),path+': missing '+signal);
 }
-assert(html.includes('window.rmV462LoadMorningRows=loadMorningRows;\nasync function ensureXlsx(){'),'work-list bridge must contain real newline');
-assert(!html.includes('window.rmV462LoadMorningRows=loadMorningRows;\\nasync function ensureXlsx(){'),'no broken escaped newline in HTML');
+const engine=fs.readFileSync('ui/rm-today-engine-2027.js','utf8');
 for(const script of ['ui/fast-activity-workflow.js'])assert(html.includes(script+'?v='),'dashboard must load '+script);
-assert(html.includes('const cut=plusDays(day,-365);'),'extended 4-week campaign history');
-assert(html.includes('if(age<0)return;'),'never remove an overdue campaign just because it passed 35 days');
+assert(engine.includes('cut=plusDays(day,-365)'),'extended 4-week campaign history');
+assert(engine.includes('86400000)<0)return;'),'never remove an overdue campaign just because it passed 35 days');
 const fast=fs.readFileSync('ui/fast-activity-workflow.js','utf8');
 assert(!fast.includes("sbFetch('amanda_activities',{method:'POST'"),'rapid log must not bypass existing native activity validator');
 assert(fast.includes("save.click()"),'quick log routes through native activity save');

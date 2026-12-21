@@ -19,7 +19,7 @@ while((m=rg.exec(html))){
  inline++;
 }
 assert(inline>100,'Expected substantial inline dashboard scripts to be covered');
-for(const f of ['ui/daily-execution-coaching.js','ui/fast-activity-workflow.js','ui/compact-workspace.js','ui/scorecard-source-summary.js']){
+for(const f of ['ui/rm-daily-outcomes.js','ui/fast-activity-workflow.js','ui/compact-workspace.js','ui/scorecard-source-summary.js']){
  new vm.Script(fs.readFileSync(f,'utf8'),{filename:f});
 }
 console.log('Tracker HTML and local scripts syntax PASS ('+inline+' inline, '+external+' external script tags)');

@@ -49,9 +49,9 @@ async function setup(page){
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1280,height:900},timezoneId:'America/New_York'});await setup(page);
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const errors=[];page.on('pageerror',e=>errors.push(e.stack));
   await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
-  await page.locator('#execCategoryGrid').waitFor({state:'attached',timeout:45000});
+  await page.locator('#view-rm27today').waitFor({state:'attached',timeout:45000});
   await page.locator('#directorHubNav').click();
   await page.getByRole('heading',{name:'Director sign-in',exact:true}).waitFor({state:'visible'});
   assert.equal(await page.locator('#directorHub nav button').count(),0,'Private navigation must remain locked before sign-in');
@@ -117,86 +117,18 @@ async function setup(page){
   assert.equal(writes,1,'Second device must not overwrite weekly selection');assert(mobileWidth.width<=mobileWidth.viewport+2,'Top 10 panel overflows mobile viewport');
   console.log('PASS second browser context loads saved Top 10 and mobile panel fits');
   await page.evaluate(()=>window.switchTab('week'));
-  await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});
-  assert.deepEqual(await page.locator('#execCategoryGrid .execGuideHeading strong').allTextContents(),['Must complete','Protect and grow','Generate new business']);
-  assert.equal(await page.locator('#rmDeskGenerate,#execInlineProspects,#execProspecting').count(),0,'No duplicate prospecting panels');
-  assert.equal(await page.locator('#execCategoryGrid button').filter({hasText:'Daily prospecting'}).count(),1,'Exactly one Today prospecting tile');
-  assert(await page.locator('#execConversationMix').isVisible());
-  assert.equal(await page.locator('#execOutcomeMetrics .execMetric').count(),4,'Four daily goals remain available');
-  assert.equal(await page.locator('#execGoalDefinitions').evaluate(el=>el.open),false,'Counting rules collapsed by default');
-  assert.equal(await page.locator('#execCategoryGrid .execGuideHeading small').count(),0,'Worklist headings remain concise');
-  const goalBounds=await page.locator('#execOutcomeMetrics').evaluate(el=>({rows:new Set([...el.children].map(x=>Math.round(x.getBoundingClientRect().top))).size,height:el.getBoundingClientRect().height}));
-  assert.equal(goalBounds.rows,1,'All four daily goals fit in one desktop row');
-  assert(goalBounds.height<=85,'Daily goals remain compact');
-  await page.locator('#execGoalDefinitions summary').click();
-  assert(await page.locator('#execGoalDefinitions').evaluate(el=>el.open),'Counting rules remain available');
-  await page.locator('#execGoalDefinitions summary').click();
-  await mobile.evaluate(()=>window.switchTab('week'));
-  await mobile.locator('#execOutcomeMetrics .execMetric').first().waitFor({state:'visible'});
-  assert(await mobile.locator('#rmDailyDesk').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Today fits mobile without horizontal overflow');
-  assert.equal(await mobile.locator('#execOutcomeMetrics').evaluate(el=>new Set([...el.children].map(x=>Math.round(x.getBoundingClientRect().top))).size),2,'Mobile goals fit in two rows');
-
-  const nextProtect=await page.locator('#execProtectCount').locator('..').locator('.execNextPartner').textContent();
-  const nextGrow=await page.locator('#execGrowthCount').locator('..').locator('.execNextPartner').textContent();
-  assert(!nextProtect.startsWith('Next:')||nextProtect!==nextGrow,'A contact must not be next in both queues');
-  assert.match(await page.locator('#execProtectCount').textContent(),/live suggested pace.*next calls|Checking call list/);
-  const titles=await page.locator('#execCategoryGrid button').allTextContents();
-  for(const title of ['New contract calls','CTC calls','Tuesday transaction updates','4-week campaigns','Daily prospecting','Relationship protection','Growth opportunities','Referral handoffs','Overdue commitments','Meetings held today'])assert(titles.some(x=>x.includes(title)),'Missing tile '+title);
-  async function home(){await page.evaluate(()=>window.switchTab('week'));const back=page.locator('#execBack');if(await back.isVisible())await back.click();await page.locator('#execCategoryGrid').waitFor({state:'visible',timeout:20000});}
-  async function tile(label){await home();await page.locator('#execCategoryGrid button').filter({hasText:label}).click();}
-  await tile('Tuesday transaction updates');await page.locator('#rm27Tuesday').waitFor({state:'visible',timeout:15000});assert.equal(await page.locator('#rm27Tuesday').evaluate(e=>e.open),true,'Tuesday updates open inside Today\'s Work');
-  for(const label of ['New contract calls','CTC calls']){await tile(label);await page.locator('#execWhatsAppTemplate').waitFor({state:'visible'});await page.locator('#execWaClose').click();}
-  for(const label of ['4-week campaigns','Overdue commitments','Meetings held today']){await tile(label);await page.locator('#execDetailArea').waitFor({state:'visible'});assert((await page.locator('#execDetailTitle').innerText()).length>0);await page.locator('#execBack').click();}
-  await tile('Meetings held today');
-  await page.waitForFunction(()=>document.querySelectorAll('[data-meeting-candidate]').length>0,{timeout:15000});
-  const invites=await page.locator('[data-meeting-candidate]').evaluateAll(els=>els.map(el=>el.dataset.meetingCandidate));
-  assert(invites.includes('Fixture Strategic Partner'),'Assigned strategic partner must be suggested');
-  assert(!invites.includes(profiles[11].agent_name),'Director account must not appear in meeting invitations');
-  assert(!invites.includes(profiles[0].agent_name),'Already contacted today must not be invited again unnecessarily');
-  assert.equal(new Set(invites).size,invites.length,'Meeting invitation categories must not repeat a contact');
-  const chosen=invites[0];
-  await page.locator('[data-meeting-candidate='+JSON.stringify(chosen)+']').getByRole('button',{name:'Log invitation or outcome ↗'}).click();
-  await page.locator('#execAssignmentAction').waitFor({state:'visible'});
-  await page.locator('#execAssignmentOutcome').selectOption('Meeting scheduled');
-  assert.equal(await page.locator('#execAssignmentFollowup').inputValue(),'','Scheduled meeting date must be entered explicitly');
-  await page.locator('#execAssignmentFollowup').fill(today);
-  await page.locator('#execAssignmentNotes').fill('Fixture booking, not a held meeting');
-  const saveResponse=page.waitForResponse(res=>res.url().includes('/rest/v1/amanda_activities')&&res.request().method()==='POST',{timeout:15000});
-  await page.locator('#execAssignmentSave').click();
-  const bookingResponse=await saveResponse;const bookingPayload=bookingResponse.request().postDataJSON();
-  assert.equal(bookingPayload.agent_name,chosen,'Booking saved against the exact chosen Realtor');
-  assert.equal(bookingPayload.outcome,'Meeting scheduled');
-  assert(activity.some(a=>a.agent_name===chosen&&a.outcome==='Meeting scheduled'),'Actual booking saved without marking held: '+JSON.stringify(bookingPayload));
-  await page.waitForFunction(()=>document.querySelector('#execAssignmentAction')?.hidden===true,null,{timeout:15000});
-  await page.getByText('Booked meetings · follow through',{exact:true}).waitFor({state:'visible'});
-  await page.waitForFunction(n=>!Array.from(document.querySelectorAll('[data-meeting-candidate]')).some(el=>el.dataset.meetingCandidate===n),invites[0]);
-  console.log('PASS meeting invitations respect ownership, rotate across categories, preserve booked vs held');
-  await tile('Daily prospecting');await page.locator('#rm27ProspectList').waitFor({state:'visible',timeout:15000});
-  await tile('Growth opportunities');await page.getByRole('heading',{name:/Growth follow-ups/}).waitFor({state:'visible',timeout:15000});
-  await page.waitForFunction(()=>window.rmGrowthCommand?.rotationResult()?.ready===true);
-  const before=await page.evaluate(()=>window.rmGrowthCommand.rotationResult().queue.filter(r=>r.selected&&!r.liveWeek.length).map(r=>r.sourceName));
-  assert(before.length>0,'Expected selected agents due for outreach');assert(!before.includes(profiles[0].agent_name),'Already contacted today excluded');assert(!before.includes(profiles[11].agent_name),'Director account excluded');
-  const compactCard=page.locator('.execRotationCard').first();
-  await compactCard.waitFor({state:'visible'});
-  assert.equal(await compactCard.locator('.execRotationDetails').evaluate(e=>e.open),false,'Relationship details start collapsed');
-  assert(await compactCard.locator('.execRotationReason').isVisible(),'Reason for contact stays visible');
-  assert(await compactCard.locator('.execRotationPrompt').isVisible(),'Suggested conversation stays visible');
-  await compactCard.locator('.execRotationDetails>summary').click();
-  assert(await compactCard.getByRole('button',{name:'Shared history ↗'}).isVisible(),'Shared history accessible inside details');
-  await compactCard.locator('.execRotationDetails>summary').click();
-  await page.getByRole('button',{name:'Log contact ↗',exact:true}).first().click();
-  try{await page.locator('#execAssignmentOutcome').waitFor({state:'visible',timeout:5000})}catch(e){console.log('Contact form visibility diagnostics',JSON.stringify(await page.evaluate(()=>{let n=document.getElementById('execAssignmentOutcome'),out=[];while(n){let c=getComputedStyle(n);out.push({id:n.id,tag:n.tagName,hidden:n.hidden,display:c.display,visibility:c.visibility,rect:n.getBoundingClientRect().toJSON()});n=n.parentElement}return out})));throw e}
-  await page.locator('#execAssignmentOutcome').selectOption('Talked');await page.locator('#execAssignmentNotes').fill('Fixture conversation and next buyer introduction');
-  await page.locator('#execAssignmentSave').click();
-  await page.waitForFunction(name=>!window.rmGrowthCommand.rotationResult().queue.some(r=>r.sourceName===name),before[0],{timeout:30000});
-  assert(activity.some(a=>a.agent_name===before[0]&&a.act_type==='Relationship Follow-up'),'Shared activity record was saved');
-  await tile('Relationship protection');await page.getByRole('heading',{name:/Portfolio follow-ups/}).waitFor({state:'visible',timeout:15000});
-  await page.getByText('Manage portfolio & plans',{exact:true}).click();
-  await page.getByRole('button',{name:'Manage recovery cases ↗'}).click();await page.locator('#rmRecoveryLifecycle').waitFor({state:'visible',timeout:15000});
-  await tile('Referral handoffs');
-  await page.getByText('Outgoing RM → LP handoffs',{exact:true}).waitFor({state:'visible',timeout:15000});
-  await page.getByRole('button',{name:'New handoff / introduction'}).waitFor({state:'visible'});
-  console.log('PASS all ten primary worklist tiles navigate to their respective destinations');
+  await page.locator('#view-rm27today').waitFor({state:'visible'});
+  assert.equal(await page.locator('#view-week,#rm350Workboard').count(),0);
+  await page.evaluate(()=>window.rmOpenProspectList());
+  await page.locator('#rm27ProspectList[open]').waitFor({state:'visible'});
+  await page.evaluate(()=>window.rmOpenMeetingPlan());
+  const plan=page.getByRole('dialog',{name:'Meeting opportunities'});
+  await plan.getByText('Booked meetings',{exact:true}).waitFor({state:'visible'});
+  await plan.getByRole('button',{name:'Log invitation or outcome'}).first().click();
+  await page.locator('#view-log').waitFor({state:'visible'});
+  assert(await page.inputValue('#agentInput'));
+  assert.equal(await page.inputValue('#activityType'),'Break Bread');
+  console.log('PASS retired Today route, prospect list and meeting invitation log');
   await page.evaluate(()=>window.switchTab('scorecard'));
   await page.locator('#rmActualScorecard').waitFor({state:'visible'});
   await page.locator('#rmScoreActivity').waitFor({state:'visible'});
@@ -267,7 +199,7 @@ async function setup(page){
    const layout=await nav.evaluate(el=>({w:el.clientWidth,sw:el.scrollWidth,vw:innerWidth,items:[...el.querySelectorAll('[data-rm27tab]')].map(n=>({key:n.dataset.rm27tab,right:n.getBoundingClientRect().right,height:n.getBoundingClientRect().height}))}));
    assert.deepEqual(layout.items.map(n=>n.key),['today','portfolio','transactions','scorecard','activity','datahub'],'Exactly six primary sections');
    assert(layout.sw<=layout.w+2&&layout.items.every(n=>n.right<=layout.vw+2&&n.height>=44),'Primary tabs fit on '+width+'px phone: '+JSON.stringify(layout));
-   for(const [area,route,selector] of [['today','week','#rmDailyDesk'],['scorecard','scorecard','#view-scorecard .v254-scorecard-shell'],['today','log','#rmSimpleLog'],['scorecard','standard','#rmCorePortfolio']]){
+   for(const [area,route,selector] of [['scorecard','scorecard','#view-scorecard .v254-scorecard-shell'],['today','log','#rmSimpleLog'],['scorecard','standard','#rmCorePortfolio']]){
     await nav.locator('[data-rm27tab="'+area+'"]').tap();
     const entry=mobile.locator('#view-rm27'+area+' [data-legacy="'+route+'"]').first();
     await mobile.locator('#view-rm27'+area+' [data-legacy="'+route+'"]').first().waitFor({state:'attached'});

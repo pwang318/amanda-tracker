@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium}=require('playwright');
 const source=fs.readFileSync('ui/director-hub.js','utf8');
-const daily=fs.readFileSync('ui/rm-daily-outcomes.js','utf8')+fs.readFileSync('ui/daily-execution-coaching.js','utf8'),html=fs.readFileSync('index.html','utf8');
+const daily=fs.readFileSync('ui/rm-daily-outcomes.js','utf8'),html=fs.readFileSync('index.html','utf8');
 const sharedOutcome=daily.slice(daily.indexOf('const dailyOutcomeRows='),daily.indexOf('window.rmDailyOutcomeRows=dailyOutcomeRows;')+'window.rmDailyOutcomeRows=dailyOutcomeRows;'.length);
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const items=[
