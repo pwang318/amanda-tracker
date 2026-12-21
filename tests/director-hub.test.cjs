@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const src=fs.readFileSync('ui/director-hub.js','utf8'),daily=fs.readFileSync('ui/daily-execution-coaching.js','utf8'),html=fs.readFileSync('index.html','utf8');
+const src=fs.readFileSync('ui/director-hub.js','utf8'),daily=fs.readFileSync('ui/rm-daily-outcomes.js','utf8')+fs.readFileSync('ui/daily-execution-coaching.js','utf8'),html=fs.readFileSync('index.html','utf8');
 new vm.Script(src);new vm.Script(daily);
 assert(src.includes('/functions/v1/director-device-access'));
 assert(src.includes("request(pairing?'pair':'unlock'"));

@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const code=fs.readFileSync('ui/daily-execution-coaching.js','utf8');
+const code=fs.readFileSync('ui/rm-daily-outcomes.js','utf8')+fs.readFileSync('ui/daily-execution-coaching.js','utf8');
 const detail=code.slice(code.indexOf('function openActivityDetail('),code.indexOf('// The prospect list'));
 const filter=code.slice(code.indexOf('const dailyOutcomeRows='),code.indexOf('window.rmDailyOutcomeRows='));
 const today='2026-12-08',events=[],nodes={};

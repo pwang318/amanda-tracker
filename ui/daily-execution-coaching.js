@@ -2,28 +2,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const COACHING_START='2026-11-09';
-// One outcome definition for Amanda's Today and Director daily review.
-const dailyOutcomeRows=(rows,kind)=>{
- const seen=new Set();
- return (rows||[]).filter(a=>{
-  if(!a)return false;
-  const type=String(a.act_type||'').trim(),outcome=String(a.outcome||'').trim(),notes=String(a.notes||'');
-  const name=String(a.agent_name||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'');
-  if(!name||/^__/.test(String(a.agent_name||'')))return false;
-  if(kind==='live'){
-   if(/^(CTC Call|Under Contract Call|Loan Client Contact|Listing Agent Update|Buyer Agent Update|Transaction Update|New Contract|Clear to Close|Tuesday.*Update|New Contract Call)$/i.test(type))return false;
-   if(/no answer|no response|voicemail|left vm|not reached|attempted|scheduled|booked/i.test(outcome))return false;
-   if(/📱|✉/.test(notes.slice(0,8)))return false;
-   if(typeof window.rmActivitySignals!=='function'||!window.rmActivitySignals(a).liveCall)return false;
-  }else if(kind==='new'||kind==='bread'||kind==='held'){
-   if(!(kind==='new'?/^New Realtor Meeting$/i:kind==='bread'?/^Break Breads?$/i:/^(New Realtor Meeting|Business Planning|Break Breads?|Team Meeting|Strategic Partner Meeting|Partner Meeting|Retention Meeting|Channel Meeting|Team \/ Office Presentation)$/i).test(type))return false;
-   if(!/^(meeting held|positive|held|completed meeting)$/i.test(outcome))return false;
-  }else return false;
-  const key=[String(a.act_date||'').slice(0,10),name,kind==='held'?type.toLowerCase().replace(/^break breads$/,'break bread'):kind].join('|');
-  if(seen.has(key))return false;seen.add(key);return true;
- });
-};
-window.rmDailyOutcomeRows=dailyOutcomeRows;
+const dailyOutcomeRows=window.rmDailyOutcomeRows;
 
 const iso=(d=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const addDays=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
@@ -937,47 +916,7 @@ function taskList(title,rows,empty,showHeading=true){
 /* Meeting invitations are recommendations, never synthetic booked or held activity. */
 const meetingTypes=['Break Bread','Business Planning','Strategic Partner Meeting','New Realtor Meeting'];
 function meetingRecommendations(d=iso()){
- const growth=window.rmGrowthCommand, result=growth?.rotationResult?.(),st=growth?.state;
- if(!loaded||sourceWarnings.includes('Logged activities')||!result?.ready||!st?.loaded)return null;
- const byName=new Map(), blocked=new Set(), owners=new Map();
- for(const o of Object.values(st.ownerMap||{})){
-  const k=nameKey(o.agent_name);if(!k)continue;
-  if(String(o.rm||'').trim().toLowerCase()!=='amanda')blocked.add(k);
-  else owners.set(k,o);
- }
- for(const p of st.profiles||[]){const k=nameKey(p.agent_name);if(!k)continue;if(byName.has(k))blocked.add(k);else byName.set(k,p)}
- const acts=activities.filter(a=>String(a.act_date||'').slice(0,10)<=d);
- const meetingActs=acts.filter(a=>/^(Break Breads?|Business Planning|Strategic Partner Meeting|New Realtor Meeting)$/i.test(a.act_type||''));
- const booked=meetingActs.filter(scheduledActivity),held=meetingActs.filter(heldMeeting);
- const matched=new Set(linkBookedToHeld(booked,held).map(x=>x.booked));
- const recent=(n,t)=>meetingActs.filter(a=>nameKey(a.agent_name)===nameKey(n)&&meetingFamily(a)===meetingFamily({act_type:t})).sort((a,b)=>String(b.act_date||'').localeCompare(String(a.act_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
- const outstanding=booked.filter(a=>!matched.has(a)&&!recent(a.agent_name,a.act_type).some(x=>x!==a&&(scheduledActivity(x)||/cancel|no.show|reschedul/i.test(x.outcome||''))&&String(x.created_at||x.act_date)>String(a.created_at||a.act_date))).filter(a=>{
-  const k=nameKey(a.agent_name),p=byName.get(k);
-  return !blocked.has(k)&&(!p||!p.do_not_contact&&String(p.relationship_status||'').toLowerCase()!=='inactive'&&p.display_name!=='__HIDDEN__')&&(meetingFamily(a)==='new realtor meeting'||owners.has(k));
- }).sort((a,b)=>String(a.follow_up_date||'').localeCompare(String(b.follow_up_date||'')));
- const pending=new Set(outstanding.map(a=>nameKey(a.agent_name)));
- const age=x=>x?Math.floor((Date.parse(d)-Date.parse(String(x).slice(0,10)))/86400000):null;
- function candidate(n,type,why,priority){
-  const k=nameKey(n),p=byName.get(k);
-  if(!p||blocked.has(k)||!owners.has(k)||pending.has(k)||p.do_not_contact||String(p.relationship_status||'').toLowerCase()==='inactive'||p.display_name==='__HIDDEN__')return null;
-  const history=recent(n,type),last=history[0],lastHeld=history.find(heldMeeting);
-  if(history.some(a=>String(a.act_date||'').slice(0,10)===d))return null;
-  if(last?.follow_up_date&&String(last.follow_up_date).slice(0,10)>d)return null;
-  if(lastHeld&&age(lastHeld.act_date)<(type==='Business Planning'?30:21))return null;
-  const due=last?.follow_up_date&&String(last.follow_up_date).slice(0,10)<=d;
-  return {name:partnerLabel(p.display_name||n),sourceName:n,type,reason:(due?'Promised meeting outreach follow-up is due. ': '')+why,priority:priority+(due?100000:0)+(lastHeld?Math.min(90,age(lastHeld.act_date)):100),lastHeld:lastHeld?.act_date||''};
- }
- const used=new Set(),lists={};
- const take=(type,items)=>{
-  const ranked=items.filter(Boolean).sort((a,b)=>b.priority-a.priority||a.name.localeCompare(b.name));
-  lists[type]=ranked.filter(x=>!used.has(nameKey(x.sourceName))).slice(0,3);for(const x of lists[type])used.add(nameKey(x.sourceName));
- };
- const pool=result.rows.filter(r=>r.lastAttempt!==d);
- // Reserve a short list for each activity; avoid recommending the same person in every lane.
- take('Break Bread',pool.map(r=>candidate(r.sourceName,'Break Bread',(r.risk?'Relationship needs attention. ':r.selected?'Weekly growth priority. ':'Assigned relationship. ')+(r.gap===null?'Recent live contact not verified.':r.gap+' days since meaningful contact.'),r.priority)));
- take('Business Planning',pool.filter(r=>!used.has(nameKey(r.sourceName))).map(r=>{const p=byName.get(nameKey(r.sourceName));return candidate(r.sourceName,'Business Planning',p?.next_growth_opportunity?'Documented growth opportunity: '+p.next_growth_opportunity:r.selected?'Selected C-to-B growth agent; agree on a production plan.':'No current growth plan recorded; identify a buyer opportunity and next step.',r.priority+(r.selected?1000:0)+(!p?.next_growth_opportunity?500:0))}));
- take('Strategic Partner Meeting',(st.profiles||[]).filter(p=>String(p.relationship_type||'').toLowerCase()==='strategic_partner').map(p=>candidate(p.agent_name,'Strategic Partner Meeting',(p.strategic_partner_category||'Assigned strategic partner')+' — explore a mutual introduction or collaborative opportunity.',age(p.last_meaningful_contact_date)??100)));
- return {lists,outstanding};
+ return loaded&&!sourceWarnings.includes('Logged activities')?window.rmMeetingRecommendations(activities,d):null;
 }
 const meetingGuidance={
  'Break Bread':['Reconnect personally; ask how business is going and where we can help.','Secure a meaningful meeting and a specific referral or relationship follow-up.'],
@@ -985,7 +924,6 @@ const meetingGuidance={
  'Strategic Partner Meeting':['Explore mutual introductions, education or a collaborative opportunity.','Agree on a specific introduction or next collaboration.'],
  'New Realtor Meeting':['Lead with relevant value and ask for a specific first meeting.','Schedule a meeting, confirm attendance and record the next opportunity.']
 };
-window.rmOpenMeetingPlan=function(){if(typeof window.switchTab==='function')window.switchTab('week');mount();openMeetingPlan()};
 function openMeetingPlan(scroll=true){
  activeDetail='meeting-plan';
  const home=$('execHomeWork'),detail=$('execDetailArea'),list=$('execTaskSummary');if(!home||!detail||!list)return;
@@ -1114,7 +1052,6 @@ async function openProspectList(){
   return false;
  }
 }
-window.rmOpenProspectList=openProspectList;
 function showProspectRouteError(){
  let message=$('execProspectRouteStatus');
  if(!message){message=document.createElement('p');message.id='execProspectRouteStatus';message.className='execNotice execWarn';$('rmExecutionPlan')?.prepend(message)}
@@ -1975,7 +1912,6 @@ function renderTrends(){
  rows.map(r=>'<tr><td style="padding:6px;border-bottom:1px solid #eee">'+safe(fmt(r.date))+'</td><td>'+r.cold+' / 25</td><td>'+r.meet+'</td><td>'+(r.minutes==null?'Not logged':r.minutes+' / 60')+'</td><td>'+safe(reasons[r.reason]||(r.cold>=25?'Goal met':'Not documented'))+'</td></tr>').join('')+'</tbody></table></div>'+
  '<p><strong>Frequent explanations:</strong> '+(Object.keys(counts).length?Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(x=>safe(reasons[x[0]]||x[0])+' ('+x[1]+')').join(' · '):'None saved yet')+'.</p><small>Interpret low-call days alongside partner service, calendar commitments, and lead results. A missed goal is a coaching prompt, not proof of inactivity.</small>';
 }
-window.rmRefreshExecutionCoaching=()=>refresh(true);
 window.rmAmandaIsOOO=d=>loaded?isOff(String(d||iso()).slice(0,10)):null;
 window.rmAmandaNextWorkday=d=>loaded?nextWorkday(String(d||iso()).slice(0,10)):null;
 function suppressFloatingSharedWarning(root){
