@@ -146,7 +146,7 @@ async function load(force){
       settle('Follow-ups',()=>get('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&follow_up_date=not.is.null&follow_up_date=lte.'+day+'&order=follow_up_date.asc&limit=3000'),null),
       settle('New Realtor meetings',()=>get('amanda_activities?select=agent_name,act_date,created_at,notes&act_type=eq.New%20Realtor%20Meeting&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=1500'),null),
       settle('Campaign touches',()=>get('amanda_activities?select=agent_name,act_date,act_type,outcome,notes,follow_up_date,created_at&act_type=in.(%22New%20Agent%20Follow-up%22,%224-Week%20Campaign%22)&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=5000'),null),
-      settle('Saved assignments',()=>get('rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,source&owner=eq.Amanda&status=eq.open&limit=2500'),null),
+      settle('Saved assignments',()=>get('rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,source,carry_forward_reason,carry_forward_next_action&owner=eq.Amanda&status=eq.open&limit=2500'),null),
       settle('Logged activity',()=>get('amanda_activities?select=notes&act_date=gte.2026-11-09&notes=like.*RM_SUPPLEMENT_KEY*&limit=5000'),[]),
       settle('Weekly Realtor calls',async()=>typeof root.rmV267GetWeeklyCallState==='function'?await root.rmV267GetWeeklyCallState():null,null),
       settle('Portfolio touches',async()=>typeof root.rmV440GetPortfolioData==='function'?await root.rmV440GetPortfolioData():null,null),

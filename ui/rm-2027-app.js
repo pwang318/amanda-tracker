@@ -56,7 +56,7 @@ const SOURCES={
   importLog:()=>api('powerbi_import_log?select=imported_at,source_app,rows_processed&order=imported_at.desc&limit=400'),
   velocity:()=>api('velocify_leads?select=created_at&order=created_at.desc&limit=1'),
   profiles:()=>all('agent_profiles?select=agent_name,display_name,phone,email,brokerage,address,closes_past_year,total_leads_past_year,latest_close_date,birthday,business_anniversary,last_meaningful_contact_date,partner_goals,communication_preference'),
-  queue:()=>all('rm_work_queue?owner=eq.Amanda&status=eq.open&select=id,agent_name,activity_type,reason,source,work_date,week_start&order=work_date.asc'),
+  queue:()=>all('rm_work_queue?owner=eq.Amanda&status=eq.open&select=id,agent_name,activity_type,reason,source,work_date,week_start,carry_forward_reason,carry_forward_next_action&order=work_date.asc'),
   snapshots:()=>api('rm_monthly_snapshots?select=*&order=month.desc&limit=24'),
   tierMoves:()=>api('tier_migrations?select=*&order=migration_date.desc.nullslast&limit=200'),
   newRealtor:()=>all('amanda_activities?act_type=in.(New%20Realtor%20Meeting,Break%20Breads,Break%20Bread,Business%20Planning,Team%20Meeting,Strategic%20Partner%20Meeting,Partner%20Meeting,Co-hosted%20Event,Retention%20Meeting)&act_date=gte.2026-10-01&select=id,agent_name,act_type,act_date,outcome'),
@@ -299,16 +299,39 @@ function worklist(owner){
   return out;
 }
 function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=worklist(EMP).filter(i=>i.due<=todayISO()&&i.g!=='weekly').length;el.hidden=!n;el.textContent=n;}
+// Carry forward (from the old Today board's Manager review): an assigned item that can't be done yet gets a reason and a
+// concrete next action saved on the shared work queue. It never completes the item or changes its due date.
+const CARRY=new Map();
+function carryHtml(i){const q=i.queue;if(!q||!q.id)return '';CARRY.set(String(q.id),q);const r=String(q.carry_forward_reason||'').trim(),n=String(q.carry_forward_next_action||'').trim();
+  return '<div class="carry" data-carry-box="'+esc(q.id)+'">'+(r||n?'<p class="carried"><b>Carried forward:</b> '+esc(r||'—')+' · <b>Next:</b> '+esc(n||'—')+'</p>':'')+'</div>';}
+function carryEditor(box,q){
+  box.innerHTML='<label>Why can\'t this be done yet?<textarea data-cf-reason maxlength="1200" placeholder="The specific blocker">'+esc(q.carry_forward_reason||'')+'</textarea></label>'+
+    '<label>What is the next action?<textarea data-cf-next maxlength="1200" placeholder="Concrete follow-up or recovery plan">'+esc(q.carry_forward_next_action||'')+'</textarea></label>'+
+    '<div class="row"><button type="button" class="btn sm" data-cf-save>Save explanation</button><button type="button" class="lnk" data-cf-cancel>Cancel</button><span data-cf-msg class="muted"></span></div>'+
+    '<small class="muted">This does not complete the item or change its due date.</small>';
+  box.querySelector('[data-cf-reason]').focus();
+  box.querySelector('[data-cf-cancel]').onclick=()=>{box.outerHTML=carryHtml({queue:q});};
+  box.querySelector('[data-cf-save]').onclick=async e=>{
+    const reason=box.querySelector('[data-cf-reason]').value.trim(),next=box.querySelector('[data-cf-next]').value.trim(),msg=box.querySelector('[data-cf-msg]'),btn=e.currentTarget;
+    if(!reason||!next){msg.textContent='Please enter both the reason and the next action.';return;}
+    btn.disabled=true;msg.textContent='Saving…';
+    try{const id=String(q.id);
+      const changed=await window.sbFetch('rm_work_queue?id=eq.'+encodeURIComponent(id)+'&owner=eq.Amanda&status=eq.open&select=id,carry_forward_reason,carry_forward_next_action',{method:'PATCH',prefer:'return=representation',body:JSON.stringify({carry_forward_reason:reason,carry_forward_next_action:next,carry_forward_logged_at:new Date().toISOString()})});
+      if(!Array.isArray(changed)||!changed.some(x=>String(x.id)===id&&String(x.carry_forward_reason)===reason&&String(x.carry_forward_next_action)===next))throw Error('Save could not be verified');
+      q.carry_forward_reason=reason;q.carry_forward_next_action=next;box.outerHTML=carryHtml({queue:q});toast_('Explanation saved to the shared work queue','success');
+    }catch(err){btn.disabled=false;msg.textContent='Not saved: '+String(err.message||err);}
+  };
+}
 function taskRow(i){
   // Every button acts on this agent: Log opens guided outreach for them; transaction calls go to the call log on the Today board.
   const btn=i.react&&window.rmReactivation?'<button class="btn sm" data-react="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>':
     i.g==='transaction'?'<button class="btn sm" data-txopen="'+esc(i.txq||i.agent)+'">Call</button>':
-    i.queue||i.legacy?'<button class="btn sm" data-outreach="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>':
+    i.queue||i.legacy?'<button class="btn sm" data-outreach="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>'+(i.queue&&i.queue.id&&i.due<=todayISO()?'<button class="lnk" data-carry="'+esc(i.queue.id)+'" title="Explain why this can\'t be done yet and set the next action">Carry forward</button>':''):
     '<button class="btn sm" data-outreach="'+esc(i.agent)+'"'+(i.action?' data-completes="'+esc(i.action.id)+'"':'')+'>Log</button>'+(i.action?'<button class="lnk" data-done="'+esc(i.action.id)+'" title="Mark done">Done</button>':'');
   const late=i.due<todayISO();
   const note=i.g==='promotion'?clean(i.reason):i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(String(i.reason||'').replace(/\s*\[[A-Z_]+:[^\]]*\]/g,'')):'';
   return '<div class="task g-'+i.g+'">'+avatar(dn(i.agent),i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(dn(i.agent))+'</a>'+tierPill(i.tier)+(i.more?'<small class="muted" title="Other open items for this agent are folded into this one"> +'+i.more+' more</small>':'')+'</div>'+
-    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div>'+whyHtml(i)+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div></div>';
+    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div>'+whyHtml(i)+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div>'+carryHtml(i)+'</div>';
 }
 
 // Why now · what value to bring · who else should be involved — from the agent's own signals, the open action and their last conversation.
@@ -1048,6 +1071,7 @@ async function onClick(e){
   const gf=t.closest('[data-goalf]');if(gf&&gf.closest('.rm27')){e.preventDefault();const [tr,m]=gf.dataset.goalf.split(':');Object.assign(F,{q:'',tier:tr,risk:'',plan:'',lp:'',owner:S.scope==='team'?'':EMP,active:'current',cat:'',goal:m});return go('directory');}
   const txo=t.closest('[data-txopen]');if(txo&&txo.closest('.rm27')){e.preventDefault();if(window.RM27Sections&&window.RM27Sections.focus)window.RM27Sections.focus(txo.dataset.txopen);return go('transactions');}
   if(t.closest('#rm27Contacts'))return;
+  const cfb=t.closest('[data-carry]');if(cfb&&cfb.closest('.rm27')){e.preventDefault();const q=CARRY.get(cfb.dataset.carry),box=cfb.closest('.task')&&cfb.closest('.task').querySelector('[data-carry-box="'+CSS.escape(cfb.dataset.carry)+'"]');if(q&&box)carryEditor(box,q);return;}
   const el=t.closest('[data-drill],[data-agent],[data-legacy],[data-go],[data-daily],[data-outreach],[data-done],[data-qa],[data-complete],[data-act],[data-export],[data-print],[data-dirplan]');
   if(!el||!el.closest('.rm27'))return;
   if(el.matches('a'))e.preventDefault();
