@@ -78,7 +78,29 @@ async function loadTxn(){
       s.calls.push(r);if(!g.date||r.act_date<g.date)g.date=r.act_date;
     }
   });
-  const out=[...G.values()].filter(g=>!g.removed&&(g.sides.Buyer.name||g.sides.Listing.name)&&(g.sides.Buyer.trigger||g.sides.Listing.trigger||g.sides.Buyer.calls.length||g.sides.Listing.calls.length));
+  // Match each imported side to its current Realtor. A prior agent's call cannot clear it.
+  for(const {notes} of snaps){
+    const id=tag(notes,'ID'), batch=tag(notes,'BATCH');
+    const ms=batch.startsWith('RM-CTC-')?'ctc':'nc';
+    if(!latestIds[ms].has(id)||batch!==T.latestBatch[ms])continue;
+    const g=grp(ms,id);
+    if(g.snapshot)continue;
+    g.snapshot=true;
+    fill(g,notes);
+    for(const role of ['Buyer','Listing']){
+      const side=g.sides[role],agent=tag(notes,role+'_AGENT');
+      if(!agent)continue;
+      const key=norm(agent).replace(/ /g,'');
+      if(['none','nonenone','null','nullnull','unknown','unknownunknown','na','nana','tbd','noagent','unassigned','undefined'].includes(key)){
+        side.name='';side.phone='';side.calls=[];continue;
+      }
+      if(norm(side.name)!==norm(agent))side.phone='';
+      side.name=agent;
+      side.phone=tag(notes,role+'_PHONE')||side.phone;
+      side.calls=side.calls.filter(r=>norm(r.agent_name)===norm(agent));
+    }
+  }
+  const out=[...G.values()].filter(g=>!g.removed&&(g.sides.Buyer.name||g.sides.Listing.name)&&(g.snapshot||g.sides.Buyer.trigger||g.sides.Listing.trigger||g.sides.Buyer.calls.length||g.sides.Listing.calls.length));
   out.forEach(g=>{g.inLatest=latestIds[g.ms].has(g.id);['Buyer','Listing'].forEach(k=>{const s=g.sides[k];s.calls.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));});});
   T.groups=out;T.loadedAt=new Date().toISOString();T.err=null;return out;
 }
