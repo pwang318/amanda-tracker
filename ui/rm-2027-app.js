@@ -240,7 +240,7 @@ function worklist(owner){
   const t=todayISO(), soon=Act.addBusinessDays(t,2), items=[];
   S.openActions.forEach(a=>{
     if(owner&&a.owner!==owner)return;
-    if(a.due_date>soon&&!(a.kind==='director_request'))return;
+    if(a.due_date>soon&&!(a.kind==='director_request')&&!cfgVal('amanda_pto_plan_20261221',{})?.[a.id])return;
     const s=S.byKey.get(a.agent_key), c=S.caseBy.get(key(a.agent_name));
     const g=c&&c.severity==='emergency'?'emergency':c&&c.severity==='critical'?'critical':a.due_date<t?'overdue':a.kind==='meeting'||a.kind==='introduction'?'meeting':a.kind==='planning'?'planning':a.action_type==='personal_touch'?'personal':'development';
     items.push({g,agent:a.agent_name,key:a.agent_key,tier:s&&s.tier,reason:c?(c.severity==='emergency'?'Emergency':'Critical')+' · '+(s&&s.days_since_referral!=null?s.days_since_referral+' days since last referral':'recovery case'):a.kind==='director_request'?'Director request':GROUP_LABEL[g],
@@ -921,21 +921,14 @@ function scopeLabel(){return S.goalScope==='team'?'CORE Team':S.goalScope+'’s 
 function availability(day){
   const w=new Date(day+'T12:00:00Z').getUTCDay();
   const dates=cfgVal('amanda_availability',{})||{};
-  if(!w||w===6||(cfgVal('holidays',[])||[]).includes(day)||day==='2026-12-21')return 0;
-  const n=Number(dates[day]??1);return Number.isFinite(n)?Math.max(0,Math.min(1,n)):1;
+  if(!w||w===6||(cfgVal('holidays',[])||[]).includes(day))return 0;
+  const n=Number(dates[day]??(day==='2026-12-21'?0:1));return Number.isFinite(n)?Math.max(0,Math.min(1,n)):1;
 }
 function plannedWork(items,t){
-  const flexible=i=>['emergency','critical','promotion','planning','development','personal','prospecting','other','campaign'].includes(i.g)&&!i.action?.kind?.includes('director_request')&&!['meeting','introduction'].includes(i.action?.kind);
-  const prior='2026-12-21';
-  if(t>'2026-12-31')return items;
-  const backlog=items.filter(i=>flexible(i)&&i.due<=prior);
-  if(!backlog.length||t<prior)return items;
-  let dates=[],d=new Date(prior+'T12:00:00Z');
-  for(let n=0;n<30&&dates.length<4;n++){d.setUTCDate(d.getUTCDate()+1);const k=d.toISOString().slice(0,10);if(availability(k)>0)dates.push(k);}
-  const ordered=backlog.slice().sort((a,b)=>GROUP_ORDER.indexOf(a.g)-GROUP_ORDER.indexOf(b.g)||String(a.due).localeCompare(String(b.due))||String(a.key).localeCompare(String(b.key)));
-  if(!dates.length)return items;
-  const map=new Map(ordered.map((i,n)=>[i,dates[Math.min(dates.length-1,Math.floor(n/Math.ceil(ordered.length/dates.length)))]]));
-  return items.map(i=>map.has(i)&&map.get(i)>i.due?{...i,originalDue:i.due,due:map.get(i)}:i);
+  // The shared database owns the schedule. Attach original dates for transparency,
+  // never redistribute again in the browser or alter promised commitments.
+  const plan=cfgVal('amanda_pto_plan_20261221',{})||{};
+  return items.map(i=>{const p=i.action&&plan[i.action.id];return p&&p.original_due!==i.due?{...i,originalDue:p.original_due}:i;});
 }
 function vToday(){
   const t=todayISO(),raw=worklist(S.scope==='team'?null:EMP),all=S.scope==='team'?raw:plannedWork(raw,t),wl=all.filter(i=>i.due<=t),upcoming=all.filter(i=>i.due>t);
@@ -946,7 +939,7 @@ function vToday(){
   return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(S.scope!=='team'&&availability(t)===0?'Out of office · '+dueNow+' coverage items':dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+(S.scope!=='team'&&t==='2026-12-21'?'<p class="muted">Amanda is off today. Time-sensitive commitments need team coverage.</p>':S.scope!=='team'&&t==='2026-12-22'?'<p class="muted">Welcome back. Flexible outstanding work from Monday is spread over remaining working days.</p>':'')+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
    '<div class="card">'+(S.scope==='team'?'':coreStatus(wl))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
-   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">'+(availability(t)===0?'No daily requirement today':Math.round(60*availability(t))+' min · '+Math.ceil(25*availability(t))+' attempts')+(cold==null?'':' · '+cold+' logged today')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
+   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">'+(availability(t)===0?'No daily requirement today':availability(t)===1?'60 min a day · 25+ cold-call attempts':Math.round(60*availability(t))+' min · '+Math.ceil(25*availability(t))+' attempts')+(cold==null?'':' · '+cold+' logged today')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
    (window.RM27Prospecting?window.RM27Prospecting.html():'')+
    (window.RM27MoreLists&&S.scope!=='team'?'<details class="card"><summary>Calendar and additional worklists</summary>'+window.RM27MoreLists.calHtml()+window.RM27MoreLists.html()+'</details>':'')+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>'+
@@ -997,7 +990,7 @@ function vScorecard(){
   const band=b=>{const n=S.data.signals?scoped().filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
   const rep=vReporting(),repBody=rep.slice(rep.indexOf('</section>')+10);
   return '<section class="hero slim"><div><h2>Scorecard</h2><p class="sub">Official team scorecard · approved weights · '+esc(goalNote)+'</p></div>'+scopeToggle()+'</section>'+
-   '<div class="card"><div class="scorehead"><div class="scorebig">'+score+'</div><p class="muted">Tier growth 50 (Channel 15 · A/Channel 15 · B 20) · active agent-to-lead ratio 30 · active agent count 20.</p></div>'+
+   '<div class="card"><p class="muted">Active partner count uses the same verified relationship signals as Realtor Relationships. Tier roster: '+(S.data.tierPortfolio?S.data.tierPortfolio.length:'Unavailable')+' · Active partners: '+(inp.activeAgents??'Unavailable')+'</p><div class="scorehead"><div class="scorebig">'+score+'</div><p class="muted">Tier growth 50 (Channel 15 · A/Channel 15 · B 20) · active agent-to-lead ratio 30 · active agent count 20.</p></div>'+
    '<div class="tw"><table class="score"><thead><tr><th>Category</th><th>Actual</th><th>Goal</th><th>Remaining</th><th>Achieved</th><th>Weight</th><th>Points</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+(S.err.tierPortfolio?unavailable('tierPortfolio'):'')+'</div>'+
    '<div class="card"><h3>Standards <span class="muted" style="font-weight:400">· '+(S.scope==='team'?'whole team':EMP+'’s portfolio')+'</span></h3><div class="tw"><table class="score"><thead><tr><th>Standard</th><th>Actual</th><th>Goal</th><th>Remaining</th><th>Achieved</th></tr></thead><tbody>'+standards+'</tbody></table></div></div>'+
    '<div class="card"><div class="cardhead"><h3>Relationship health</h3><button class="info" style="position:static" data-info="risk" aria-label="How risk is calculated">i</button></div><div class="grid4">'+['needs_attention','critical','emergency','early_warning'].map(band).join('')+'</div></div>'+
