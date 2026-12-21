@@ -12638,6 +12638,7 @@ window.rmV234AddTransactionRule=addRule;
 <style id="v267-owner-select-css">
 .v267-owner{font:800 9.5px/1.1 Arial,Helvetica,sans-serif;padding:7px 24px 7px 8px;border-radius:7px;border:1px solid #CFC3E7;background:#fff;color:#4F3A70;cursor:pointer;min-height:31px}.v267-owner:disabled{opacity:.6;cursor:wait}
 </style>
+<script src="ui/rm-weekly-calls-2027.js?v=20261221-1"></script>
 <script id="v267-smart-buyer-agent-js">
 (function(){
   const DAY=86400000;
@@ -12665,41 +12666,7 @@ window.rmV234AddTransactionRule=addRule;
   function prospectAct(a){return /Cold Calls?|New Agent Prospect|New Agent Outreach/i.test(String(a&&a.act_type||''))}
   function attemptAct(a){if(!a||internalAct(a)||prospectAct(a))return false;return /Agent Talk|Reconnect|Break Bread|Market Update|Birthday|Holiday|Appreciation|New Agent Follow-up|Buddy|Under Contract|CTC|Listing Agent|Tuesday|Realtor|Partner/i.test(String(a.act_type||''))}
   function meaningful(a){if(!attemptAct(a))return false;const o=norm(a.outcome),t=norm(a.act_type);if(/no answer|left voicemail|voicemail|vm\b|attempted|no response/.test(o))return false;if(/break bread|meeting/.test(t))return true;return /positive|meeting scheduled|requires follow-up|needs manager attention|connected|answered|spoke|talked|text conversation|text reply|in person|reached/.test(o)}
-  function ownerFor(name,rows){const k=norm(name),m=(rows||[]).filter(r=>r&&norm(r.agent_name)===k);const n=m.find(r=>norm(r.rm)==='nyny'),a=m.find(r=>norm(r.rm)==='amanda');return n?'Nyny':a?'Amanda':(m[0]&&m[0].rm)||''}
   const OWNER_CONFIRM_TYPE='Relationship Ownership Confirmation';
-  function latestOwnerConfirmation(name,rows){
-    const k=norm(name),match=(rows||[]).filter(r=>r&&norm(r.agent_name)===k&&r.act_type===OWNER_CONFIRM_TYPE).sort((a,b)=>Date.parse(b.created_at||b.act_date||0)-Date.parse(a.created_at||a.act_date||0))[0];
-    const outcome=norm(match&&match.outcome);
-    return outcome==='nyny confirmed'?'Nyny':outcome==='amanda confirmed'?'Amanda':'';
-  }
-  function weeklyAgentEligible(p,owners,currentDay){
-    if(!p||!p.agent_name)return false;
-    const tier=String(p.tier||p.powerbi_level||'').trim().toUpperCase();
-    if(tier!=='C')return false;
-    const recent=[p.latest_lead_date,p.latest_close_date].some(value=>{
-      const d=String(value||'').slice(0,10),age=(Date.parse(currentDay+'T12:00:00Z')-Date.parse(d+'T12:00:00Z'))/DAY;
-      return Number.isFinite(age)&&age>=0&&age<=89;
-    });
-    if(!recent)return false;
-    if(/^(builder|builder_rep|builder rep|title|title_rep|title rep)$/i.test(String(p.relationship_type||'')))return false;
-    const k=norm(p.agent_name);
-    if((owners||[]).some(o=>norm(o.agent_name)===k&&(o.rm==='__REMOVED__'||o.lp==='__REMOVED__')))return false;
-    if(p.do_not_contact===true||String(p.display_name||'').trim()==='__HIDDEN__'||/^__/.test(norm(p.agent_name))||/^(inactive|deleted|archived|removed)$/i.test(p.relationship_status||''))return false;
-    if(isStrategic(p)||(typeof wp18StrategicNynyMatch==='function'&&wp18StrategicNynyMatch(p.agent_name,p)))return false;
-    // Weekly ownership review must include eligible Nyny-owned C agents so they can
-    // be reassigned inline. Keep every other shared routing exclusion intact.
-    const reviewOwners=(owners||[]).filter(o=>!(norm(o.agent_name)===k&&norm(o.rm)==='nyny'));
-    if(typeof v155AmandaRelationshipAllowed==='function')return v155AmandaRelationshipAllowed(p.agent_name,p,tier,reviewOwners);
-    return true;
-  }
-  window.rmV267WeeklyAgentEligible=weeklyAgentEligible;
-  function shouldShowOwnershipReview(p,owners,confirmations,currentDay){
-    if(!weeklyAgentEligible(p,owners,currentDay))return false;
-    const owner=ownerFor(p.agent_name,owners||[]),confirmed=latestOwnerConfirmation(p.agent_name,confirmations||[]);
-    return !(norm(owner)==='nyny'&&confirmed==='Nyny');
-  }
-  window.rmV267LatestOwnerConfirmation=latestOwnerConfirmation;
-  window.rmV267ShouldShowOwnershipReview=shouldShowOwnershipReview;
   
   
   function coreStatus(r){if(r.waiting)return'green';if(r.group==='HOT'||r.followupOverdueDays>0||r.competitorRisk)return'red';if(r.group==='ACTIVE'||r.group==='RELATIONSHIP')return'yellow';return'green'}
@@ -12731,49 +12698,6 @@ window.rmV234AddTransactionRule=addRule;
     if(r.group==='RELATIONSHIP')return 45-(r.tier==='CHANNEL'?8:r.tier==='A'?6:r.tier==='B'?3:0);
     return 90+(r.zeroLead?10:0);
   }
-  function weekStart(value){const ny=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),d=new Date((value||ny)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10)}
-  async function allRows(query){const rows=[];for(let offset=0;;offset+=500){const page=await sbFetch(query+'&limit=500&offset='+offset);if(!Array.isArray(page))throw new Error('Could not read the complete call list');rows.push(...page);if(page.length<500)return rows}}
-  async function fetchState(){
-    const todayStr=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()), currentDay=typeof today==='function'?today():todayStr,week=weekStart(currentDay);
-    const [profiles,owners,acts,tx,ownershipConfirmations]=await Promise.all([
-      allRows('agent_profiles?select=*&order=agent_name.asc'),
-      allRows('agent_assignments?select=*&order=agent_name.asc'),
-      allRows('amanda_activities?select=*&act_date=gte.'+week+'&act_date=lte.'+currentDay+'&order=created_at.desc'),
-      allRows('amanda_activities?act_type=eq.Tuesday%20Call%20Plan%20Snapshot&select=*&order=created_at.desc'),
-      allRows('amanda_activities?act_type=eq.Relationship%20Ownership%20Confirmation&select=*&order=created_at.desc')
-    ]);
-    const contracts=new Set();
-    // Use the latest published transaction snapshot until a newer snapshot replaces it.
-    ['LP_HEADER','RM_HEADER'].forEach(lane=>{
-      const head=tx.find(a=>meta(a.notes,'TUE_PLAN_LANE')===lane);if(!head)return;
-      const batch=meta(head.notes,'TUE_PLAN_BATCH');
-      tx.filter(a=>meta(a.notes,'TUE_PLAN_BATCH')===batch).forEach(a=>{
-        if(meta(a.notes,'TUE_PLAN_LANE')==='RM_LISTING'&&a.agent_name)contracts.add(norm(a.agent_name));
-        ['BUYER_AGENT','LISTING_AGENT','TXN_LISTING_AGENT'].forEach(key=>{const name=meta(a.notes,key);if(name)contracts.add(norm(name))});
-      });
-    });
-    const by=new Map();profiles.forEach(p=>{const k=norm(p.agent_name);if(k&&!by.has(k))by.set(k,p)});
-    owners.forEach(o=>{const k=norm(o.agent_name);if(k&&!by.has(k))by.set(k,{agent_name:o.agent_name})});
-    const isWeeklyCall=a=>{
-      if(!/^(Agent Talk-to|Active Agent Talk-to|Realtor Calls?|Weekly Realtor Call|Market Update)$/i.test(String(a.act_type||'').trim()))return false;
-      if(typeof getRmAttendees==='function'&&!getRmAttendees(a).includes('Amanda'))return false;
-      if(/^(Text|Email)$/i.test(meta(a.notes,'CHANNEL'))||(/^(text|email)/i.test(String(a.outcome||''))))return false;
-      return !/cancel|not completed/i.test(String(a.outcome||''));
-    };
-    const rows=[];let activeContracts=0;
-    by.forEach((p,k)=>{
-      if(!shouldShowOwnershipReview(p,owners,ownershipConfirmations,currentDay))return;
-      if(contracts.has(k)){activeContracts++;return;}
-      const logs=acts.filter(a=>norm(a.agent_name)===k&&String(a.act_date||'')>=week&&String(a.act_date||'')<=currentDay&&isWeeklyCall(a));
-      const connected=logs.some(a=>/positive|connected|answered|spoke|talked|reached|meaningful/i.test(a.outcome||'')&&!/not connected|no answer|voicemail|not reached/i.test(a.outcome||''));
-      const relationshipOwner=ownerFor(p.agent_name,owners);
-      rows.push({name:p.agent_name,owner:norm(relationshipOwner)==='nyny'?'Nyny':'Amanda',phone:p.phone||'',tier:p.tier||'',due:!logs.length,connectionDue:!connected,waiting:false,connected,attempts:logs.length,lastCall:logs[0]||null});
-    });
-    rows.sort((a,b)=>Number(b.due)-Number(a.due)||a.name.localeCompare(b.name));
-    const topic=acts.find(a=>a.act_type==='Weekly Realtor Topic');
-    return {rows,week,activeContracts,tracked:rows.length+activeContracts,topic:topic?topic.notes:'',snapshotAvailable:tx.some(a=>/^(LP_HEADER|RM_HEADER)$/.test(meta(a.notes,'TUE_PLAN_LANE')))};
-  }
-  window.rmV267GetWeeklyCallState=fetchState;
   function rowHtml(r,i){
     const status=r.connected?'Meaningful Go-To conversation held':r.due?'Call needed this week':'Attempted · conversation still needed';
     const owner=r.owner==='Nyny'?'Nyny':'Amanda',encoded=encodeURIComponent(r.name);
@@ -12843,7 +12767,7 @@ window.rmV234AddTransactionRule=addRule;
   window.rmV267Open=function(encoded,method){const name=decodeURIComponent(encoded||'');try{if(method==='CALL'&&typeof rmOpenLogFor==='function'){const result=rmOpenLogFor(name,'Agent Talk-to');const out=document.getElementById('v175OutreachOutcome');if(out)['Left voicemail + text sent','No answer + text sent'].forEach(value=>{if(!Array.from(out.options).some(o=>o.value===value))out.add(new Option(value,value))});const notes=document.getElementById('v175OutreachNotes');if(notes&&!notes.value)notes.value=lastState&&lastState.topic?'Weekly topic: '+lastState.topic+'\n':'';return result;}if(typeof rmOpenContactFor==='function')return rmOpenContactFor(name);if(typeof prefillActivityLog==='function'){prefillActivityLog(name,'Agent Talk-to');return true}}catch(e){console.warn('rmV267Open',e)}return false};
   window.rmV267Update=function(encoded){const name=decodeURIComponent(encoded||'');try{return typeof rmOpenContactFor==='function'?rmOpenContactFor(name):false}catch(e){return false}};
   let inflight=null,lastState=null;
-  window.rmV267RefreshSmartCalls=async function(force){const host=queueHost();if(!host)return false;relabel();if(inflight)return inflight;host.innerHTML='<div class="v267-loading">Loading all eligible C agents, owners, active contracts, and this week’s call activity…</div>';inflight=fetchState().then(s=>{lastState=s;window._rmV267BuyerAgentState=s;return render(s)}).catch(e=>{console.warn('v267 smart calls',e);host.innerHTML='<div class="v267-empty"><strong>Smart-call queue could not refresh.</strong><br>No stale/random list was substituted. Refresh once; if it persists, verify the shared Power BI + Encompass data is available.</div>';return false}).finally(()=>{inflight=null});return inflight};
+  window.rmV267RefreshSmartCalls=async function(force){const host=queueHost();if(!host)return false;relabel();if(inflight)return inflight;host.innerHTML='<div class="v267-loading">Loading all eligible C agents, owners, active contracts, and this week’s call activity…</div>';inflight=window.rmV267GetWeeklyCallState().then(s=>{lastState=s;window._rmV267BuyerAgentState=s;return render(s)}).catch(e=>{console.warn('v267 smart calls',e);host.innerHTML='<div class="v267-empty"><strong>Smart-call queue could not refresh.</strong><br>No stale/random list was substituted. Refresh once; if it persists, verify the shared Power BI + Encompass data is available.</div>';return false}).finally(()=>{inflight=null});return inflight};
   window.rmV266RefreshBuyerAgentQueue=window.rmV267RefreshSmartCalls;window.v126RefreshRelationshipWork=window.rmV267RefreshSmartCalls;
   function protect(){queueHost();relabel();const h=document.getElementById('rmV267StableHost');if(h&&!h.querySelector('#v267BuyerAgentQueue,.v267-loading,.v267-empty')){if(lastState)render(lastState);else window.rmV267RefreshSmartCalls(false)}}
   function boot(){try{queueHost();relabel();window.rmV267RefreshSmartCalls(true)}catch(e){console.warn('v267 boot',e)}}
@@ -16815,72 +16739,18 @@ console.log('Relationship Manager Tracker V438 · portfolio click authority load
 @media(max-width:950px){.rm-v440-pt-row,.rm-v440-pt-row.portfolio{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){.rm-v440-pt-row,.rm-v440-pt-row.portfolio{grid-template-columns:repeat(2,minmax(0,1fr))}.rm-v440-pt-section-title{margin-top:3px}}
 </style>
+<script src="ui/rm-portfolio-data-2027.js?v=20261221-1"></script>
 <script id="rm-v440-portfolio-today-flow">
 (function(){
 'use strict';
-const BUILD='V440';
-let cache={ts:0,data:null,promise:null};
-const DAY=86400000;
 function el(id){return document.getElementById(id)}
 function numText(id){const n=parseInt(String(el(id)?.textContent||'0').replace(/[^0-9-]/g,''),10);return Number.isFinite(n)?n:0}
 function norm(v){const s=String(v==null?'':v).trim();try{return typeof agentMatchKey==='function'?agentMatchKey(s):s.toLowerCase().replace(/\s+/g,' ')}catch(e){return s.toLowerCase().replace(/\s+/g,' ')}}
-function dateOnly(v){return String(v||'').slice(0,10)}
-function daysSince(v){if(!v)return null;const d=new Date(dateOnly(v)+'T12:00:00');if(isNaN(d))return null;return Math.max(0,Math.round((new Date()-d)/DAY))}
-function isMeaningfulRM(a){try{return typeof isMeaningfulOutcome==='function'?isMeaningfulOutcome(a.outcome,NOT_MEANINGFUL_RM_OUTCOMES,a.act_type):!/voicemail|no answer/i.test(String(a.outcome||''))}catch(e){return !/voicemail|no answer/i.test(String(a.outcome||''))}}
-function isMeaningfulLP(a){try{return typeof isMeaningfulOutcome==='function'?isMeaningfulOutcome(a.outcome,NOT_MEANINGFUL_LP_OUTCOMES):!/voicemail|no answer/i.test(String(a.outcome||''))}catch(e){return !/voicemail|no answer/i.test(String(a.outcome||''))}}
-function isRMAttempt(a){const t=String(a&&a.act_type||'');if(!t||/Snapshot|Classification|Portfolio Profile|Data Sync|Power BI|Tier Migration|File Update/i.test(t))return false;return /Agent Talk|Reconnect|Break Bread|Market Update|Birthday|Holiday|Appreciation|New Agent Follow-up|Buddy|Under Contract|CTC|Listing Agent|Tuesday|Realtor|Partner|Meeting/i.test(t)}
-function meetingType(a){try{return typeof isExistingMeeting==='function'?isExistingMeeting(a):/partner meeting|break bread|relationship meeting|strategic partner meeting|channel meeting/i.test(String(a&&a.act_type||''))}catch(e){return false}}
-function claimPortfolioRows(rows){
- const claimed=new Set(),take=predicate=>(rows||[]).filter(r=>{const k=norm(r&&r.name);if(!k||claimed.has(k)||!predicate(r))return false;claimed.add(k);return true});
- const attention=take(r=>(r.health==='Red'||r.health==='Yellow')&&!r.attemptCooling);
- const meetings=take(r=>r.meetingDue&&!r.attemptCooling);
- const growth=take(r=>!!r.next_growth_opportunity&&!r.attemptCooling);
- const touches=take(r=>r.health==='Green'&&r.daysUntilYellow!=null&&r.daysUntilYellow<=7&&!r.attemptCooling);
- return{rows:rows||[],attention,touches,meetings,growth};
-}
 function openPortfolio(kind){
  try{if(typeof switchTab==='function')switchTab('portfolio')}catch(e){}
  setTimeout(()=>{try{if(typeof v390ShowPortfolioView==='function')v390ShowPortfolioView(kind==='directory'?'directory':'work')}catch(e){}},80);
 }
 window.rmV440OpenPortfolio=openPortfolio;
-window.rmV440GetPortfolioData=function(){return buildPortfolio()};
-async function buildPortfolio(){
- if(cache.data&&Date.now()-cache.ts<60000)return cache.data;
- if(cache.promise)return cache.promise;
- cache.promise=(async()=>{
-  const [agents,acts,lpCalls,assignments]=await Promise.all([
-   rm470LoadAllProfiles().catch(()=>null),
-   sbFetch('amanda_activities?select=agent_name,act_date,outcome,act_type,follow_up_date,created_at&order=act_date.desc&limit=3000').catch(()=>null),
-   sbFetch('call_logs?select=agent_name,call_date,outcome&order=call_date.desc&limit=3000').catch(()=>null),
-   sbFetch('agent_assignments?select=agent_name,rm&limit=5000').catch(()=>null)
-  ]);
-  const lastRM={},lastLP={},lastMeeting={},lastAttempt={},latestOpenFollowUp={};
-  (acts||[]).forEach(a=>{const k=norm(a.agent_name);if(!k)return;if(!lastRM[k]&&isMeaningfulRM(a))lastRM[k]=a.act_date;if(!lastMeeting[k]&&meetingType(a))lastMeeting[k]=a.act_date;if(!lastAttempt[k]&&isRMAttempt(a))lastAttempt[k]=a.act_date||a.created_at});
-  (acts||[]).forEach(a=>{const q=norm(a.agent_name),fu=String(a.follow_up_date||'').slice(0,10),ad=String(a.act_date||a.created_at||'').slice(0,10);if(!q||!fu||(lastRM[q]&&ad<String(lastRM[q]).slice(0,10)))return;if(!latestOpenFollowUp[q]||fu<latestOpenFollowUp[q])latestOpenFollowUp[q]=fu});
-  (lpCalls||[]).forEach(a=>{const k=norm(a.agent_name);if(k&&!lastLP[k]&&isMeaningfulLP(a))lastLP[k]=a.call_date});
-  let active=[], portfolioStamp=null;
-  try{const snap=typeof v124LatestPowerBiSnapshot==='function'?v124LatestPowerBiSnapshot(agents||[]):{rows:agents||[]};portfolioStamp=snap.stamp||null;active=(snap.rows||[]).filter(a=>!!a.retained&&!(typeof v76IsStrategicPartner==='function'&&v76IsStrategicPartner(a.agent_name,a))&&a.do_not_contact!==true&&!/^(inactive|deleted|archived|removed)$/i.test(String(a.relationship_status||''))&&String(a.display_name||'')!=='__HIDDEN__').map(a=>typeof danielApplyTier==='function'?danielApplyTier(a):a)}catch(e){active=(agents||[]).filter(a=>!/^(inactive|deleted|archived|removed)$/i.test(String(a.relationship_status||''))&&String(a.display_name||'')!=='__HIDDEN__')}
-  // V443: Portfolio Today is Amanda's own work list, not the full managed book.
-  // Scope it to C-tier partners and any agent explicitly assigned to Amanda (e.g. new agents),
-  // and drop Channel/A/B and anyone assigned to Nyny — those belong to the Director view.
-  function v443OwnerOf(name,profile){
-   try{if(typeof wp18OwnerRecord==='function'&&typeof wp18ResolveOwner==='function'){const recs=wp18OwnerRecord(assignments||[]);const r=wp18ResolveOwner(name,profile,recs,'');if(r)return r;}}catch(e){}
-   const k=norm(name),rms=new Set();
-   (assignments||[]).forEach(a=>{if(norm(a.agent_name)===k&&a.rm)rms.add(String(a.rm).trim());});
-   if(rms.has('Amanda')&&!rms.has('Nyny'))return 'Amanda';
-   if(rms.has('Nyny'))return 'Nyny';
-   return profile&&profile.tier==='C'?'Amanda':'Unassigned';
-  }
-  const seenPortfolioNames=new Set();active=active.filter(a=>{const key=norm(a&&a.agent_name),owner=v443OwnerOf(a.agent_name,a),tier=String(a&&a.tier||'').trim().toUpperCase();if(!key||seenPortfolioNames.has(key)||/^__/.test(key)||String(a.display_name||'').trim()==='__HIDDEN__'||/^(inactive|deleted|archived|removed)$/i.test(String(a.relationship_status||'').trim())||a.do_not_contact===true||owner!=='Amanda'||(tier!=='C'&&tier!==''))return false;seenPortfolioNames.add(key);return true;});
-  const T={Channel:14,A:14,B:30,C:30},U={Channel:21,A:21,B:45,C:45},M={Channel:30,A:30,B:60,C:90};
-  const todayStr=typeof today==='function'?today():new Date().toISOString().slice(0,10);
-  const rows=active.map(a=>{const name=String(a.agent_name||'').trim(),k=norm(name),tier=a.tier||null,dr=daysSince(lastRM[k]),dl=daysSince(lastLP[k]),da=dr==null&&dl==null?null:Math.min(dr==null?Infinity:dr,dl==null?Infinity:dl);let health='Green';try{health=computeHealthScore(daysSince(a.latest_lead_date),da,T[tier]||14,U[tier]||21,!!a.competitor_risk_flag)}catch(e){if(da==null||da>(U[tier]||21))health='Red';else if(da>(T[tier]||14))health='Yellow'}const until=da==null?null:(T[tier]||14)-da;const md=daysSince(lastMeeting[k]),eligible=['Channel','A','B'].includes(tier)||(tier==='C'&&a.high_potential_flag),meetingDue=eligible&&(md==null||md>(M[tier]||90)),attemptDays=daysSince(lastAttempt[k]),follow=String(latestOpenFollowUp[k]||'').slice(0,10),meaningfulCooling=(tier==='C'||!tier)&&da!==null&&da<30,attemptCooling=typeof window.rmV452PortfolioHold==='function'?window.rmV452PortfolioHold({lastAttemptDays:attemptDays,tier,lastMeaningfulDays:da,followUpDate:follow,todayDate:todayStr}):false;return{name,tier,health,latestLeadDate:a.latest_lead_date,latestCloseDate:a.latest_close_date,daysSinceLead:daysSince(a.latest_lead_date),competitor_risk_flag:!!a.competitor_risk_flag,next_growth_due:a.next_growth_due||null,daysAny:da,daysUntilYellow:until,next_growth_opportunity:a.next_growth_opportunity||null,meetingDue,lastAttemptDays:attemptDays,followUpDate:follow,meaningfulCooling,attemptCooling}});
-  const data=claimPortfolioRows(rows);
-  data.partnerSignalSource={stamp:portfolioStamp, verified:[agents,acts,lpCalls,assignments].every(Array.isArray)};
-  cache={ts:data.partnerSignalSource.verified?Date.now():0,data,promise:null};return data;
- })().catch(e=>{console.warn('V440 Portfolio Today load',e);cache.promise=null;return{rows:[],attention:[],touches:[],meetings:[],growth:[]}});
- return cache.promise;
-}
 function tile(kind,n,label,sub){return '<button type="button" class="rm-v440-pt" data-v440-kind="'+kind+'"><b>'+n+'</b><span>'+label+'</span><small>'+sub+'</small></button>'}
 function ensureHost(){
  const pace=el('rm358Pace');if(!pace||el('rmV440PortfolioToday'))return;
@@ -16913,9 +16783,9 @@ function setNext(data){
  btn.textContent='Start →';btn.classList.add('rm-v440-next-btn');btn.onclick=task.open;
 }
 async function refresh(){
- ensureHost();const data=await buildPortfolio();window.rmV440RenderedPortfolioData=data;const g=el('rmV440PortfolioGrid');if(g){const weekly=weeklyCallsDue(),missingPlans=missingGrowthPlansDue(data);g.innerHTML='<div class="rm-v440-pt-section"><div class="rm-v440-pt-section-title">Open work · do these first</div><div class="rm-v440-pt-row">'+tile('transactions',transactionDue(),'Transaction Calls','New Contract + CTC')+tile('tuesday',tuesdayDue()===null?'Loading…':tuesdayDue(),'Tuesday Updates','Only outstanding')+tile('weekly',weekly===null?'Loading…':weekly,'Weekly Realtor Calls','Still due this week')+tile('campaigns',conversionDue(),'4-Week Campaigns','Follow-ups due now')+tile('missing-growth',missingPlans,'Missing Growth Plans','Amanda-owned only')+'</div></div><details class="rm-v440-pt-section rm-v495-health-details"><summary class="rm-v440-pt-section-title">Additional portfolio health · expand when needed</summary><div class="rm-v440-pt-row portfolio">'+tile('attention',data.attention.length,'Need Attention','At-risk or overdue')+tile('meetings',data.meetings.length,'Meeting Due','Relationship meetings')+tile('growth',data.growth.length,'Growth Next Steps','Documented opportunities')+tile('touches',data.touches.length,'Partner Touches Due','Coming due after higher-value work')+'</div></details>'}setNext(data);
+ ensureHost();const data=await window.rmV440GetPortfolioData();window.rmV440RenderedPortfolioData=data;const g=el('rmV440PortfolioGrid');if(g){const weekly=weeklyCallsDue(),missingPlans=missingGrowthPlansDue(data);g.innerHTML='<div class="rm-v440-pt-section"><div class="rm-v440-pt-section-title">Open work · do these first</div><div class="rm-v440-pt-row">'+tile('transactions',transactionDue(),'Transaction Calls','New Contract + CTC')+tile('tuesday',tuesdayDue()===null?'Loading…':tuesdayDue(),'Tuesday Updates','Only outstanding')+tile('weekly',weekly===null?'Loading…':weekly,'Weekly Realtor Calls','Still due this week')+tile('campaigns',conversionDue(),'4-Week Campaigns','Follow-ups due now')+tile('missing-growth',missingPlans,'Missing Growth Plans','Amanda-owned only')+'</div></div><details class="rm-v440-pt-section rm-v495-health-details"><summary class="rm-v440-pt-section-title">Additional portfolio health · expand when needed</summary><div class="rm-v440-pt-row portfolio">'+tile('attention',data.attention.length,'Need Attention','At-risk or overdue')+tile('meetings',data.meetings.length,'Meeting Due','Relationship meetings')+tile('growth',data.growth.length,'Growth Next Steps','Documented opportunities')+tile('touches',data.touches.length,'Partner Touches Due','Coming due after higher-value work')+'</div></details>'}setNext(data);
 }
-window.rmV440RefreshToday=()=>{cache={ts:0,data:null,promise:null};return refresh()};
+window.rmV440RefreshToday=()=>{window.rmV440InvalidatePortfolio();return refresh()};
 function boot(){if(!el('view-week'))return;setTimeout(refresh,350);setTimeout(()=>{ensureHost();refresh()},1600);setTimeout(refresh,4200)}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 const obs=new MutationObserver(()=>{if(document.body&&document.body.dataset.rmTab==='week'&&!el('rmV440PortfolioToday'))setTimeout(refresh,100)});setTimeout(()=>{try{obs.observe(document.body,{childList:true,subtree:true})}catch(e){}},500);
