@@ -62,7 +62,7 @@ const SOURCES={
   newRealtor:()=>all('amanda_activities?act_type=in.(New%20Realtor%20Meeting,Break%20Breads,Break%20Bread,Business%20Planning,Team%20Meeting,Strategic%20Partner%20Meeting,Partner%20Meeting,Co-hosted%20Event,Retention%20Meeting)&act_date=gte.2026-10-01&select=id,agent_name,act_type,act_date,outcome'),
   // Today's Work engine (ui/rm-today-engine-2027.js): computed from the shared records, independent of the old Today board.
   morning:async()=>{if(!window.RM27Today)throw new Error('Today engine not loaded');const r=await window.RM27Today.load(true);if(!r.exec.loaded)throw new Error('Today worklists did not load: '+r.exec.warnings.join(', '));return r;},
-  recentActs:()=>all('amanda_activities?act_date=gte.'+new Date(Date.now()-120*864e5).toISOString().slice(0,10)+'&act_type=neq.Cold%20Calls&select=agent_name,act_date'),
+  recentActs:()=>all('amanda_activities?act_date=gte.'+new Date(Date.now()-120*864e5).toISOString().slice(0,10)+'&act_type=neq.Cold%20Calls&select=agent_name,act_date,act_type'),
   targets:()=>api('rm_tier_targets?select=*'),
   tierPortfolio:()=>all('rm2027_tier_portfolio?select=*'),
   tierGoals:()=>api('rm_tier_goals?select=*&order=month.asc'),
@@ -284,7 +284,11 @@ function worklist(owner){
   }
   // Completed work: anything logged for the agent on or after the day an item was due (or after a task was created) means it was worked.
   const lastLog=new Map();(S.data.recentActs||[]).forEach(a=>{const k=key(a.agent_name);if(a.act_date&&(!lastLog.has(k)||a.act_date>lastLog.get(k)))lastLog.set(k,a.act_date);});
-  const worked=i=>{if(i.g==='transaction'||i.react||(i.action&&i.action.kind==='director_request'))return false;const l=lastLog.get(i.key);if(!l)return false;
+  // A 4-week campaign week is only cleared by a real relationship touch: mass emails (holiday, birthday, market update),
+  // transaction calls and system entries don't count, so a holiday email doesn't hide a missed campaign week.
+  const NOT_A_TOUCH=/^(holiday outreach|birthday outreach|market update|tuesday call plan snapshot|transaction snapshot|listing agent update|clear to close|new contract|under contract call|ctc call)$/i;
+  const lastTouch=new Map();(S.data.recentActs||[]).forEach(a=>{if(NOT_A_TOUCH.test(String(a.act_type||'').trim()))return;const k=key(a.agent_name);if(a.act_date&&(!lastTouch.has(k)||a.act_date>lastTouch.get(k)))lastTouch.set(k,a.act_date);});
+  const worked=i=>{if(i.g==='transaction'||i.react||(i.action&&i.action.kind==='director_request'))return false;const l=(i.g==='campaign'?lastTouch:lastLog).get(i.key);if(!l)return false;
     const from=i.action?String(i.action.created_at||'').slice(0,10)||i.due:i.due;return !!from&&l>=from;};
   const badName=i=>!String(i.agent||'').trim()||/^(none|null|undefined)(\s+(none|null|undefined))?$/i.test(String(i.agent).trim());
   // One row per agent (transaction calls stay per file); the highest-priority item wins and the rest are counted on it.
