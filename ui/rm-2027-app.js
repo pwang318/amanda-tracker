@@ -269,9 +269,10 @@ function worklist(owner){
       const reactLive=Array.isArray(M.react);
       E.overdue.concat(E.dueToday,E.review).filter(q=>!(reactLive&&/reactivation/i.test(String(q.source||'')+' '+String(q.activity_type||'')))).forEach(q=>put(q));
       // Reactivation outreach: same rule as the Today board's Reactivation panel (live accounts with outreach due today or overdue)
+      const qById=new Map(E.overdue.concat(E.dueToday,E.review).filter(q=>q&&q.id).map(q=>[String(q.id),q]));
       if(reactLive)M.react.filter(x=>(x.ledger&&(x.ledger.status==='reactivation'||x.ledger.status==='ready_for_lp'))&&(x.open||[]).some(t=>t.work_date&&t.work_date<=t0)).forEach(x=>{
         const sk=S.byName&&S.byName.get(key(x.name));
-        items.push({g:'development',agent:x.name,key:key(x.name),tier:sk&&sk.tier,objective:'Reactivation outreach',reason:clean(String(x.next||'')),owner:EMP,due:x.open[0].work_date,status:'open',legacy:true,react:true});});
+        items.push({g:'development',agent:x.name,key:key(x.name),tier:sk&&sk.tier,objective:'Reactivation outreach',reason:clean(String(x.next||'')),owner:EMP,due:x.open[0].work_date,status:'open',legacy:true,react:true,queue:(()=>{const o=(x.open||[]).find(t=>t.id&&t.work_date&&t.work_date<=t0);return o?(qById.get(String(o.id))||{id:o.id,work_date:o.work_date}):null;})()});});
       E.weekly.forEach(q=>put(q,'weekly'));
       (E.campaigns||[]).filter(q=>!q.work_date||q.work_date<=t0).forEach(q=>put(q,'campaign'));
     }
@@ -324,9 +325,10 @@ function carryEditor(box,q){
 }
 function taskRow(i){
   // Every button acts on this agent: Log opens guided outreach for them; transaction calls go to the call log on the Today board.
-  const btn=i.react&&window.rmReactivation?'<button class="btn sm" data-react="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>':
+  const cfBtn=i.queue&&i.queue.id&&i.due<=todayISO()?'<button class="lnk" data-carry="'+esc(i.queue.id)+'" title="Explain why this can\'t be done yet and set the next action">Carry forward</button>':'';
+  const btn=i.react&&window.rmReactivation?'<button class="btn sm" data-react="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>'+cfBtn:
     i.g==='transaction'?'<button class="btn sm" data-txopen="'+esc(i.txq||i.agent)+'">Call</button>':
-    i.queue||i.legacy?'<button class="btn sm" data-outreach="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>'+(i.queue&&i.queue.id&&i.due<=todayISO()?'<button class="lnk" data-carry="'+esc(i.queue.id)+'" title="Explain why this can\'t be done yet and set the next action">Carry forward</button>':''):
+    i.queue||i.legacy?'<button class="btn sm" data-outreach="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>'+cfBtn:
     '<button class="btn sm" data-outreach="'+esc(i.agent)+'"'+(i.action?' data-completes="'+esc(i.action.id)+'"':'')+'>Log</button>'+(i.action?'<button class="lnk" data-done="'+esc(i.action.id)+'" title="Mark done">Done</button>':'');
   const late=i.due<todayISO();
   const note=i.g==='promotion'?clean(i.reason):i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(String(i.reason||'').replace(/\s*\[[A-Z_]+:[^\]]*\]/g,'')):'';
