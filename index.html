@@ -14938,7 +14938,7 @@ window.v338RefreshPortfolioAll=async function(){
 /* One final navigation wrapper only for Workboard cleanup/restore. It does not rerender the page and uses no click listener/observer. */
 const prior=window.switchTab;
 if(typeof prior==='function'&&!prior.__rm350){
- const wrapped=function(name){const normalized=name==='newagents'?'pipeline':name==='tiergrowth'?'growth':name==='skillset'?'learn':name;restore();const r=prior.apply(this,arguments);try{document.body.setAttribute('data-rm-tab',normalized)}catch(e){};if(normalized==='week'&&!isDirector())activateBoard();return r};
+ const wrapped=function(name){const normalized=name==='newagents'?'pipeline':name==='tiergrowth'?'growth':name==='skillset'?'learn':name;restore();const r=prior.apply(this,arguments);try{const moved={pipeline:'rm27today',tuesday:'rm27today',followups:'rm27today',contacts:'rm27portfolio',reconnect:'rm27portfolio',feed:'rm27activity',network:'rm27activity'}[normalized];if(!moved||window.RM2027)document.body.setAttribute('data-rm-tab',moved&&window.RM2027?moved:normalized)}catch(e){};if(normalized==='week'&&!isDirector())activateBoard();return r};
  wrapped.__rm350=true;window.switchTab=wrapped;
 }
 
@@ -18765,7 +18765,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script defer src="./ui/rm-reconnect-2027.js?v=20261220-rc2"></script>
 <script defer src="./ui/rm-contacts-2027.js?v=20261221-ct1"></script>
 <script defer src="./ui/rm-prospecting-2027.js?v=20261221-pp1"></script>
-<script defer src="./ui/rm-2027-app.js?v=20261221-ws9"></script>
+<script defer src="./ui/rm-2027-app.js?v=20261221-ws10"></script>
 </body>
 <style id="rm-daily-path-style-v1">
 .rm-daily-path{margin:0 0 14px;padding:15px 18px;background:#fff;border:1px solid #DED4EC;border-left:4px solid #7651AE;border-radius:13px;color:#322543}

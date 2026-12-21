@@ -179,7 +179,9 @@ function buildShell(){
   const adopt=()=>{const d=document.getElementById('directorHubNav');if(d&&d.parentNode!==nav){d.style.cssText='';d.className='rm27-dh';nav.appendChild(d);}return !!d;};
   if(!adopt()){let n=0;const t=setInterval(()=>{if(adopt()||++n>60)clearInterval(t);},500);}
 }
+const MOVED_TO={pipeline:'today',newagents:'today',tuesday:'today',followups:'today',contacts:'portfolio',reconnect:'portfolio',feed:'activity',network:'activity'};
 function syncNav(name){
+  if(MOVED_TO[name])name=VIEW(MOVED_TO[name]);
   const prim=String(name).startsWith('rm27')?name.slice(4):LEGACY_PARENT[name]||null;
   if(prim)current=prim;
   document.querySelectorAll('#rm27Nav [data-rm27tab]').forEach(b=>{if(b.dataset.rm27tab===current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
