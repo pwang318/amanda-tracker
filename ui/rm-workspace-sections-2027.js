@@ -181,21 +181,29 @@ function renderList(){const h=document.getElementById('rm27TxList');if(h)h.inner
 let importNode=null;
 function mountImporter(){
   const slot=document.getElementById('rm27TxUpload');if(!slot)return;
+  const host=document.getElementById('view-rm27transactions');
+  if(!host||!host.classList.contains('active'))return;
   if(!importNode){
+    // The legacy importer creates its view next to the retired Today board.
+    // Supply a real connected mount point instead of relying on that deleted anchor.
     let v=document.getElementById('view-txnimports');
-    if((!v||!v.dataset.built)&&typeof window.rmTxnImportShow==='function'){
-      const active=document.querySelector('.view.active');window.rmTxnImportShow();v=document.getElementById('view-txnimports');
-      if(v)v.classList.remove('active');if(active)active.classList.add('active');
+    if(!v){v=document.createElement('div');v.id='view-txnimports';v.className='view';host.insertAdjacentElement('afterend',v);}
+    try{
+      if(!v.dataset.built&&typeof window.rmTxnImportShow==='function')window.rmTxnImportShow();
+      importNode=v.querySelector('.rmti-wrap');
+    }catch(e){T.importError=e.message;}
+    finally{
+      v.classList.remove('active');
+      host.classList.add('active');
       document.body.setAttribute('data-rm-tab','rm27transactions');
     }
-    importNode=v&&v.querySelector('.rmti-wrap');
   }
-  if(importNode){slot.innerHTML='';slot.appendChild(importNode);slot.classList.add('ok');}
-  else slot.innerHTML='<p class="err">The transaction importer did not load. Refresh the page and try again.</p>';
+  if(importNode){slot.replaceChildren(importNode);slot.classList.add('ok');}
+  else slot.innerHTML='<p class="err">Transaction importer unavailable. <button type="button" data-txreload>Retry</button></p>';
 }
 async function vTransactions(){
   const stale=!T.loadedAt||Date.now()-new Date(T.loadedAt).getTime()>120000;
-  if(!T.groups||(stale&&!Object.keys(T.timers).some(id=>T.status[id]==='Typing…'))){try{await loadTxn();}catch(e){T.err=e.message;}}
+  if(!T.groups||(stale&&!Object.keys(T.timers).length&&!Object.values(T.status).some(x=>x==='Saving…'))){try{await loadTxn();}catch(e){T.err=e.message;}}
   setTimeout(mountImporter,0);
   if(T.autoOpen){T.autoOpen=false;const m=filtered();if(m.length)T.open.add(m[0].key);}
   return '<section class="hero slim"><div><h2>Transactions</h2><p class="sub">New Contract and Clear to Close outreach. Each agent saves on its own as you type; the WhatsApp update fills in from the same entries.</p></div></section>'+
@@ -220,8 +228,8 @@ function buildNotes(g,k,v,status){
   try{if(typeof appendRmMeta==='function')n=appendRmMeta(n,EMP,'Current Relationship');}catch(e){}
   return n;
 }
-async function saveSide(id){
-  const f=findSide(id);if(!f)return;const {g,k,s}=f;const v=formVals(g)[k];if(!v)return;
+async function saveSide(id,draft){
+  const f=findSide(id);if(!f)return;const {g,k,s}=f;const v=draft||formVals(g)[k];if(!v)return;
   const prev=latest(s);
   if(v.outcome==='Pending'){
     if(!prev){if(clean(v.feedback)||v.follow)setStatus(id,'Choose how you contacted them to save','warnc');else setStatus(id,'Not recorded yet');return;}
@@ -255,7 +263,8 @@ async function saveSide(id){
 }
 function queueSave(id,delay){
   clearTimeout(T.timers[id]);
-  T.timers[id]=setTimeout(()=>{T.chain[id]=(T.chain[id]||Promise.resolve()).then(()=>saveSide(id)).catch(()=>{});},delay);
+  const f=findSide(id),draft=f&&formVals(f.g)[f.k];if(!draft)return;
+  T.timers[id]=setTimeout(()=>{delete T.timers[id];T.chain[id]=(T.chain[id]||Promise.resolve()).then(()=>saveSide(id,draft)).catch(()=>{});},delay);
 }
 
 /* ================= Activity History ================= */
@@ -339,7 +348,7 @@ document.addEventListener('click',async e=>{
   if(t.closest('[data-actreload]')){A.rows=null;rerenderSelf('activity');return;}
   const ad=t.closest('[data-actday]');if(ad){const n=+ad.dataset.actday,today=todayISO();if(n===0){A.from=A.to=today;}else{const d=addDays(A.from,n);if(d>today)return;A.from=A.to=d;}A.rows=null;rerenderSelf('activity');return;}
   const g27=t.closest('[data-go27]');if(g27){window.RM2027.go(g27.dataset.go27);return;}
-  const hu=t.closest('[data-hubup]');if(hu){const k=hu.dataset.hubup;window.RM2027.go('transactions');setTimeout(()=>{if(typeof window.rmTxnPick==='function')window.rmTxnPick(k);},60);return;}
+  const hu=t.closest('[data-hubup]');if(hu){const k=hu.dataset.hubup;T.type=k==='ctc'?'ctc':'nc';T.filter='open';window.RM2027.go('transactions');return;}
 },true);
 document.addEventListener('change',e=>{
   const t=e.target;if(!t.closest||!t.closest('.rm27'))return;
@@ -370,6 +379,7 @@ async function openTransactionCalls(){
 }
 window.RM27Sections={transactions:vTransactions,activity:vActivity,datahub:vDataHub,
   openTransactionCalls,
+  filterType:k=>{T.q='';T.type=k;T.filter='open';T.limit=40;},
   focus:q=>{T.q=clean(q);T.filter='all';T.type='all';T.limit=40;T.autoOpen=true;},
-  _test:{waText,txnState,outcomeLabel,phoneFmt,loadTxn,contactKind,workKind,state:T,act:A,buildNotes}};
+  _test:{mountImporter,saveSide,waText,txnState,outcomeLabel,phoneFmt,loadTxn,contactKind,workKind,state:T,act:A,buildNotes}};
 })();

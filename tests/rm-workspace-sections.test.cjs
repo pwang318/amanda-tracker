@@ -2,7 +2,14 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const src=fs.readFileSync(__dirname+'/../ui/rm-workspace-sections-2027.js','utf8');
 const listeners={};const doc={addEventListener:(t,f)=>{(listeners[t]=listeners[t]||[]).push(f)},querySelector:()=>null,getElementById:()=>null,body:{getAttribute:()=>''}};
-const win={};const ctx={window:win,document:doc,setInterval:()=>0,clearInterval:()=>{},setTimeout,clearTimeout,navigator:{},CSS:{escape:s=>s},console};
+const fixtureRows=[],fixtureSnaps=[];
+const fixtureFetch=async (url,opt)=>{const path=new URL(url);const method=opt.method;let result;
+ if(method==='POST'){const row={id:'fixture-'+fixtureRows.length,created_at:new Date().toISOString(),...JSON.parse(opt.body)};fixtureRows.push(row);result=[row];}
+ else if(method==='PATCH'){const row=fixtureRows.find(r=>r.id===path.searchParams.get('id').slice(3));Object.assign(row,JSON.parse(opt.body));result=[row];}
+ else result=url.includes('Transaction%20Snapshot')?fixtureSnaps:fixtureRows;
+ return {ok:true,text:async()=>JSON.stringify(result)};
+};
+const win={};const ctx={SB_URL:'https://fixture.invalid',SB_KEY:'fixture-only',fetch:fixtureFetch,window:win,document:doc,setInterval:()=>0,clearInterval:()=>{},setTimeout,clearTimeout,navigator:{},CSS:{escape:s=>s},console};
 vm.createContext(ctx);vm.runInContext(src,ctx);
 const X=win.RM27Sections._test;
 const side=(name,phone,calls)=>({name,phone,calls:calls||[],trigger:{}});
@@ -31,3 +38,42 @@ assert.strictEqual(X.contactKind({outcome:'Left voicemail + text sent'}),'voicem
 assert.strictEqual(X.workKind({act_type:'New Realtor Meeting',outcome:'Meeting Scheduled'}),'mtgSched');
 assert.strictEqual(X.workKind({act_type:'Break Breads',outcome:'Positive'}),'mtgDone');
 console.log('PASS transactions WhatsApp format, completion rules, save notes and activity categories');
+
+// Regression: Phase 4 removed #view-week, but the old importer used it as its
+// insertion anchor and removed the active view before throwing. Supply a mounted
+// container and always restore the actual Transactions view.
+const elements=new Map();
+const node=id=>({id,dataset:{},classList:{values:new Set(),add(k){this.values.add(k)},remove(k){this.values.delete(k)},contains(k){return this.values.has(k)}},querySelector(){return this.wrap||null},insertAdjacentElement(_where,el){elements.set(el.id,el)},replaceChildren(el){this.child=el}});
+const host=node('view-rm27transactions'),slot=node('rm27TxUpload'),wrap=node('fixture-importer');
+host.classList.add('active');elements.set(host.id,host);elements.set(slot.id,slot);
+doc.getElementById=id=>elements.get(id)||null;
+doc.createElement=()=>node('');
+doc.body.setAttribute=(k,v)=>{doc.body[k]=v};
+win.rmTxnImportShow=()=>{
+  assert.equal(doc.getElementById('view-week'),null,'legacy Today view truly retired');
+  const v=doc.getElementById('view-txnimports');
+  assert.ok(v,'connected importer mount exists before legacy initializer');
+  host.classList.remove('active');v.classList.add('active');v.dataset.built='1';v.wrap=wrap;
+};
+X.mountImporter();
+assert.equal(slot.child,wrap);
+assert.equal(host.classList.contains('active'),true);
+assert.equal(doc.getElementById('view-txnimports').classList.contains('active'),false);
+assert.equal(doc.body['data-rm-tab'],'rm27transactions');
+console.log('PASS Transactions importer mounts without retired Today view');
+
+(async()=>{
+ const today=new Date().toISOString().slice(0,10),tx='fixture-txn';
+ const fields='[TXN_ID:'+tx+'][TXN_CLIENT:Fixture Client][TXN_PROPERTY:100 Example St][TXN_CLOSE_DATE:'+today+'][TXN_BUYER_AGENT:Buyer Sample][TXN_BUYER_PHONE:5550100100][TXN_LISTING_AGENT:Listing Sample][TXN_LISTING_PHONE:5550100200]';
+ fixtureSnaps.push({notes:fields+'[TXN_BATCH:RM-CTC-20261221120000][TXN_SOURCE:RM Excel Import · CTC]'});
+ for(const role of ['Buyer','Listing'])fixtureRows.push({id:role,act_type:'Clear to Close',agent_name:role+' Sample',act_date:today,created_at:today+'T12:00:00Z',notes:fields+'[TXN_ROLE:'+role+']',outcome:'Pending'});
+ await X.loadTxn();
+ const group=X.state.groups[0];assert.equal(group.id,tx);assert.equal(X.txnState(group).complete,false);
+ await X.saveSide(group.key+'|Buyer',{outcome:'Left voicemail',feedback:'LM and texted',follow:''});
+ assert.equal(X.txnState(group).complete,false);
+ await X.saveSide(group.key+'|Listing',{outcome:'Connected',feedback:'TT- went well',follow:''});
+ assert.equal(X.txnState(group).complete,true);
+ await X.loadTxn();const reloaded=X.state.groups[0];assert.equal(X.txnState(reloaded).complete,true);
+ assert.equal(X.waText(reloaded),'CLEAR TO CLOSE!\nClient: Fixture Client\nProperty: 100 Example St\n\nBuyer Agent: Buyer Sample | 555-010-0100\nContact: Left voicemail\nFeedback: LM and texted\n\nListing Agent: Listing Sample | 555-010-0200\nContact: Connected\nFeedback: TT- went well\n\nNote: Est close '+today);
+ console.log('PASS in-memory CTC report records, separate saves, reload and exact update');
+})().catch(e=>{console.error(e);process.exitCode=1});

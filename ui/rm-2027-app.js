@@ -175,6 +175,7 @@ function buildShell(){
   const orig=window.switchTab;
   window.switchTab=function(name){const r=orig.apply(this,arguments);try{syncNav(document.body.getAttribute('data-rm-tab')||name);}catch(e){}return r;};
   document.addEventListener('click',onClick);
+  document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target?.matches?.('.rm27 [role=button][data-drill]')){e.preventDefault();e.target.click();}});
   // Keep the protected Director Hub entry (PIN-gated) reachable: move it from the hidden legacy nav into this bar.
   const adopt=()=>{const d=document.getElementById('directorHubNav');if(d&&d.parentNode!==nav){d.style.cssText='';d.className='rm27-dh';nav.appendChild(d);}return !!d;};
   if(!adopt()){let n=0;const t=setInterval(()=>{if(adopt()||++n>60)clearInterval(t);},500);}
@@ -192,7 +193,7 @@ function syncNav(name){
 function go(k){k=OLD_TAB[k]||k;window.switchTab(VIEW(k));render(k);try{history.replaceState(null,'','#'+k);}catch(e){}window.scrollTo(0,0);}
 async function render(k){
   k=OLD_TAB[k]||k;const host=document.querySelector('#view-'+VIEW(k)+' .rm27');if(!host)return;
-  if(!S.loaded){host.innerHTML='<p class="muted">Loading the latest shared records…</p>';await load();}
+  if(!S.loaded&&!['transactions','activity','datahub'].includes(k)){host.innerHTML='<p class="muted">Loading the latest shared records…</p>';try{await load();}catch(e){host.innerHTML='<p class="err">Unable to load shared records. <button data-act="reload">Retry</button></p>';return;}}
   const X=window.RM27Sections||{};
   const fn={today:vToday,scorecard:()=>vScorecard()+'<div class="rm27-goals-in-score">'+vGoals()+'</div>',portfolio:vPortfolio,transactions:X.transactions,activity:X.activity,datahub:X.datahub}[k];
   if(!fn){host.innerHTML='<p class="err">This section did not load. Refresh the page.</p>';return;}
@@ -293,13 +294,13 @@ function worklist(owner){
     const from=i.action?String(i.action.created_at||'').slice(0,10)||i.due:i.due;return !!from&&l>=from;};
   const badName=i=>!String(i.agent||'').trim()||/^(none|null|undefined)(\s+(none|null|undefined))?$/i.test(String(i.agent).trim());
   // One row per agent (transaction calls stay per file); the highest-priority item wins and the rest are counted on it.
-  const sorted=items.filter(i=>!badName(i)&&!worked(i)).sort((a,b)=>GROUP_ORDER.indexOf(a.g)-GROUP_ORDER.indexOf(b.g)||String(a.due).localeCompare(String(b.due)));
+  const sorted=items.filter(i=>!badName(i)&&!worked(i)&&!(i.g!=='transaction'&&i.g!=='weekly'&&S.byName.get(key(i.agent))?.do_not_contact)).sort((a,b)=>GROUP_ORDER.indexOf(a.g)-GROUP_ORDER.indexOf(b.g)||String(a.due).localeCompare(String(b.due)));
   const keep=new Map(),out=[];
-  sorted.forEach(i=>{const k=i.g==='transaction'?'tx|'+i.key+'|'+i.objective+'|'+i.reason:i.key;
-    if(keep.has(k)){const w=keep.get(k);if(i.g!=='weekly')w.more=(w.more||0)+1;return;}keep.set(k,i);out.push(i);});
+  sorted.forEach(i=>{const k=i.g==='campaign'||i.g==='followup'?'cadence|'+i.g+'|'+i.key:i.g==='transaction'?'tx|'+i.key+'|'+i.objective+'|'+i.reason:i.key;
+    if(keep.has(k)){const w=keep.get(k);if(i.g!=='weekly'){w.more=(w.more||0)+1;(w.related||(w.related=[])).push(i);}return;}keep.set(k,i);out.push(i);});
   return out;
 }
-function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=worklist(EMP).filter(i=>i.due<=todayISO()&&i.g!=='weekly').length;el.hidden=!n;el.textContent=n;}
+function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=plannedWork(worklist(EMP),todayISO()).filter(i=>i.due<=todayISO()&&i.g!=='weekly').length;el.hidden=!n;el.textContent=n;}
 // Carry forward (from the old Today board's Manager review): an assigned item that can't be done yet gets a reason and a
 // concrete next action saved on the shared work queue. It never completes the item or changes its due date.
 const CARRY=new Map();
@@ -333,7 +334,7 @@ function taskRow(i){
   const late=i.due<todayISO();
   const note=i.g==='promotion'?clean(i.reason):i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(String(i.reason||'').replace(/\s*\[[A-Z_]+:[^\]]*\]/g,'')):'';
   return '<div class="task g-'+i.g+'">'+avatar(dn(i.agent),i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(dn(i.agent))+'</a>'+tierPill(i.tier)+(i.more?'<small class="muted" title="Other open items for this agent are folded into this one"> +'+i.more+' more</small>':'')+'</div>'+
-    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div>'+whyHtml(i)+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b><small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div>'+carryHtml(i)+'</div>';
+    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div>'+(whyHtml(i)?'<details class="task-context"><summary>Outreach details</summary>'+whyHtml(i)+'</details>':'')+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b>'+(i.originalDue?'<small>Originally '+esc(fmtD(i.originalDue))+' · PTO</small>':'')+'<small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div>'+carryHtml(i)+'</div>';
 }
 
 // Why now · what value to bring · who else should be involved — from the agent's own signals, the open action and their last conversation.
@@ -343,7 +344,7 @@ function leadFor(i,s,fb){
   const r=fb&&String(fb.reduced_activity_reason||'');
   if(/service|communication/i.test(r))return 'Mack: '+r.toLowerCase()+' reported';
   if(sev&&hi)return 'Daniel: high-value relationship at '+(i.g==='emergency'?'emergency':'critical')+' risk';
-  if(i.g==='emergency')return 'Director: recovery plan needs approval';
+  // Recovery severity alone does not require Director intervention.
   if(/another lender/i.test(r||''))return 'Director: working with another lender';
   return '';
 }
@@ -363,12 +364,11 @@ function whyHtml(i){
 
 // Always-visible status of the core call cadences, so they stay in sight even when all done.
 function coreStatus(list){
-  const M=S.data.morning; if(!M||!M.tx||!M.exec)return '';
+  const M=S.data.morning,verified=!!(M&&M.exec&&M.exec.complete!==false);
   const n=g=>list.filter(i=>i.g===g).length;
-  const calls=k=>M.tx.calls.filter(c=>c.kind===k).length;
-  const ok=M.exec.complete!==false;
-  const part=(label,open,verified)=>'<span class="cs'+(open?' open':!verified?' wait':'')+'">'+esc(label)+' '+(open?'<b>'+open+' open</b>':verified?'✓':'· checking…')+'</span>';
-  return '<div class="corestat">'+part('New contract calls',calls('contract'),true)+part('CTC calls',calls('ctc'),true)+part('4-week campaigns',n('campaign'),ok)+part('Follow-ups',n('followup'),ok)+'</div>';
+  const calls=k=>M&&M.tx?M.tx.calls.filter(c=>c.kind===k).length:null;
+  const part=(id,label,open,ok)=>'<button type="button" data-cadence="'+id+'" class="cs'+(open?' open':!ok?' wait':'')+'">'+esc(label)+' '+(open?'<b>'+open+' open</b>':ok?'✓':'· unavailable')+'</button>';
+  return '<div class="corestat">'+part('nc','New contract calls',calls('contract'),!!(M&&M.tx))+part('ctc','CTC calls',calls('ctc'),!!(M&&M.tx))+part('campaign','4-week campaigns',n('campaign'),verified)+part('followup','Follow-ups',n('followup'),verified)+'</div>';
 }
 /* ---------- Home ---------- */
 function vHome(){
@@ -387,7 +387,7 @@ function vHome(){
   const must=wl.filter(i=>MUST_DO.includes(i.g)&&i.g!=='weekly'), rest=wl.filter(i=>!MUST_DO.includes(i.g));
   const dueNow=wl.filter(i=>i.due<=t&&i.g!=='weekly').length;
   const mustCounts=MUST_DO.filter(g=>counts[g]&&g!=='weekly').map(g=>counts[g]+' '+GROUP_LABEL[g].toLowerCase()).join(' · ');
-  return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
+  return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(S.scope!=='team'&&availability(t)===0?'Out of office · '+dueNow+' coverage items':dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
   (S.scope==='team'?'':'<div class="card mustdo"><div class="cardhead"><h3>Must do today</h3>'+(mustCounts?'<span class="muted">'+esc(mustCounts)+'</span>':'')+'</div>'+coreStatus(wl)+
     (S.err.morning?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':
      must.length?must.slice(0,8).map(taskRow).join('')+(must.length>8?'<p><button class="lnk" data-go="daily">See all '+must.length+'</button></p>':''):(S.data.morning&&S.data.morning.exec&&S.data.morning.exec.complete===false?'<p class="muted">Still checking the Today board…</p>':'<p class="muted">No transaction calls, campaign touches or follow-ups due.</p>'))+(counts.weekly?'<p class="wk"><button class="lnk" data-daily="weekly">'+counts.weekly+' weekly Realtor call'+(counts.weekly===1?'':'s')+' this week →</button></p>':'')+'</div>')+
@@ -405,7 +405,7 @@ function drill(id){
   const r=(s,detail)=>[s.agent_name,s.tier||'—',s.owner||'—',detail];
   if(id==='active'){title='Active Realtor partners';rows=sig.filter(s=>s.active_partner).map(s=>r(s,s.last_referral?'Last referral '+fmtD(s.last_referral):'Active per Power BI'));}
   else if(id==='leads'||id==='rleads'){const from=id==='leads'?monthStart(t):ms,to=id==='leads'?t:me;title='Referred leads '+fmtD(from)+' – '+fmtD(to);const {per}=refsBetween(from,to,s=>S.scope==='team'||(s&&s.owner===EMP));rows=[...per].map(([k,n])=>{const s=S.byKey.get(k)||{agent_name:k};return r(s,n+' referred lead'+(n>1?'s':''));}).sort((a,b)=>parseInt(b[3])-parseInt(a[3]));}
-  else if(id==='plans'||id.startsWith('plan:')){const st=id.split(':')[1]||'completed';title='Business planning · '+PLAN[st][0];rows=(S.data.plans||[]).filter(p=>p.status===st).map(p=>{const s=S.byKey.get(p.agent_key)||{agent_name:p.agent_name||p.agent_key};return r(s,(p.completed_on?'Completed '+fmtD(p.completed_on):p.scheduled_for?'Scheduled '+fmtD(p.scheduled_for):p.invited_on?'Invited '+fmtD(p.invited_on):'')+' · '+p.total_meetings+' meeting(s)');});}
+  else if(id==='plans'||id.startsWith('plan:')){const st=id.split(':')[1]||'completed';title='Business planning · '+PLAN[st][0];rows=(S.data.plans||[]).filter(p=>p.status===st&&(S.scope==='team'||S.byKey.get(p.agent_key)?.owner===EMP)).map(p=>{const s=S.byKey.get(p.agent_key)||{agent_name:p.agent_name||p.agent_key};return r(s,(p.completed_on?'Completed '+fmtD(p.completed_on):p.scheduled_for?'Scheduled '+fmtD(p.scheduled_for):p.invited_on?'Invited '+fmtD(p.invited_on):'')+' · '+p.total_meetings+' meeting(s)');});}
   else if(id==='react'||id==='rreact'){const from=id==='react'?monthStart(t):ms,to=id==='react'?t:me;title='Verified reactivations';rows=reactivated(from,to).filter(x=>S.scope==='team'||id==='rreact'||x.s.owner===EMP).map(x=>r(x.s,'Referral '+fmtD(x.date)+' after '+x.gap+' days (previous '+fmtD(x.prev)+')'));}
   else if(id.startsWith('risk:')){const b=id.split(':')[1];title=Risk.CATEGORIES[b].label+(Risk.CATEGORIES[b].range?' · '+Risk.CATEGORIES[b].range:'');rows=(id.endsWith('team')?S.data.signals:sig).filter(s=>s.category===b).sort((a,b2)=>(b2.days_since_referral||0)-(a.days_since_referral||0)).map(s=>r(s,b==='insufficient_history'?s.evidence:Risk.explain(s)));}
   else if(id.startsWith('cases:')){const st=id.slice(6);title='Recovery · '+CASE_STATUS[st];rows=(S.data.cases||[]).filter(c=>c.recovery_status===st).map(c=>{const s=S.byName.get(key(c.agent_name))||{agent_name:c.agent_name};return r(s,(c.severity||'')+' · '+(c.next_action||''));});}
@@ -432,6 +432,7 @@ function closeDrawer(){const d=document.getElementById('rm27Drawer');if(d)d.remo
 const F={q:'',tier:'',lp:'',owner:'',risk:'',plan:'',active:'current',cat:'',goal:''};
 function dirRows(){
   return (S.data.signals||[]).filter(s=>{
+    if(!inScope(s))return false;
     if(F.active==='current'&&s.category==='excluded'&&!/inactive relationship/i.test(s.exclusion||''))return false;
     if(F.active==='active'&&!s.active_partner)return false;if(F.active==='inactive'&&s.active_partner)return false;
     if(F.q&&!key(s.display_name+' '+s.agent_name).includes(key(F.q)))return false;
@@ -457,9 +458,9 @@ function vDirectory(){
    '<select data-f="active" aria-label="Status">'+opt('current','Current roster',F.active)+opt('active','Active partners',F.active)+opt('inactive','Not currently active',F.active)+opt('all','Everything incl. archived',F.active)+'</select>'+
    '<select data-f="goal" aria-label="Tier goals">'+opt('','All goal statuses',F.goal)+opt('on','On track',F.goal)+opt('behind','Behind (any)',F.goal)+Object.keys(MISS_LABEL).map(k=>opt(k,'Behind: '+MISS_LABEL[k],F.goal)).join('')+'</select>'+
    '<select data-f="cat" aria-label="Partner category">'+opt('','All categories',F.cat)+uniq(s=>s.relationship_type||'realtor').map(v=>opt(v,v.replace(/_/g,' '),F.cat)).join('')+'</select></div></details></div>'+
-   '<p class="muted">'+rows.length+' agents</p><div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Agent</th><th>Tier</th><th class="hide-sm">Assigned LP</th><th class="hide-sm">Contact</th><th>Relationship</th><th>Goals</th><th>Last referral</th><th class="hide-sm">Business planning</th><th class="hide-sm">Next action</th></tr></thead><tbody>'+
+   '<p class="muted">'+rows.length+' agents</p><div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Agent</th><th>Tier</th><th>Relationship</th><th>Owner</th><th>Next action</th></tr></thead><tbody>'+
    rows.slice(0,400).map(s=>{const p=S.planBy.get(s.agent_key),ps=p?p.status:'not_approached',n=S.nextBy.get(s.agent_key);
-     return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'—')+'</td><td class="hide-sm">'+esc(s.lp||'—')+'</td><td class="hide-sm contact">'+contactCell(S.profBy.get(key(s.agent_name)))+'</td><td><span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span>'+(s.active_partner?'':' <span class="muted" style="font-size:11.5px">not active</span>')+'</td><td>'+goalChip(goalFor(s))+'</td><td>'+(s.last_referral?esc(fmtD(s.last_referral))+'<br><span class="muted">'+s.days_since_referral+' days</span>':'<span class="muted">None verified</span>')+'</td><td class="hide-sm"><span class="chip '+PLAN[ps][1]+'">'+esc(PLAN[ps][0])+'</span></td><td class="hide-sm">'+(n?esc(L.relabel(n.title))+'<br><span class="muted">'+esc(n.owner)+' · '+esc(fmtD(n.due_date))+'</span>':'<span class="muted">—</span>')+'</td></tr>';}).join('')+
+     return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'—')+'</td><td><span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span></td><td>'+esc(s.owner||'Unassigned')+'</td><td>'+(n?esc(L.relabel(n.title)):'—')+'</td></tr>';}).join('')+
    '</tbody></table>'+(rows.length>400?'<p class="muted">Showing the first 400. Narrow the search to see more.</p>':'')+'</div>'+dataQualityCard()+tools('directory');
 }
 
@@ -879,12 +880,9 @@ function openFeedback(name,src){openDrawer((src==='pulse'?'Quarterly pulse · ':
 
 /* ---------- Four primary sections: Today's Work · Scorecard · Monthly Goals · Relationship Portfolio ---------- */
 const TODAY_SECTIONS=[
-  {id:'recovery',label:'Critical relationship recovery',groups:['emergency'],purpose:'90+ days without a referral. Rebuild the relationship before it is lost.',done:'Done when a conversation is logged and a recovery plan is set.'},
-  {id:'commit',label:'Overdue commitments and calls due',groups:['transaction','overdue','followup','campaign'],purpose:'Promises already made to partners: transaction calls, follow-ups and campaign touches.',done:'Done when the promised call or follow-up is logged.'},
-  {id:'retention',label:'High-priority retention',groups:['critical'],purpose:'60–89 days without a referral. Protect the relationship now.',done:'Done when a meaningful conversation is logged and the next step is scheduled.'},
-  {id:'promotion',label:'Closest to a tier promotion',groups:['promotion'],purpose:'Partners one closing (or one pipeline file) from the next tier, or about to lose one.',done:'Done when the pipeline is reviewed with the partner and LP and the next step is set.'},
-  {id:'newdev',label:'New relationship development',groups:['meeting','planning','development'],purpose:'New partners, planning meetings and reactivations.',done:'Done when the meeting is held or the planning step is completed.'},
-  {id:'outreach',label:'Scheduled prospecting and outreach',groups:['weekly','personal','operational'],purpose:'Weekly Realtor calls and personal touchpoints on the calendar.',done:'Done when the outreach is logged.'}];
+  {id:'commit',label:'Must Do',groups:['transaction','overdue','weekly','campaign','meeting','operational']},
+  {id:'outreach',label:'Relationship Outreach',groups:['emergency','critical','promotion','planning','development','personal','prospecting','other']},
+  {id:'followup',label:'Follow-ups',groups:['followup']}];
 function portfolioRows(scope){const rows=S.data.tierPortfolio||[];return (scope||S.goalScope||'team')==='team'?rows:rows.filter(r=>r.owner===(scope||S.goalScope));}
 function pipeMap(){const m=new Map();((S.data.pipeline||{}).agents||[]).forEach(a=>m.set(a.agent_key,a));return m;}
 function goalsRows(){return S.data.tierGoals&&S.data.tierGoals.length?S.data.tierGoals:null;}
@@ -920,35 +918,52 @@ function ownMoves(ms){
 function scopeLabel(){return S.goalScope==='team'?'CORE Team':S.goalScope+'’s portfolio';}
 
 /* --- Today's Work --- */
+function availability(day){
+  const w=new Date(day+'T12:00:00Z').getUTCDay();
+  const dates=cfgVal('amanda_availability',{})||{};
+  if(!w||w===6||(cfgVal('holidays',[])||[]).includes(day)||day==='2026-12-21')return 0;
+  const n=Number(dates[day]??1);return Number.isFinite(n)?Math.max(0,Math.min(1,n)):1;
+}
+function plannedWork(items,t){
+  const flexible=i=>['emergency','critical','promotion','planning','development','personal','prospecting','other','campaign'].includes(i.g)&&!i.action?.kind?.includes('director_request')&&!['meeting','introduction'].includes(i.action?.kind);
+  const prior='2026-12-21';
+  if(t>'2026-12-31')return items;
+  const backlog=items.filter(i=>flexible(i)&&i.due<=prior);
+  if(!backlog.length||t<prior)return items;
+  let dates=[],d=new Date(prior+'T12:00:00Z');
+  for(let n=0;n<30&&dates.length<4;n++){d.setUTCDate(d.getUTCDate()+1);const k=d.toISOString().slice(0,10);if(availability(k)>0)dates.push(k);}
+  const ordered=backlog.slice().sort((a,b)=>GROUP_ORDER.indexOf(a.g)-GROUP_ORDER.indexOf(b.g)||String(a.due).localeCompare(String(b.due))||String(a.key).localeCompare(String(b.key)));
+  if(!dates.length)return items;
+  const map=new Map(ordered.map((i,n)=>[i,dates[Math.min(dates.length-1,Math.floor(n/Math.ceil(ordered.length/dates.length)))]]));
+  return items.map(i=>map.has(i)&&map.get(i)>i.due?{...i,originalDue:i.due,due:map.get(i)}:i);
+}
 function vToday(){
-  const t=todayISO(),wl=worklist(S.scope==='team'?null:EMP).filter(i=>i.due<=Act.addBusinessDays(t,2)||i.g==='emergency'||i.g==='critical'||i.g==='promotion');
-  const dueNow=wl.filter(i=>i.due<=t&&i.g!=='weekly').length, cold=S.data.coldToday?S.data.coldToday.length:null;
-  const sec=x=>{const items=wl.filter(i=>x.groups.includes(i.g));if(!items.length)return '';
-    return '<details class="grp tsec t-'+x.id+'"'+(items.length<=8||x.id==='commit'||x.id==='recovery'?' open':'')+'><summary><span class="ic">'+(ICON[x.groups[0]]||ICON.other)+'</span>'+esc(x.label)+'<span class="n">'+items.length+'</span></summary>'+items.map(taskRow).join('')+'</details>';};
-  const body=TODAY_SECTIONS.map(sec).join('');
-  return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+(window.RM27MoreLists&&S.scope!=='team'?window.RM27MoreLists.calHtml():'')+
+  const t=todayISO(),raw=worklist(S.scope==='team'?null:EMP),all=S.scope==='team'?raw:plannedWork(raw,t),wl=all.filter(i=>i.due<=t),upcoming=all.filter(i=>i.due>t);
+  const dueNow=wl.filter(i=>i.g!=='weekly').length, cold=S.data.coldToday?S.data.coldToday.length:null;
+  const sec=x=>{const items=wl.filter(i=>x.groups.includes(i.g));
+    return '<details class="grp tsec t-'+x.id+'"><summary>'+esc(x.label)+'<span class="n">'+items.length+'</span></summary>'+(items.length?items.map(taskRow).join(''):'<p class="muted">Nothing due.</p>')+'</details>';};
+  const body=TODAY_SECTIONS.map(sec).join('')+(upcoming.length?'<details class="grp"><summary>Upcoming work <span class="n">'+upcoming.length+'</span></summary>'+upcoming.map(taskRow).join('')+'</details>':'');
+  return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(S.scope!=='team'&&availability(t)===0?'Out of office · '+dueNow+' coverage items':dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+(S.scope!=='team'&&t==='2026-12-21'?'<p class="muted">Amanda is off today. Time-sensitive commitments need team coverage.</p>':S.scope!=='team'&&t==='2026-12-22'?'<p class="muted">Welcome back. Flexible outstanding work from Monday is spread over remaining working days.</p>':'')+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
    '<div class="card">'+(S.scope==='team'?'':coreStatus(wl))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
-   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ cold-call attempts'+(cold==null?'':' · '+cold+' logged today')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
+   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">'+(availability(t)===0?'No daily requirement today':Math.round(60*availability(t))+' min · '+Math.ceil(25*availability(t))+' attempts')+(cold==null?'':' · '+cold+' logged today')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
    (window.RM27Prospecting?window.RM27Prospecting.html():'')+
-   (window.RM27MoreLists&&S.scope!=='team'?window.RM27MoreLists.html():'')+
+   (window.RM27MoreLists&&S.scope!=='team'?'<details class="card"><summary>Calendar and additional worklists</summary>'+window.RM27MoreLists.calHtml()+window.RM27MoreLists.html()+'</details>':'')+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>'+
    (S.err.sync?'<p class="warn">Recovery cases could not be refreshed. <button class="lnk" data-act="reload">Try again</button></p>':'')+freshLine();
 }
 
 /* --- Scorecard --- */
 function scoreInputs(){
-  const t=todayISO(),ms=monthStart(t),rows=S.data.tierPortfolio||[],keys=new Set(rows.map(r=>r.agent_key));
+  const t=todayISO(),ms=monthStart(t),rows=S.data.tierPortfolio||[],keys=new Set((S.data.signals||[]).filter(r=>r.active_partner).map(r=>r.agent_key));
   const leads=S.data.referrals?(S.data.referrals||[]).filter(r=>r.referral_date>=ms&&r.referral_date<=t&&keys.has(r.agent_key)).length:null;
   const d=new Date(t+'T12:00:00Z'),dim=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
-  const c=RM27Tiers.counts(rows);let goal=RM27Tiers.goalFor(t,goalsRows());
-  // Before 2027 the approved 2026 milestones still apply (they count A including Channel).
-  if(!goal&&typeof window.danielTierMilestone==='function'){const m=window.danielTierMilestone(new Date(t+'T12:00:00'));if(m)goal={channel:m.Channel,a_ex_channel:m.A-m.Channel,b:m.B,combinedA:m.A,source:m.label};}
-  return {tiers:{Channel:c.Channel,A:c.A,B:c.B},goal,leadsMTD:S.data.tierPortfolio?leads:null,activeAgents:S.data.tierPortfolio?rows.length:null,dayOfMonth:d.getUTCDate(),daysInMonth:dim};
+  const c=RM27Tiers.counts(rows);let goal=S.data.tierGoals?.length?RM27Tiers.goalFor(t,S.data.tierGoals):null;
+  return {tiers:S.data.tierPortfolio?{Channel:c.Channel,A:c.A,B:c.B}:null,goal,leadsMTD:S.data.signals?leads:null,activeAgents:S.data.signals?S.data.signals.filter(s=>s.active_partner).length:null,dayOfMonth:d.getUTCDate(),daysInMonth:dim};
 }
 function vScorecard(){
   const inp=scoreInputs(),sc=RM27Tiers.scorecard(inp),t=todayISO(),ms=monthStart(t);
-  const pct=v=>v==null?'—':v+'%',goalNote=t<'2027-01-01'?'2026 year-end tier goals':'Tier goals for '+new Date(ms+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})+'.';
+  const pct=v=>v==null?'—':v+'%',goalNote=(inp.goal?'Tier goals for ':'No approved monthly goal loaded for ')+new Date(ms+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})+'.';
   const score=sc.total==null?'<b class="na">Incomplete</b><span>'+esc(sc.rows.length?'Some categories are unavailable':'Data unavailable')+'</span>':'<b>'+sc.total+'</b><span>of 100 · '+(sc.passed?'<span class="r27ok">passing</span>':'<span class="r27miss">below the 80 passing goal</span>')+'</span>';
   const rows=sc.rows.map(r=>'<tr><td><b>'+esc(r.category)+'</b><br><span class="muted">'+esc(r.label)+'</span><details class="how"><summary>How it’s calculated</summary>'+esc(r.how)+'</details></td><td>'+esc(r.actual)+'</td><td>'+esc(r.goal)+'</td><td>'+esc(r.remaining)+'</td><td>'+pct(r.pct)+'</td><td>'+r.weight+'</td><td><b>'+r.points+'</b></td></tr>').join('');
   // Standards (support the score; not additional points)
@@ -969,7 +984,7 @@ function vScorecard(){
   const mins=prospMin();
   const st=(label,actual,goal,how)=>{const a=actual==null||typeof actual==='string'?null:Number(actual),g=goal==null?null:Number(goal),p=a!=null&&g?Math.min(100,Math.round(a/g*100)):null;
     return '<tr><td><b>'+esc(label)+'</b><details class="how"><summary>How it’s measured</summary>'+esc(how)+'</details></td><td>'+(typeof actual==='string'?'<span class="muted">'+esc(actual)+'</span>':a==null?'<span class="muted">Not available</span>':esc(actual))+'</td><td>'+(g==null?'—':esc(goal))+'</td><td>'+(a!=null&&g!=null?Math.max(0,g-a):'—')+'</td><td>'+(p==null?'—':p+'%')+'</td></tr>';};
-  const standards=st('Daily prospecting minutes',mins==null?0:mins,60,'Prospecting minutes logged today on Today’s Work.')+st('Daily cold-call attempts',cold,25,'Cold-call attempts logged today on the Today board (prospecting goal: 60 minutes a day).')+
+  const standards=st('Daily prospecting minutes',mins==null?0:mins,Math.round(60*availability(t)),'Prospecting minutes logged today on Today’s Work.')+st('Daily cold-call attempts',cold,Math.ceil(25*availability(t)),'Cold-call attempts logged today on the Today board (prospecting goal: 60 minutes a day).')+
     st('Monthly referred leads (team)',teamLeads,100,'Verified Realtor referrals this month across the CORE Team (Velocify, duplicates and test leads removed).')+
     st('Relationship retention (A/B/Channel with a referral in 90 days)',ab.length?abRetained:null,ab.length||null,'A/B/Channel partners with a referral in the last 90 days.')+
     st('Relationship development (promotions this month)',mv.up.length,promoGoal,'Tier promotions recorded this month from Power BI uploads. Goal: partners still needed to reach this month’s A/Channel and B goals.')+
@@ -981,7 +996,7 @@ function vScorecard(){
     st('New relationships: first referrals',firstRefs,null,'New partners (met in the last 180 days) whose first referral came this month.');
   const band=b=>{const n=S.data.signals?scoped().filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
   const rep=vReporting(),repBody=rep.slice(rep.indexOf('</section>')+10);
-  return '<section class="hero slim"><div><h2>Scorecard</h2><p class="sub">Official RM scorecard · approved weights · '+esc(goalNote)+'</p></div>'+scopeToggle()+'</section>'+
+  return '<section class="hero slim"><div><h2>Scorecard</h2><p class="sub">Official team scorecard · approved weights · '+esc(goalNote)+'</p></div>'+scopeToggle()+'</section>'+
    '<div class="card"><div class="scorehead"><div class="scorebig">'+score+'</div><p class="muted">Tier growth 50 (Channel 15 · A/Channel 15 · B 20) · active agent-to-lead ratio 30 · active agent count 20.</p></div>'+
    '<div class="tw"><table class="score"><thead><tr><th>Category</th><th>Actual</th><th>Goal</th><th>Remaining</th><th>Achieved</th><th>Weight</th><th>Points</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+(S.err.tierPortfolio?unavailable('tierPortfolio'):'')+'</div>'+
    '<div class="card"><h3>Standards <span class="muted" style="font-weight:400">· '+(S.scope==='team'?'whole team':EMP+'’s portfolio')+'</span></h3><div class="tw"><table class="score"><thead><tr><th>Standard</th><th>Actual</th><th>Goal</th><th>Remaining</th><th>Achieved</th></tr></thead><tbody>'+standards+'</tbody></table></div></div>'+
@@ -1031,7 +1046,7 @@ function vGoals(){
    goalsCard()+rampCard();
 }
 
-async function renderDir(){const h=document.getElementById('rm27DirBody');if(!h){return render('portfolio');}const d=vDirectory();h.innerHTML=d.slice(d.indexOf('</section>')+10);}
+async function renderDir(){const h=document.getElementById('rm27DirBody');if(!h){return render('portfolio');}const d=vDirectory();h.innerHTML=d.includes('</section>')?d.slice(d.indexOf('</section>')+10):d;}
 async function editGoal(ms){
   const g=RM27Tiers.goalFor(ms,goalsRows())||{channel:0,a_ex_channel:0,b:0};
   openDrawer('Change goals · '+new Date(ms+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'}),'<form data-goalform="'+ms+'" style="display:grid;gap:10px;padding:14px"><label>Channel <input type="number" min="0" name="channel" value="'+g.channel+'" required></label><label>A excluding Channel <input type="number" min="0" name="a_ex_channel" value="'+g.a_ex_channel+'" required></label><label>B <input type="number" min="0" name="b" value="'+g.b+'" required></label><label>Reason <input name="reason" required></label><button class="btn" type="submit">Save goals</button></form>');
@@ -1049,7 +1064,7 @@ function metricTiles(){
 function vPortfolio(){
   const sig=scoped(),band=b=>{const n=S.data.signals?sig.filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
   const ret=vRetention(),retBody=ret.slice(ret.indexOf('</section>')+10);
-  const dir=vDirectory(),dirBody=dir.slice(dir.indexOf('</section>')+10);
+  const dir=vDirectory(),dirBody=dir.includes('</section>')?dir.slice(dir.indexOf('</section>')+10):dir;
   return '<section class="hero slim"><div><h2>Realtor Relationships</h2></div>'+scopeToggle()+'</section>'+
    (S.scope==='team'||!window.RM27Reconnect?'':window.RM27Reconnect.html())+
    (window.RM27Contacts?window.RM27Contacts.html():'')+
@@ -1071,6 +1086,7 @@ async function onClick(e){
   const gd=t.closest('[data-gdrill]');if(gd&&gd.closest('.rm27')){e.preventDefault();e.stopPropagation();return goalDrill(gd.dataset.gdrill);}
   const ge=t.closest('[data-goaledit]');if(ge&&ge.closest('.rm27')){e.preventDefault();return editGoal(ge.dataset.goaledit);}
   const gf=t.closest('[data-goalf]');if(gf&&gf.closest('.rm27')){e.preventDefault();const [tr,m]=gf.dataset.goalf.split(':');Object.assign(F,{q:'',tier:tr,risk:'',plan:'',lp:'',owner:S.scope==='team'?'':EMP,active:'current',cat:'',goal:m});return go('directory');}
+  const cadence=t.closest('[data-cadence]');if(cadence&&cadence.closest('.rm27')){e.preventDefault();const k=cadence.dataset.cadence;if(k==='nc'||k==='ctc'){window.RM27Sections?.filterType(k);return go('transactions');}const items=plannedWork(worklist(EMP),todayISO()).filter(i=>i.g===k&&i.due<=todayISO());return openDrawer(k==='campaign'?'4-week campaigns':'Follow-ups',items.length?items.map(taskRow).join(''):'<p class="muted">No outstanding tasks due today.</p>');}
   const txo=t.closest('[data-txopen]');if(txo&&txo.closest('.rm27')){e.preventDefault();if(window.RM27Sections&&window.RM27Sections.focus)window.RM27Sections.focus(txo.dataset.txopen);return go('transactions');}
   if(t.closest('#rm27Contacts'))return;
   const cfb=t.closest('[data-carry]');if(cfb&&cfb.closest('.rm27')){e.preventDefault();const q=CARRY.get(cfb.dataset.carry),box=cfb.closest('.task')&&cfb.closest('.task').querySelector('[data-carry-box="'+CSS.escape(cfb.dataset.carry)+'"]');if(q&&box)carryEditor(box,q);return;}
