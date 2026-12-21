@@ -934,11 +934,15 @@ function plannedWork(items,t,override){
   return AV.schedule(withOriginal,override||availabilityDates(),cfgVal('holidays',[]),cfgVal('first_steps_per_day',8));
 }
 // Include future existing actions for capacity planning, but retain the normal Today visibility window.
-function plannedToday(t){
+function planningInputs(t,through){
   const base=worklist(EMP),keys=new Set(base.map(i=>i.key));
-  // Reserve capacity for the existing future schedule without allowing future rows to hide today's rows.
-  const future=worklist(EMP,AV.add(t,366)).filter(i=>!keys.has(i.key));
-  return plannedWork(base.concat(future),t).slice(0,base.length);
+  // Reserve future capacity without letting future rows hide today's rows.
+  const future=worklist(EMP,through||AV.add(t,366)).filter(i=>!keys.has(i.key));
+  return {base,items:base.concat(future)};
+}
+function plannedToday(t){
+  const {base,items}=planningInputs(t);
+  return plannedWork(items,t).slice(0,base.length);
 }
 function availabilityDrawer(){
   const t=todayISO(),dates=availabilityDates(),hol=cfgVal('holidays',[])||[],up=Object.entries(dates).filter(([d,f])=>d>=t&&f<1&&!hol.includes(d)).sort(([a],[b])=>a.localeCompare(b));
@@ -951,9 +955,9 @@ function availabilityDrawer(){
     const days=AV.range(f.from,f.to,hol),fraction=mode==='working'?1:mode==='pto'?0:1-(AV.minutes(f.end)-AV.minutes(f.start))/480;
     return {f,days,fraction};}
   function update(){form.querySelector('[data-av-times]').hidden=form.elements.namedItem("mode").value!=='partial';try{if(S.err.availability||S.err.config||!S.data.availability)throw Error('Shared availability could not load. Refresh before saving.');const {days,fraction}=values(),next={...availabilityDates()};days.forEach(d=>next[d]=fraction);
-    const items=worklist(EMP,AV.add(days[days.length-1],180)),before=plannedWork(items,t),after=plannedWork(items,t,next),affected=after.filter((a,i)=>a.due!==before[i].due),coverage=after.filter(i=>days.includes(i.due)&&!AV.flexible(i)&&i.g!=='promotion'&&i.g!=='weekly'&&fraction<1);
+    const through=AV.add(days[days.length-1],366),{items}=planningInputs(t,through),before=plannedWork(items,t),after=plannedWork(items,t,next),affected=after.filter((a,i)=>a.due!==before[i].due),coverage=after.filter(i=>i.due<=days[days.length-1]&&!AV.flexible(i)&&i.g!=='promotion'&&i.g!=='weekly'&&fraction<1);
     const by={};affected.forEach(i=>by[i.due]=(by[i.due]||0)+1);
-    preview.innerHTML='<b>'+days.length+' working day'+(days.length!==1?'s':'')+'</b> · '+Math.round(60*fraction)+' prospecting min / '+Math.ceil(25*fraction)+' attempts per day.<p>'+affected.length+' flexible items rescheduled in the current workload. '+coverage.length+' time-sensitive items may require coverage.</p>'+Object.keys(by).sort().slice(0,8).map(d=>'<span class="chip">'+esc(fmtD(d))+' · '+by[d]+'</span> ').join('')+'<p class="muted sm">Original due dates and ownership stay unchanged. New reports may add coverage needs.</p>';save.disabled=false;}catch(err){preview.textContent=err.message;save.disabled=true;}}
+    preview.innerHTML='<b>'+days.length+' working day'+(days.length!==1?'s':'')+'</b> · '+Math.round(60*fraction)+' prospecting min / '+Math.ceil(25*fraction)+' attempts per day.<p>'+affected.length+' flexible items rescheduled in the current workload. '+coverage.length+' currently outstanding time-sensitive items due by the end of this absence may require coverage.</p>'+Object.keys(by).sort().slice(0,8).map(d=>'<span class="chip">'+esc(fmtD(d))+' · '+by[d]+'</span> ').join('')+'<p class="muted sm">Original due dates and ownership stay unchanged. New reports may add coverage needs.</p>';save.disabled=false;}catch(err){preview.textContent=err.message;save.disabled=true;}}
   form.addEventListener('input',e=>{if(e.target.name==='from'&&form.elements.namedItem("to").value<form.elements.namedItem("from").value)form.elements.namedItem("to").value=form.elements.namedItem("from").value;update();});
   v.querySelectorAll('[data-av-edit]').forEach(b=>b.addEventListener('click',()=>{form.elements.namedItem("from").value=form.elements.namedItem("to").value=b.dataset.avEdit;const d=dates[b.dataset.avEdit];form.elements.namedItem("mode").value=d===0?'pto':'partial';const old=(S.data.availability||[]).filter(x=>x.work_date===b.dataset.avEdit&&x.block_type==='Partial workday').sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)))[0];if(old){form.elements.namedItem("start").value=old.start_time.slice(0,5);form.elements.namedItem("end").value=old.end_time.slice(0,5);}update();form.scrollIntoView({block:'nearest'});}));
   form.addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();if(save.disabled)return;save.disabled=true;msg.textContent='Saving…';try{const {f,days}=values(),fresh=await SOURCES.availability(),now=new Date().toISOString();
