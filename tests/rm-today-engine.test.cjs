@@ -31,3 +31,16 @@ assert.deepStrictEqual(out.dueToday.map(q=>q.agent_name+'|'+q.activity_type),['C
 assert.deepStrictEqual(out.review.map(q=>q.agent_name+'|'+q.activity_type+'|'+q.work_date),['New Agent|4-Week Campaign|2026-12-11'],'week 1 of the campaign is due 7 days after the meeting');
 assert.strictEqual(out.overdue.length,0,'saved outreach before 2026-12-07 is not resurfaced');
 console.log('PASS Today engine: campaign rule identical to original on 400 generated cases, ownership, system rows and follow-ups');
+// Dec 21 fix: a "4-Week Campaign" touch logged from Today's Work counts, and missed weeks before Dec 7 stay on the list.
+{
+  const fs2=require('fs'),vm2=require('vm'),p2=require('path');
+  const c2={window:{}};vm2.createContext(c2);vm2.runInContext(fs2.readFileSync(p2.join(__dirname,'..','ui','rm-today-engine-2027.js'),'utf8'),c2);
+  const R2=c2.window.RM27Today.rules;
+  const key=encodeURIComponent(JSON.stringify(['pat sample','4-week campaign','2026-11-23','new realtor meeting 2026-11-16','complete week 1 required relationship touch.']));
+  const acts=[{agent_name:'Pat Sample',act_type:'4-Week Campaign',act_date:'2026-11-23',notes:'[RM_SUPPLEMENT_KEY:'+key+'] Called, talked about first buyer.'}];
+  assert.deepStrictEqual(Array.from(R2.completedWeeks(acts,'Pat Sample','2026-11-16')),[true,false,false,false],'4-Week Campaign touch completes Week 1');
+  const out2=R2.compute('2026-12-21',{profiles:[{agent_name:'Pat Sample',tier:'C',phone:'1',email:'e'}],assignments:[{agent_name:'Pat Sample',rm:'Amanda'}],meetings:[{agent_name:'Pat Sample',act_date:'2026-11-16'}],campaignActs:acts,followups:[],queue:[],recentActs:[]});
+  const c=out2.campaigns.find(x=>x.agent_name==='Pat Sample');
+  assert.ok(c&&c.work_date==='2026-11-30'&&/Week 2/.test(c['Next Action']),'Week 2 (due Nov 30, before the Dec 7 outreach launch) is still listed');
+  console.log('PASS Today engine: 4-Week Campaign touches count and missed weeks before Dec 7 stay listed');
+}

@@ -5,7 +5,8 @@
  *   - Follow-ups: V462 (follow_up_date due, not cold-call types, next-step owner Amanda, from 2026-09-15)
  *   - 4-week campaigns: V462 completedWeeks (tagged week or a 10+ word New Agent Follow-up in that week)
  *   - Saved assignments: rm_work_queue open rows (authoritative), Today-board catch-up de-duplication
- *   - Outreach rows (follow-up/reconnect/reactivation/portfolio/campaign) only from 2026-12-07 and never for paused partners
+ *   - Outreach rows (follow-up/reconnect/reactivation/portfolio) only from 2026-12-07; 4-week campaigns from 2026-09-15; never for paused partners
+ *   - A '4-Week Campaign' touch logged from Today's Work completes the week its supplement key resolved
  *   - Transaction calls: latest uploaded report, sides without a completed call (RM27Sections)
  * Weekly Realtor calls and portfolio touches still come from the existing calculators (rmV267 / rmV440)
  * until Phase 3 moves them. Output keeps the shape Today's Work already reads:
@@ -71,6 +72,13 @@ const wordCount=v=>String(v||'').trim().split(/\s+/).filter(Boolean).length;
 function completedWeeks(acts,name,meet){
   const done=[false,false,false,false],used=new Set(),rows=(acts||[]).map((a,i)=>({a,i,d:dateOnly(a&&a.act_date||a&&a.created_at)})).filter(x=>key(x.a&&x.a.agent_name)===key(name)&&x.d>=meet).sort((a,b)=>a.d.localeCompare(b.d)||String(a.a.created_at||'').localeCompare(String(b.a.created_at||'')));
   rows.forEach(x=>{const w=taggedWeek(x.a.notes);if(w){done[w-1]=true;used.add(x.i);}});
+  // A touch logged from Today's Work as "4-Week Campaign" completes the week whose due date it resolved
+  // (from its [RM_SUPPLEMENT_KEY]); without a key it completes the earliest open week it falls in or after.
+  rows.forEach(x=>{if(used.has(x.i)||!/^4-?week campaign$/i.test(String(x.a.act_type||'').trim()))return;
+    const k=String(x.a.notes||'').match(/\[RM_SUPPLEMENT_KEY:([^\]]+)\]/);let w=0;
+    if(k){try{const due=JSON.parse(decodeURIComponent(k[1]))[2];const d=Math.round((new Date(due+'T12:00:00')-new Date(meet+'T12:00:00'))/86400000);if(d>0&&d%7===0&&d/7<=4)w=d/7;}catch(e){}}
+    if(!w)for(let i=1;i<=4;i++){if(!done[i-1]&&x.d>=plusDays(meet,(i-1)*7+1)){w=i;break;}}
+    if(w&&!done[w-1]){done[w-1]=true;used.add(x.i);}});
   rows.forEach(x=>{if(used.has(x.i)||x.a.act_type!=='New Agent Follow-up'||wordCount(x.a.notes)<10)return;for(let w=1;w<=4;w++){const start=plusDays(meet,(w-1)*7+1),end=plusDays(meet,w*7);if(!done[w-1]&&x.d>=start&&x.d<=end){done[w-1]=true;used.add(x.i);break;}}});
   rows.forEach(x=>{if(used.has(x.i)||x.a.act_type!=='New Agent Follow-up'||wordCount(x.a.notes)<10)return;for(let w=1;w<=4;w++){if(!done[w-1]&&x.d>=plusDays(meet,(w-1)*7+1)){done[w-1]=true;used.add(x.i);break;}}});
   return done;
@@ -112,7 +120,9 @@ function compute(day,D){
   const allRaw=queue.concat(supplements).filter(q=>{if(!validAgent(q.agent_name))return false;const reason=String(q.reason||'');if(!/\bCatch-up from\b/i.test(reason))return true;
     const base=reason.split(/\s*\|\s*Catch-up from\s*/i)[0].trim().toLowerCase(),k=[key(q.agent_name),key(q.activity_type||q.Category),q.work_date,String(q.source||'').toLowerCase(),base].join('|');if(seenCatch.has(k))return false;seenCatch.add(k);return true;});
   const paused=new Set((D.profiles||[]).filter(pausedOutreach).map(p=>nameKey(p.agent_name)));
-  const all=allRaw.filter(q=>{if(!/follow.up|reconnect|reactivation|portfolio|campaign|conversion/i.test(q.activity_type||q.Category||''))return true;return (!q.work_date||q.work_date>=OUTREACH_START)&&!paused.has(nameKey(q.agent_name));});
+  const all=allRaw.filter(q=>{const t=q.activity_type||q.Category||'';if(!/follow.up|reconnect|reactivation|portfolio|campaign|conversion/i.test(t))return true;
+    // 4-week campaigns are tracked back to the follow-up floor (Sept 15), not only from the Dec 7 outreach launch, so a missed week never drops off.
+    const floor=/4.week|campaign|conversion/i.test(t)?FOLLOWUP_START:OUTREACH_START;return (!q.work_date||q.work_date>=floor)&&!paused.has(nameKey(q.agent_name));});
   const late=all.filter(q=>q.work_date&&q.work_date<day),need=all.filter(q=>q.work_date===day);
   const savedLate=late.filter(q=>q.id),reconnect=new Map(savedLate.filter(q=>/reconnect/i.test(q.activity_type)).map(q=>[nameKey(q.agent_name),q]));
   const review=late.filter(q=>{if(q.id)return false;const s=reconnect.get(nameKey(q.agent_name));if(!s||!String(q.reason).startsWith('RM assignment: Reconnect Outreach.'))return true;s.reason+=' | Previous follow-up '+q.work_date+' · '+q.reason;return false;});
@@ -135,7 +145,7 @@ async function load(force){
       settle('Ownership',()=>get('agent_assignments?select=agent_name,rm,lp&limit=5000'),null),
       settle('Follow-ups',()=>get('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&follow_up_date=not.is.null&follow_up_date=lte.'+day+'&order=follow_up_date.asc&limit=3000'),null),
       settle('New Realtor meetings',()=>get('amanda_activities?select=agent_name,act_date,created_at,notes&act_type=eq.New%20Realtor%20Meeting&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=1500'),null),
-      settle('Campaign touches',()=>get('amanda_activities?select=agent_name,act_date,act_type,outcome,notes,follow_up_date,created_at&act_type=eq.New%20Agent%20Follow-up&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=5000'),null),
+      settle('Campaign touches',()=>get('amanda_activities?select=agent_name,act_date,act_type,outcome,notes,follow_up_date,created_at&act_type=in.(%22New%20Agent%20Follow-up%22,%224-Week%20Campaign%22)&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=5000'),null),
       settle('Saved assignments',()=>get('rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,source&owner=eq.Amanda&status=eq.open&limit=2500'),null),
       settle('Logged activity',()=>get('amanda_activities?select=notes&act_date=gte.2026-11-09&notes=like.*RM_SUPPLEMENT_KEY*&limit=5000'),[]),
       settle('Weekly Realtor calls',async()=>typeof root.rmV267GetWeeklyCallState==='function'?await root.rmV267GetWeeklyCallState():null,null),
