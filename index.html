@@ -3494,6 +3494,7 @@ async function completeActiveFlagAfterActivity(agentName){
   }
 }
 async function loadFlagged(){
+  if(!document.getElementById("weekFlagged"))return; // LP handoff panel lived on the retired Today board
   try{
     const[legacyFlags,standaloneFlags]=await Promise.all([
       sbFetch("call_logs?flag_rm=eq.true&select=id,agent_name,lp,call_date,note,outcome,rm_note,rm_note_at&order=call_date.desc&limit=100").catch(()=>[]),
@@ -7749,8 +7750,8 @@ function wp34BuildHealthTasks(data,date,owner,excludeKeys){
 }
 function wp39SetChoice(id,value){const el=document.getElementById(id);if(!el)return;el.value=value;el.focus();}
 function wp39SetNextDate(days){const el=document.getElementById("wp37NextDate");if(!el)return;const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+days);el.value=localDateStr(d);}
-function runRmUiIntegrityCheck(){const requiredViews=["rm27today","log","portfolio","growth","learn","history"];const missingViews=requiredViews.filter(n=>!document.getElementById("view-"+n));if(missingViews.length)console.error("RM Tracker UI integrity issue",{missingViews});else console.log("RM Tracker UI integrity check passed");}
-setTimeout(runRmUiIntegrityCheck,0);
+function runRmUiIntegrityCheck(tries){tries=tries||0;const requiredViews=["rm27today","log","portfolio","growth","learn","history"];const missingViews=requiredViews.filter(n=>!document.getElementById("view-"+n));if(missingViews.length&&tries<5)return setTimeout(()=>runRmUiIntegrityCheck(tries+1),2000);if(missingViews.length)console.error("RM Tracker UI integrity issue",{missingViews});else console.log("RM Tracker UI integrity check passed");}
+setTimeout(runRmUiIntegrityCheck,0); // retries while Today's Work builds its section views
 </script>
 
 <script>
