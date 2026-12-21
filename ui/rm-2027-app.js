@@ -52,6 +52,7 @@ const SOURCES={
   outreach:()=>all('rm_outreach_log?select=*&order=created_at.desc'),
   referrals:()=>all('rm2027_referrals?select=agent_key,referral_date,lead_key'),
   config:()=>api('rm_retention_config?select=key,value'),
+  availability:()=>all('rm_day_blocks?owner=eq.Amanda&block_type=in.(PTO,Out%20of%20office,Vacation,Time%20off,Partial%20workday,Availability%20cancelled)&select=id,owner,work_date,title,block_type,start_time,end_time,notes,updated_at&order=work_date.asc'),
   batches:()=>api('powerbi_import_batches?select=as_of,created_at,status,row_count,file_name&order=created_at.desc&limit=1'),
   importLog:()=>api('powerbi_import_log?select=imported_at,source_app,rows_processed&order=imported_at.desc&limit=400'),
   velocity:()=>api('velocify_leads?select=created_at&order=created_at.desc&limit=1'),
@@ -237,8 +238,8 @@ const clean=v=>L.clean?L.clean(L.relabel(v)):L.relabel(v);
 const GROUP_ORDER=['emergency','transaction','overdue','followup','campaign','critical','promotion','weekly','meeting','planning','personal','development','operational','prospecting','other'];
 const MUST_DO=['transaction','campaign','followup','weekly'];
 const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'Critical relationship recovery',critical:'High-priority recovery',promotion:'Closest to a tier promotion',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action'};
-function worklist(owner){
-  const t=todayISO(), soon=Act.addBusinessDays(t,2), items=[];
+function worklist(owner,through){
+  const t=todayISO(), soon=through||Act.addBusinessDays(t,2), items=[];
   S.openActions.forEach(a=>{
     if(owner&&a.owner!==owner)return;
     if(a.due_date>soon&&!(a.kind==='director_request')&&!cfgVal('amanda_pto_plan_20261221',{})?.[a.id])return;
@@ -301,7 +302,7 @@ function worklist(owner){
     if(keep.has(k)){const w=keep.get(k);if(i.g!=='weekly'){w.more=(w.more||0)+1;(w.related||(w.related=[])).push(i);}return;}keep.set(k,i);out.push(i);});
   return out;
 }
-function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=plannedWork(worklist(EMP),todayISO()).filter(i=>dailyDue(i,todayISO(),EMP)).length;el.hidden=!n;el.textContent=n;}
+function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=plannedToday(todayISO()).filter(i=>dailyDue(i,todayISO(),EMP)).length;el.hidden=!n;el.textContent=n;}
 // Carry forward (from the old Today board's Manager review): an assigned item that can't be done yet gets a reason and a
 // concrete next action saved on the shared work queue. It never completes the item or changes its due date.
 const CARRY=new Map();
@@ -636,7 +637,7 @@ function vDaily(){
   const cold=S.data.coldToday?S.data.coldToday.length:null;
   const grp=g=>{const items=list.filter(i=>i.g===g);return '<details class="grp g-'+g+'"'+((MUST_DO.includes(g)&&g!=='weekly')||items.length<=8||dailyFilter===g?' open':'')+'><summary><span class="ic">'+(ICON[g]||ICON.other)+'</span>'+esc(GROUP_LABEL[g])+'<span class="n">'+items.length+'</span></summary>'+items.map(taskRow).join('')+'</details>';};
   return '<section class="hero slim"><div><h2>Daily Work</h2></div>'+scopeToggle()+'</section>'+
-   (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
+   (S.err.availability?'<p class="warn">Availability could not load. Refresh before relying on today’s schedule.</p>':'')+(S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
    '<div class="card">'+(S.scope==='team'?'':coreStatus(list))+(groups.length?groups.map(grp).join(''):'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ calls · 100 referred leads a month · 80% scorecard'+(cold==null?'':' · '+cold+' session'+(cold===1?'':'s')+' today')+'</span></div><div class="row"><button class="btn sm" data-act="reload">Retry</button><button class="btn ghost sm" data-legacy="log">Log calls</button></div></div>'+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>';
@@ -919,29 +920,58 @@ function ownMoves(ms){
 function scopeLabel(){return S.goalScope==='team'?'CORE Team':S.goalScope+'’s portfolio';}
 
 /* --- Today's Work --- */
-function availability(day){
-  const w=new Date(day+'T12:00:00Z').getUTCDay();
-  const dates=cfgVal('amanda_availability',{})||{};
-  if(!w||w===6||(cfgVal('holidays',[])||[]).includes(day))return 0;
-  const n=Number(dates[day]??(day==='2026-12-21'?0:1));return Number.isFinite(n)?Math.max(0,Math.min(1,n)):1;
-}
+const AV=window.RM27Availability;
+function availabilityDates(){return AV.map(cfgVal('amanda_availability',{}),S.data.availability||[]);}
+function availability(day){return AV.available(day,availabilityDates(),cfgVal('holidays',[]));}
 function dailyDue(i,t,owner){
   if(i.due>t||i.g==='weekly'||i.g==='promotion')return false;
-  if(owner===EMP&&availability(t)===0)return ['transaction','overdue','followup','meeting'].includes(i.g);
+  if(owner===EMP&&availability(t)===0)return !AV.flexible(i);
   return true;
 }
-function plannedWork(items,t){
+function plannedWork(items,t,override){
   const plan=cfgVal('amanda_pto_plan_20261221',{})||{};
-  return items.map(i=>{const p=i.action&&plan[i.action.id];return p&&p.original_due!==i.due?{...i,originalDue:p.original_due}:i;});
+  const withOriginal=items.map(i=>{const p=i.action&&plan[i.action.id];return p&&p.original_due!==i.due?{...i,originalDue:p.original_due}:i;});
+  return AV.schedule(withOriginal,override||availabilityDates(),cfgVal('holidays',[]),cfgVal('first_steps_per_day',8));
+}
+// Include future existing actions for capacity planning, but retain the normal Today visibility window.
+function plannedToday(t){
+  const base=worklist(EMP),keys=new Set(base.map(i=>i.key));
+  // Reserve capacity for the existing future schedule without allowing future rows to hide today's rows.
+  const future=worklist(EMP,AV.add(t,366)).filter(i=>!keys.has(i.key));
+  return plannedWork(base.concat(future),t).slice(0,base.length);
+}
+function availabilityDrawer(){
+  const t=todayISO(),dates=availabilityDates(),hol=cfgVal('holidays',[])||[],up=Object.entries(dates).filter(([d,f])=>d>=t&&f<1&&!hol.includes(d)).sort(([a],[b])=>a.localeCompare(b));
+  const list=up.length?up.map(([d,f])=>'<div class="availability-row"><span><b>'+esc(fmtD(d))+'</b><small>'+ (f===0?'PTO':Math.round(f*8*100)/100+' hours available')+'</small></span><button type="button" class="btn ghost sm" data-av-edit="'+d+'">Edit / cancel</button></div>').join(''):'<p class="muted">No upcoming absences.</p>';
+  const v=openDrawer('Manage availability','<section class="availability-section"><h3>Upcoming absences</h3>'+list+'</section><section class="availability-section"><h3>Add or change availability</h3><p class="muted">Enter approved time off only. Weekends and company holidays are excluded automatically.</p><form data-av-form><div class="availability-grid"><label>From<input type="date" name="from" required min="'+t+'" value="'+t+'"></label><label>Through<input type="date" name="to" required min="'+t+'" value="'+t+'"></label><label class="av-full">Availability<select name="mode"><option value="pto">Full day PTO</option><option value="partial">Partial workday</option><option value="working">Working day (cancel absence)</option></select></label><div class="availability-grid av-full" data-av-times hidden><label>Off from (ET)<input type="time" name="start" min="09:00" max="17:00" value="09:00"></label><label>Off until (ET)<input type="time" name="end" min="09:00" max="17:00" value="13:00"></label></div></div><div data-av-preview class="availability-preview" aria-live="polite"></div><div class="row"><button type="submit" class="btn">Save availability</button><span class="muted" data-av-msg role="status"></span></div></form></section><section class="availability-section"><h3>Company holidays</h3><div class="availability-holidays">'+hol.filter(d=>d>=t).map(d=>'<span>'+esc(fmtD(d))+'</span>').join('')+'</div>'+(!hol.length?'<p class="muted">Company holiday calendar unavailable.</p>':'')+'</section>');
+  const form=v.querySelector('[data-av-form]'),msg=form.querySelector('[data-av-msg]'),preview=form.querySelector('[data-av-preview]'),save=form.querySelector('[type=submit]');
+  function values(){const f=Object.fromEntries(new FormData(form)),mode=f.mode;
+    if(f.from<t||f.to<t)throw Error('Choose today or a future date.');
+    if(mode==='partial'&&(!(AV.minutes(f.start)>=540&&AV.minutes(f.end)<=1020&&AV.minutes(f.end)>AV.minutes(f.start))||AV.minutes(f.end)-AV.minutes(f.start)>=480))throw Error('Choose a partial absence between 9 AM and 5 PM ET.');
+    const days=AV.range(f.from,f.to,hol),fraction=mode==='working'?1:mode==='pto'?0:1-(AV.minutes(f.end)-AV.minutes(f.start))/480;
+    return {f,days,fraction};}
+  function update(){form.querySelector('[data-av-times]').hidden=form.elements.namedItem("mode").value!=='partial';try{if(S.err.availability||S.err.config||!S.data.availability)throw Error('Shared availability could not load. Refresh before saving.');const {days,fraction}=values(),next={...availabilityDates()};days.forEach(d=>next[d]=fraction);
+    const items=worklist(EMP,AV.add(days[days.length-1],180)),before=plannedWork(items,t),after=plannedWork(items,t,next),affected=after.filter((a,i)=>a.due!==before[i].due),coverage=after.filter(i=>days.includes(i.due)&&!AV.flexible(i)&&i.g!=='promotion'&&i.g!=='weekly'&&fraction<1);
+    const by={};affected.forEach(i=>by[i.due]=(by[i.due]||0)+1);
+    preview.innerHTML='<b>'+days.length+' working day'+(days.length!==1?'s':'')+'</b> · '+Math.round(60*fraction)+' prospecting min / '+Math.ceil(25*fraction)+' attempts per day.<p>'+affected.length+' flexible items rescheduled in the current workload. '+coverage.length+' time-sensitive items may require coverage.</p>'+Object.keys(by).sort().slice(0,8).map(d=>'<span class="chip">'+esc(fmtD(d))+' · '+by[d]+'</span> ').join('')+'<p class="muted sm">Original due dates and ownership stay unchanged. New reports may add coverage needs.</p>';save.disabled=false;}catch(err){preview.textContent=err.message;save.disabled=true;}}
+  form.addEventListener('input',e=>{if(e.target.name==='from'&&form.elements.namedItem("to").value<form.elements.namedItem("from").value)form.elements.namedItem("to").value=form.elements.namedItem("from").value;update();});
+  v.querySelectorAll('[data-av-edit]').forEach(b=>b.addEventListener('click',()=>{form.elements.namedItem("from").value=form.elements.namedItem("to").value=b.dataset.avEdit;const d=dates[b.dataset.avEdit];form.elements.namedItem("mode").value=d===0?'pto':'partial';const old=(S.data.availability||[]).filter(x=>x.work_date===b.dataset.avEdit&&x.block_type==='Partial workday').sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)))[0];if(old){form.elements.namedItem("start").value=old.start_time.slice(0,5);form.elements.namedItem("end").value=old.end_time.slice(0,5);}update();form.scrollIntoView({block:'nearest'});}));
+  form.addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();if(save.disabled)return;save.disabled=true;msg.textContent='Saving…';try{const {f,days}=values(),fresh=await SOURCES.availability(),now=new Date().toISOString();
+      const rows=days.map(d=>AV.row(d,f.mode,f.start,f.end,fresh.find(b=>b.id===AV.blockId(d)),now));
+      const saved=await api('rm_day_blocks?on_conflict=id&select=id,work_date,block_type',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},body:rows});
+      if(!Array.isArray(saved)||saved.length!==rows.length||rows.some(r=>!saved.some(x=>x.id===r.id&&x.block_type===r.block_type)))throw Error('Save was not confirmed.');
+      S.data.availability=await SOURCES.availability();if(rows.some(r=>!S.data.availability.some(x=>x.id===r.id&&x.block_type===r.block_type)))throw Error('Saved, but refresh could not verify the records.');S.err.availability=null;rerender();availabilityDrawer();toast_('Availability saved','success');
+    }catch(err){msg.textContent='Not verified: '+err.message;save.disabled=false;}});
+  update();
 }
 function vToday(){
-  const t=todayISO(),raw=worklist(S.scope==='team'?null:EMP),all=S.scope==='team'?raw:plannedWork(raw,t),wl=all.filter(i=>dailyDue(i,t,S.scope==='team'?null:EMP)),upcoming=all.filter(i=>i.g!=='weekly'&&i.g!=='promotion'&&!dailyDue(i,t,S.scope==='team'?null:EMP)),weekly=all.filter(i=>i.g==='weekly'),opportunities=all.filter(i=>i.g==='promotion');
+  const t=todayISO(),raw=worklist(S.scope==='team'?null:EMP),all=S.scope==='team'?raw:plannedToday(t),wl=all.filter(i=>dailyDue(i,t,S.scope==='team'?null:EMP)),upcoming=all.filter(i=>i.g!=='weekly'&&i.g!=='promotion'&&!dailyDue(i,t,S.scope==='team'?null:EMP)),weekly=all.filter(i=>i.g==='weekly'),opportunities=all.filter(i=>i.g==='promotion');
   const dueNow=wl.length, cold=S.data.coldToday?S.data.coldToday.length:null,live=S.data.dailyActivities&&typeof window.rmDailyOutcomeRows==='function'&&typeof window.rmActivitySignals==='function'?window.rmDailyOutcomeRows(S.data.dailyActivities,'live').length:null;
   const sec=x=>{const items=wl.filter(i=>x.groups.includes(i.g));
     return '<details class="grp tsec t-'+x.id+'"><summary>'+esc(x.label)+'<span class="n">'+items.length+'</span></summary>'+(items.length?items.map(taskRow).join(''):'<p class="muted">Nothing due.</p>')+'</details>';};
   const body=TODAY_SECTIONS.map(sec).join('');
   const upcomingBody=(weekly.length?'<details class="grp"><summary>This week’s Realtor calls <span class="n">'+weekly.length+'</span></summary>'+weekly.map(taskRow).join('')+'</details>':'')+(upcoming.length?'<details class="grp"><summary>Upcoming / deferred work <span class="n">'+upcoming.length+'</span></summary>'+upcoming.map(taskRow).join('')+'</details>':'')+(opportunities.length?'<details class="grp"><summary>Growth opportunities <span class="n">'+opportunities.length+'</span></summary>'+opportunities.map(taskRow).join('')+'</details>':'');
-  return '<section class="hero"><div><p class="hello">Today’s Work</p><h2>'+(S.scope!=='team'&&availability(t)===0?'Out of office · '+dueNow+' coverage items':dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+(S.scope!=='team'&&availability(t)===0?'<p class="muted">Amanda is off today. Time-sensitive commitments need team coverage.</p>':S.scope!=='team'&&t==='2026-12-22'?'<p class="muted">Welcome back. Flexible outstanding work from Monday is spread over remaining working days.</p>':'')+
+  return '<section class="hero"><div><p class="hello">Today’s Work</p><h2>'+(S.scope!=='team'&&availability(t)===0?'Out of office · '+dueNow+' coverage items':dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div><div class="row">'+scopeToggle()+'<button type="button" class="btn ghost sm" data-availability>Manage availability</button></div></section>'+(S.scope!=='team'&&availability(t)===0?'<p class="muted">Out of office. Time-sensitive commitments remain visible for coverage.</p>':S.scope!=='team'&&availability(t)>0&&availabilityDates()[AV.add(t,-1)]===0?'<p class="muted">Welcome back. Flexible work from your absence is spread across available working days.</p>':'')+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
    '<div class="rm27-today-layout"><div class="rm27-today-main"><div class="card daily-focus"><h3 class="sec">Today’s priorities</h3>'+(S.scope==='team'?'':coreStatus(all.filter(i=>i.due<=t)))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+(upcomingBody?'<div class="card upcoming-focus"><h3 class="sec">Coming up</h3>'+upcomingBody+'</div>':'')+'</div><aside class="rm27-today-side">'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">'+(availability(t)===0?'No daily requirement today':availability(t)===1?'60 min a day · 25+ cold-call attempts':Math.round(60*availability(t))+' min · '+Math.ceil(25*availability(t))+' attempts')+(cold==null?'':' · '+cold+' logged today')+(live==null?'':' · '+live+' live relationship calls')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
@@ -1083,7 +1113,8 @@ async function onClick(e){
   const gd=t.closest('[data-gdrill]');if(gd&&gd.closest('.rm27')){e.preventDefault();e.stopPropagation();return goalDrill(gd.dataset.gdrill);}
   const ge=t.closest('[data-goaledit]');if(ge&&ge.closest('.rm27')){e.preventDefault();return editGoal(ge.dataset.goaledit);}
   const gf=t.closest('[data-goalf]');if(gf&&gf.closest('.rm27')){e.preventDefault();const [tr,m]=gf.dataset.goalf.split(':');Object.assign(F,{q:'',tier:tr,risk:'',plan:'',lp:'',owner:S.scope==='team'?'':EMP,active:'current',cat:'',goal:m});return go('directory');}
-  const cadence=t.closest('[data-cadence]');if(cadence&&cadence.closest('.rm27')){e.preventDefault();const k=cadence.dataset.cadence;if(k==='nc'||k==='ctc'){window.RM27Sections?.filterType(k);return go('transactions');}const items=plannedWork(worklist(EMP),todayISO()).filter(i=>i.g===k&&i.due<=todayISO());return openDrawer(k==='campaign'?'4-week campaigns':'Follow-ups',items.length?items.map(taskRow).join(''):'<p class="muted">No outstanding tasks due today.</p>');}
+  const av=t.closest('[data-availability]');if(av&&av.closest('.rm27')){e.preventDefault();return availabilityDrawer();}
+  const cadence=t.closest('[data-cadence]');if(cadence&&cadence.closest('.rm27')){e.preventDefault();const k=cadence.dataset.cadence;if(k==='nc'||k==='ctc'){window.RM27Sections?.filterType(k);return go('transactions');}const items=plannedToday(todayISO()).filter(i=>i.g===k&&i.due<=todayISO());return openDrawer(k==='campaign'?'4-week campaigns':'Follow-ups',items.length?items.map(taskRow).join(''):'<p class="muted">No outstanding tasks due today.</p>');}
   const txo=t.closest('[data-txopen]');if(txo&&txo.closest('.rm27')){e.preventDefault();if(window.RM27Sections&&window.RM27Sections.focus)window.RM27Sections.focus(txo.dataset.txopen);return go('transactions');}
   if(t.closest('#rm27Contacts'))return;
   const cfb=t.closest('[data-carry]');if(cfb&&cfb.closest('.rm27')){e.preventDefault();const q=CARRY.get(cfb.dataset.carry),box=cfb.closest('.task')&&cfb.closest('.task').querySelector('[data-carry-box="'+CSS.escape(cfb.dataset.carry)+'"]');if(q&&box)carryEditor(box,q);return;}
@@ -1147,6 +1178,6 @@ function boot(){
 }
 // Today's Work refreshes from its own engine; a save anywhere reloads it.
 let execTimer=0;['rm-transaction-saved','rm-exec-open-work'].forEach(ev=>window.addEventListener(ev,()=>{clearTimeout(execTimer);execTimer=setTimeout(async()=>{if(!S.loaded||!window.RM27Today)return;try{S.data.morning=await window.RM27Today.load(true);S.err.morning=null;}catch(e){}if(['today','home','daily'].includes(current))rerender();else updateBadge();},600);}));
-window.RM2027={load,state:S,go,openProfile,openOutreach,worklist,riskTable,icon:g=>ICON[g]||ICON.other};
+window.RM2027={load,state:S,go,openProfile,openOutreach,worklist,riskTable,availability:day=>S.data.config&&S.data.availability&&!S.err.config&&!S.err.availability?availability(day):null,icon:g=>ICON[g]||ICON.other};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,0));else setTimeout(boot,0);
 })();
