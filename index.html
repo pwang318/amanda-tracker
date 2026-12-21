@@ -12462,41 +12462,6 @@ window.rmV234AddTransactionRule=addRule;
   else setTimeout(scrubExisting,900);
 })();
 </script>
-<script id="v240-minimal-transaction-data-js">
-(function(){
-  'use strict';
-  function cleanTxnNotes(notes){
-    let s=String(notes||'');
-    ['TXN_CLOSE_DATE','TXN_BUYER_EMAIL','TXN_LISTING_EMAIL','TXN_MILESTONE'].forEach(function(k){
-      s=s.replace(new RegExp('\\s*\\['+k+':[^\\]]*\\]','gi'),'');
-    });
-    return s.replace(/[ \\t]{2,}/g,' ').trim();
-  }
-  async function scrubLegacyExtras(){
-    if(localStorage.getItem('rm_v240_minimal_txn_scrub_complete')==='1')return;
-    if(typeof sbFetch!=='function')return;
-    try{
-      const rows=await sbFetch('amanda_activities?select=id,notes&notes=not.is.null&limit=5000');
-      let changed=0;
-      for(const r of (rows||[])){
-        if(!r||!r.id||!r.notes)continue;
-        if(!/\[TXN_(?:CLOSE_DATE|BUYER_EMAIL|LISTING_EMAIL|MILESTONE):[^\]]*\]/i.test(r.notes))continue;
-        const cleaned=cleanTxnNotes(r.notes);
-        if(cleaned!==String(r.notes)){
-          await sbFetch('amanda_activities?id=eq.'+encodeURIComponent(r.id),{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({notes:cleaned})});
-          changed++;
-        }
-      }
-      localStorage.setItem('rm_v240_minimal_txn_scrub_complete','1');
-      try{if(typeof _wp18Cache!=='undefined'){_wp18Cache=null;_wp18CacheAt=0}}catch(e){}
-      if(changed&&typeof console!=='undefined')console.info('RM transaction cleanup removed unneeded transaction metadata from '+changed+' row(s).');
-    }catch(e){console.warn('RM minimal transaction-data scrub will retry later',e)}
-  }
-  window.v240ScrubTransactionExtras=scrubLegacyExtras;
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(scrubLegacyExtras,2200),{once:true});
-  else setTimeout(scrubLegacyExtras,1200);
-})();
-</script>
 <script id="v241-visible-day-schedule-js">
 (function(){
   function esc241(v){return String(v==null?'':v).replace(/[&<>\"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]})}
@@ -18757,7 +18722,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script defer src="./ui/rm-language-2027.js?v=20261218-rm2027o"></script>
 <script defer src="./ui/operating-plan-2027.js?v=20261218a"></script>
 <script defer src="./ui/rm-tier-goals-2027.js?v=20261218a"></script>
-<link rel="stylesheet" href="./ui/rm-workspace-sections-2027.css?v=20261221-pp1">
+<link rel="stylesheet" href="./ui/rm-workspace-sections-2027.css?v=20261221-ml1">
 <script defer src="./ui/rm-workspace-sections-2027.js?v=20261218-ws2"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261218-te1"></script>
 <script defer src="./ui/rm-log-service-2027.js?v=20261219-ls1"></script>
@@ -18765,7 +18730,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script defer src="./ui/rm-reconnect-2027.js?v=20261220-rc2"></script>
 <script defer src="./ui/rm-contacts-2027.js?v=20261221-ct1"></script>
 <script defer src="./ui/rm-prospecting-2027.js?v=20261221-pp1"></script>
-<script defer src="./ui/rm-2027-app.js?v=20261221-ws10"></script>
+<script defer src="./ui/rm-more-lists-2027.js?v=20261221-ml1"></script>
+<script defer src="./ui/rm-2027-app.js?v=20261221-ws11"></script>
 </body>
 <style id="rm-daily-path-style-v1">
 .rm-daily-path{margin:0 0 14px;padding:15px 18px;background:#fff;border:1px solid #DED4EC;border-left:4px solid #7651AE;border-radius:13px;color:#322543}
