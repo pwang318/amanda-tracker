@@ -206,9 +206,9 @@ async function vTransactions(){
   if(!T.groups||(stale&&!Object.keys(T.timers).length&&!Object.values(T.status).some(x=>x==='Saving…'))){try{await loadTxn();}catch(e){T.err=e.message;}}
   setTimeout(mountImporter,0);
   if(T.autoOpen){T.autoOpen=false;const m=filtered();if(m.length)T.open.add(m[0].key);}
-  return '<section class="hero slim"><div><h2>Transactions</h2><p class="sub">New Contract and Clear to Close outreach. Each agent saves on its own as you type; the WhatsApp update fills in from the same entries.</p></div></section>'+
-    '<div class="card tx-upload"><div id="rm27TxUpload"></div></div>'+
+  return '<section class="hero slim"><div><h2>Transactions</h2><p class="sub">Record agent outreach and copy your WhatsApp update.</p></div></section>'+
     '<div id="rm27TxCounts">'+countsHtml()+'</div>'+
+    '<div class="card tx-upload"><h3 class="sec">Upload a report</h3><div id="rm27TxUpload"></div></div>'+
     '<div class="card"><div class="filters tx-filters"><input type="search" data-txq placeholder="Search client, property or agent" value="'+esc(T.q)+'" aria-label="Search transactions">'+
     '<select data-txsel="filter" aria-label="Status">'+[['open','Open outreach'],['follow','Follow-ups open'],['done','Completed'],['stale','Not reached · no longer on latest report'],['all','All (last 200 days)']].map(([v,l])=>'<option value="'+v+'"'+(T.filter===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'+
     '<select data-txsel="type" aria-label="Type">'+[['all','New Contracts and CTCs'],['nc','New Contracts'],['ctc','Clear to Close']].map(([v,l])=>'<option value="'+v+'"'+(T.type===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
@@ -307,11 +307,11 @@ async function vActivity(){
   const commits=A.extra&&A.extra.commit?A.extra.commit.length:null;
   const tile=(n,l,sub)=>'<div class="tile static"><b>'+n+'</b><span>'+l+'</span>'+(sub?'<span class="muted sm">'+sub+'</span>':'')+'</div>';
   const goalCold=25*days,goalMin=60*days;
-  return '<section class="hero slim"><div><h2>Activity History</h2><p class="sub">Everything logged, by day. Each activity counts once in each row below.</p></div></section>'+
+  return '<section class="hero slim"><div><h2>Activity History</h2><p class="sub">Review logged calls, meetings and follow-ups by date.</p></div></section>'+
    '<div class="card"><div class="filters act-filters"><button class="btn ghost sm" data-actday="-1" aria-label="Previous day">‹</button><label>From <input type="date" data-actf="from" value="'+A.from+'" max="'+t+'"></label><label>To <input type="date" data-actf="to" value="'+A.to+'" max="'+t+'"></label><button class="btn ghost sm" data-actday="1" aria-label="Next day"'+(A.to>=t?' disabled':'')+'>›</button><button class="btn ghost sm" data-actday="0">Today</button><input type="search" data-actq placeholder="Search agent, type or note" value="'+esc(A.q)+'" aria-label="Search activity"></div></div>'+
-   '<h3 class="sec">Contact results</h3><div class="grid4">'+tile(c.live,'Live conversations')+tile(c.voicemail,'Voicemails')+tile(c.attempt,'No answer / text only')+tile(c.live+c.voicemail+c.attempt,'Total call attempts','live + voicemail + no answer')+'</div>'+
-   '<h3 class="sec">Work completed</h3><div class="grid4">'+tile(c.newRealtor,'New Realtor outreach')+tile(c.react,'Reactivation outreach')+tile(c.txn,'Transaction outreach')+tile(c.follow,'Follow-ups completed')+tile(c.mtgSched,'Meetings scheduled')+tile(c.mtgDone,'Meetings completed')+
-     tile(c.cold+(single?' / 25':' / '+goalCold),'Cold-call attempts','goal 25 a day')+tile(pm==null?'—':pm+(single?' / 60':' / '+goalMin),'Prospecting minutes','goal 60 a day')+'</div>'+
+   '<div class="card activity-summary"><h3 class="sec">Contact results</h3><div class="grid4">'+tile(c.live,'Live conversations')+tile(c.voicemail,'Voicemails')+tile(c.attempt,'No answer / text only')+tile(c.live+c.voicemail+c.attempt,'Total call attempts','live + voicemail + no answer')+'</div>'+
+   '</div><details class="card"><summary>Work completed and prospecting</summary><div class="grid4">'+tile(c.newRealtor,'New Realtor outreach')+tile(c.react,'Reactivation outreach')+tile(c.txn,'Transaction outreach')+tile(c.follow,'Follow-ups completed')+tile(c.mtgSched,'Meetings scheduled')+tile(c.mtgDone,'Meetings completed')+
+     tile(c.cold+(single?' / 25':' / '+goalCold),'Cold-call attempts','goal 25 a day')+tile(pm==null?'—':pm+(single?' / 60':' / '+goalMin),'Prospecting minutes','goal 60 a day')+'</div></details>'+
    (commits!=null?'<p class="muted sm">Outstanding commitments right now: <b>'+commits+'</b> <button class="lnk" data-go27="today">Open Today\'s Work</button></p>':'')+
    '<div class="card"><h3>'+rows.length+' activit'+(rows.length===1?'y':'ies')+(single?' on '+esc(fmtD(A.from)):' from '+esc(fmtD(A.from))+' to '+esc(fmtD(A.to)))+'</h3>'+
    (rows.length?'<div class="tw"><table><thead><tr><th>Date</th><th>Realtor</th><th>Activity</th><th>Result</th><th>Notes</th></tr></thead><tbody>'+rows.slice(0,500).map(r=>'<tr class="click" data-txprofile="'+esc(r.agent_name)+'"><td>'+esc(fmtD(r.act_date))+'<br><span class="muted sm">'+esc(fmtT(r.created_at).split(', ').pop())+'</span></td><td>'+esc(proper(r.agent_name))+'</td><td>'+esc(r.act_type)+'</td><td>'+esc(r.outcome||'—')+'</td><td class="note">'+esc(cleanNote(r.notes).slice(0,220))+'</td></tr>').join('')+'</tbody></table></div>'+(rows.length>500?'<p class="muted sm">Showing the first 500. Narrow the dates or search.</p>':''):'<p class="muted">Nothing logged'+(q?' matching your search':'')+'.</p>')+'</div>';
@@ -331,7 +331,7 @@ async function vDataHub(){
     const list=[...by.values()].sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,10);
     txHtml=list.length?'<div class="tw"><table><thead><tr><th>Uploaded</th><th>Report</th><th>Transactions in file</th></tr></thead><tbody>'+list.map(x=>'<tr><td>'+esc(fmtT(x.at))+'</td><td>'+esc(x.kind)+'</td><td>'+x.n+'</td></tr>').join('')+'</tbody></table></div><p class="muted sm">Duplicate rows skipped and new outreach created are shown on screen right after each upload.</p>':'<p class="muted">No transaction uploads in the last 120 days.</p>';}
   else txHtml='<p class="err">Unavailable — '+esc(batches.reason&&batches.reason.message)+'</p>';
-  return '<section class="hero slim"><div><h2>Data Hub</h2><p class="sub">Uploads and their status. Power BI uploads and ownership reconciliation are run by the Director.</p></div></section>'+
+  return '<section class="hero slim"><div><h2>Data Hub</h2><p class="sub">Upload transaction reports and review data history.</p></div></section>'+
    '<div class="card"><h3>Transaction reports</h3><p class="muted sm">Same upload as the Transactions section: preview first, duplicates are skipped and saved feedback is kept.</p><div class="row"><button class="btn sm" data-hubup="new">Upload New Contracts</button><button class="btn sm" data-hubup="ctc">Upload Clear to Close</button></div><h3 style="margin-top:14px">Recent transaction uploads</h3>'+txHtml+'</div>'+
    '<div class="card"><h3>Power BI (production, referrals, tiers)</h3>'+pbiHtml+'</div>';
 }
