@@ -236,9 +236,9 @@ function greeting(){const h=Number(new Date().toLocaleString('en-US',{hour:'nume
 const clean=v=>L.clean?L.clean(L.relabel(v)):L.relabel(v);
 
 /* ---------- worklist ---------- */
-const GROUP_ORDER=['emergency','transaction','overdue','followup','campaign','critical','promotion','weekly','meeting','planning','personal','development','operational','prospecting','other'];
+const GROUP_ORDER=['emergency','transaction','overdue','followup','campaign','critical','cooling','promotion','weekly','meeting','planning','personal','development','operational','prospecting','other'];
 const MUST_DO=['transaction','campaign','followup','weekly'];
-const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'Critical relationship recovery',critical:'High-priority recovery',promotion:'Closest to a tier promotion',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action'};
+const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'Critical relationship recovery',critical:'High-priority recovery',cooling:'Slowing down',promotion:'Closest to a tier promotion',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action'};
 function worklist(owner,through){
   const t=todayISO(), soon=through||Act.addBusinessDays(t,2), items=[];
   S.openActions.forEach(a=>{
@@ -280,6 +280,13 @@ function worklist(owner,through){
       E.weekly.forEach(q=>put(q,'weekly'));
       (E.campaigns||[]).filter(q=>!q.work_date||q.work_date<=t0).forEach(q=>put(q,'campaign'));
     }
+  }
+  // Channel/A/B partners who are slowing down get a next step before they become a recovery case.
+  if(window.RM27Arsenal&&S.data.signals&&S.data.recentActs){
+    const busy=new Set(S.openActions.filter(a=>a.kind!=='director_request').map(a=>a.agent_key));
+    (S.data.signals||[]).forEach(s=>{if((owner&&s.owner!==owner)||busy.has(s.agent_key)||S.caseBy.get(key(s.agent_name))||!RM27Arsenal.cooling(s,lastMeaningful(s),t))return;
+      const a=suggest(s)[0];if(!a)return;
+      items.push({g:'cooling',agent:s.agent_name,key:s.agent_key,tier:s.tier,objective:a.name,reason:s.referrals_30+' referral'+(s.referrals_30===1?'':'s')+' in the last 30 days · '+Number(s.prior_monthly_avg||0).toFixed(1)+' a month before that',owner:s.owner||EMP,due:t,status:'open'});});
   }
   // Closest to a tier promotion (or about to lose one): top opportunities from verified closings + pipeline.
   if(S.data.tierPortfolio&&window.RM27Tiers){
@@ -338,9 +345,9 @@ function taskRow(i){
     i.queue||i.legacy?'<button class="btn sm" data-outreach="'+esc(i.agent)+'">Log</button><button class="lnk" data-agent="'+esc(i.agent)+'">Profile</button>'+cfBtn:
     '<button class="btn sm" data-outreach="'+esc(i.agent)+'"'+(i.action?' data-completes="'+esc(i.action.id)+'"':'')+'>Log</button>'+(i.action?'<button class="lnk" data-done="'+esc(i.action.id)+'" title="Mark done">Done</button>':'');
   const late=i.due<todayISO();
-  const note=i.g==='promotion'?clean(i.reason):i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(String(i.reason||'').replace(/\s*\[[A-Z_]+:[^\]]*\]/g,'')):'';
+  const note=i.g==='promotion'||i.g==='cooling'?clean(i.reason):i.g==='emergency'||i.g==='critical'?clean(i.reason).replace(/^(Emergency|Critical) · /,''):i.birthday||i.legacy?clean(String(i.reason||'').replace(/\s*\[[A-Z_]+:[^\]]*\]/g,'')):'';
   return '<div class="task g-'+i.g+'">'+avatar(dn(i.agent),i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(dn(i.agent))+'</a>'+tierPill(i.tier)+(i.more?'<small class="muted" title="Other open items for this agent are folded into this one"> +'+i.more+' more</small>':'')+'</div>'+
-    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div>'+(whyHtml(i)?'<details class="task-context"><summary>Outreach details</summary>'+whyHtml(i)+'</details>':'')+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b>'+(i.originalDue?'<small>Originally '+esc(fmtD(i.originalDue))+' · PTO</small>':'')+'<small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div>'+carryHtml(i)+'</div>';
+    '<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div>'+(whyHtml(i)?'<details class="task-context"><summary>'+(RISKY.includes(i.g)?'What to try':'Outreach details')+'</summary>'+whyHtml(i)+'</details>':'')+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':esc(fmtD(i.due).replace(/, \d{4}$/,'')))+'</b>'+(i.originalDue?'<small>Originally '+esc(fmtD(i.originalDue))+' · PTO</small>':'')+'<small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div>'+carryHtml(i)+'</div>';
 }
 
 // Why now · what value to bring · who else should be involved — from the agent's own signals, the open action and their last conversation.
@@ -354,6 +361,10 @@ function leadFor(i,s,fb){
   if(/another lender/i.test(r||''))return 'Director: working with another lender';
   return '';
 }
+// Best-fit actions for a partner who is slowing or cold, from the shared 20-action list.
+const RISKY=['emergency','critical','cooling'];
+function suggest(s){return window.RM27Arsenal?RM27Arsenal.pick(s,(S.data.profiles||[]).find(p=>key(p.agent_name)===key(s.agent_name)),lastMeaningful(s),todayISO()):[];}
+function tryHtml(s){const a=suggest(s);return a.length?'<div class="try"><b>What to try</b><ol>'+a.map(x=>'<li><b>'+esc(x.name)+'.</b> '+esc(clean(x.steps))+'</li>').join('')+'</ol></div>':'';}
 function whyHtml(i){
   if(i.g==='transaction'||i.g==='weekly')return '';
   const s=i.key&&S.byKey?S.byKey.get(i.key)||S.byName.get(i.key):null,a=i.action||{},fb=S.feedbackBy&&s?S.feedbackBy.get(s.agent_key):null;
@@ -364,8 +375,9 @@ function whyHtml(i){
   const lm=s?lastMeaningful(s):null;if(lm)why.push('last real conversation '+fmtD(lm).replace(/, \d{4}$/,''));
   const val=a.action_type&&a.action_type!=='case_review'&&a.detail?a.detail:VALUE_BY[a.action_type]||(i.g==='promotion'?'Help them close the next deal: pipeline review or buyer support':i.react?'Give them a reason to send the next referral':'');
   const lead=leadFor(i,s,fb);
-  if(!why.length&&!val&&!lead&&!(fb&&fb.learned))return '';
-  return '<div class="why">'+(why.length?'<span><b>Why now:</b> '+esc(why.join(' · '))+'</span>':'')+(val?'<span><b>Bring:</b> '+esc(clean(val))+'</span>':'')+(fb&&fb.learned?'<span><b>Last heard:</b> '+esc(String(fb.learned).slice(0,120))+'</span>':'')+(lead?'<span class="lead"><b>Involve</b> '+esc(lead)+'</span>':'')+'</div>';
+  const tryIt=s&&RISKY.includes(i.g)?tryHtml(s):'';
+  if(!why.length&&!val&&!lead&&!tryIt&&!(fb&&fb.learned))return '';
+  return tryIt+'<div class="why">'+(why.length?'<span><b>Why now:</b> '+esc(why.join(' · '))+'</span>':'')+(val&&!tryIt?'<span><b>Bring:</b> '+esc(clean(val))+'</span>':'')+(fb&&fb.learned?'<span><b>Last heard:</b> '+esc(String(fb.learned).slice(0,120))+'</span>':'')+(lead?'<span class="lead"><b>Involve</b> '+esc(lead)+'</span>':'')+'</div>';
 }
 
 // Always-visible status of the core call cadences, so they stay in sight even when all done.
@@ -888,7 +900,7 @@ function openFeedback(name,src){openDrawer((src==='pulse'?'Quarterly pulse · ':
 /* ---------- Four primary sections: Today's Work · Scorecard · Monthly Goals · Relationship Portfolio ---------- */
 const TODAY_SECTIONS=[
   {id:'commit',label:'Must Do',groups:['transaction','overdue','campaign','meeting','operational']},
-  {id:'outreach',label:'Relationship Outreach',groups:['emergency','critical','promotion','planning','development','personal','prospecting','other']},
+  {id:'outreach',label:'Relationship Outreach',groups:['emergency','critical','cooling','promotion','planning','development','personal','prospecting','other']},
   {id:'followup',label:'Follow-ups',groups:['followup']}];
 function portfolioRows(scope){const rows=S.data.tierPortfolio||[];return (scope||S.goalScope||'team')==='team'?rows:rows.filter(r=>r.owner===(scope||S.goalScope));}
 function pipeMap(){const m=new Map();((S.data.pipeline||{}).agents||[]).forEach(a=>m.set(a.agent_key,a));return m;}

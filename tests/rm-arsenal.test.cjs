@@ -1,0 +1,14 @@
+const assert=require('assert'),A=require('../ui/rm-arsenal-2027.js');
+const t='2026-12-22',s=o=>({tier:'A',eligible:true,category:'early_warning',slowdown:true,days_since_referral:20,...o}),n=x=>x.map(a=>a.id);
+assert.equal(A.ARSENAL.length,20);
+assert.ok(A.cooling(s({}),'2026-11-20',t),'slowing A partner with no recent contact');
+assert.ok(A.cooling(s({}),null,t));
+assert.ok(!A.cooling(s({}),'2026-12-15',t),'talked to last week: leave it');
+assert.ok(!A.cooling(s({tier:'C'}),null,t),'C partners stay in the recovery flow');
+assert.ok(!A.cooling(s({category:'healthy'}),null,t));assert.ok(!A.cooling(s({eligible:false}),null,t),'do not contact, inactive');
+assert.deepEqual(n(A.pick(s({}),{},null,t)),[8,2,11],'cold top partner: leadership call first');
+assert.deepEqual(n(A.pick(s({tier:'C'}),{},null,t)),[1,19,11]);
+assert.deepEqual(n(A.pick(s({latest_close:'2026-12-01',lp:'Gavin'}),{},'2026-12-10',t)),[18,5,2]);
+assert.deepEqual(n(A.pick(s({}),{competitor_risk_flag:true},'2026-12-10',t)).slice(0,2),[6,8],'service recovery first');
+assert.deepEqual(n(A.pick(s({slowdown:false,days_since_referral:5}),{},'2026-12-10',t)),[9]);
+console.log('PASS slowing-partner actions');
