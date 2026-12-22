@@ -25,6 +25,14 @@ assert.ok(X.waText(g2).includes('Buyer Agent: Buyer Sample | 555-010-0100\nConta
 const st=X.txnState(g2);assert.strictEqual(st.done,1);assert.strictEqual(st.complete,false);assert.strictEqual(st.open,true);
 assert.strictEqual(X.txnState(g).complete,true);
 assert.strictEqual(X.txnState({...g2,inLatest:false}).open,false,'off the latest report is not open unless a follow-up is set');
+// Unfinished files that left the latest report are not listed; finished files and open follow-ups are.
+{const T=X.state,keep=[T.groups,T.filter,T.type,T.q],old={...g2,key:'nc|old',inLatest:false,date:'2026-12-01'};
+ const later=new Date(Date.now()+864e5).toISOString().slice(0,10);
+ T.groups=[{...g2,key:'nc|on',date:'2026-12-01'},old,{...g,key:'ctc|done',inLatest:false,date:'2026-12-01'},{...old,key:'nc|follow',sides:{Buyer:g2.sides.Buyer,Listing:side('L','',[call('Connected','',{follow_up_date:later})])}}];
+ T.filter='all';T.type='all';T.q='';
+ assert.deepStrictEqual([...X.filtered()].map(x=>x.key).sort(),['ctc|done','nc|follow','nc|on']);
+ T.open.add('nc|old');assert.ok(X.filtered().some(x=>x.key==='nc|old'),'a file opened on purpose still shows');T.open.delete('nc|old');
+ [T.groups,T.filter,T.type,T.q]=keep;}
 // progress rows are not counted as recorded (same rule as the Today board)
 const g3={...g,sides:{Buyer:side('A','',[call('Left voicemail','',{notes:'[TXN_STATUS:PROGRESS] | Contact: Left voicemail'})]),Listing:side('','',[])}};
 assert.strictEqual(X.txnState(g3).complete,false);

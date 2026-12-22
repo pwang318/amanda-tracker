@@ -94,6 +94,7 @@ function done(r,s){const tx=meta(r.notes,'TXN_KEY'),pk=meta(r.notes,'TUE_PLAN_KE
 
 const esc2=v=>String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const day=v=>{const d=new Date(String(v||'').slice(0,10)+'T12:00:00Z');return isNaN(d)?String(v||''):d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:d.getUTCFullYear()===new Date().getFullYear()?undefined:'numeric',timeZone:'UTC'});};
+const shortDay=v=>{const d=new Date(String(v||'').slice(0,10)+'T12:00:00Z');return isNaN(d)?String(v||''):d.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});};
 const today=()=>typeof root.localDateStr==='function'?root.localDateStr(new Date()):new Date().toISOString().slice(0,10);
 const fetchJ=(p,o)=>root.sbFetch(p,o);
 function sbFetch(p,o){return root.sbFetch(p,o);}
@@ -172,24 +173,41 @@ const UI={open:null,err:{},busy:{}};
 function rowHtml(x){
   const k=esc2(x.key),opened=UI.open===x.key;
   const tel=x.phone?'<a href="tel:'+esc2(x.phone.replace(/[^\d+]/g,''))+'">'+esc2(x.phone)+'</a>':'';
-  let h='<div class="tue-row'+(x.status==='Needs review'?' issue':'')+'" data-tuekey="'+k+'"><div class="tue-who"><b>'+esc2(x.display)+'</b>'+(tel?' · '+tel:'')+(x.email?' · <a href="mailto:'+esc2(x.email)+'">'+esc2(x.email)+'</a>':'')+
-    '<div class="muted sm">'+esc2([x.client,x.property,x.close?'close '+day(x.close):'',x.milestone,x.lp?'LP: '+x.lp:''].filter(Boolean).join(' · '))+'</div></div>'+
-    '<div class="tue-act"><span class="chip'+(x.status==='Needs review'?' yellow':'')+'">'+esc2(x.status)+'</span>'+
+  // A row is only when, who and the phone number. Email, file details and call status show once the row is opened.
+  const review=x.status==='Needs review';
+  let h='<div class="tue-row'+(review?' issue':'')+'" data-tuekey="'+k+'"><div class="tue-close">'+esc2(x.close?shortDay(x.close):'—')+'</div>'+
+    '<div class="tue-who"><b>'+esc2(x.display)+'</b><div class="tue-sub">'+esc2(x.client)+'</div></div>'+
+    '<div class="tue-contact">'+tel+'</div>'+
+    '<div class="tue-act">'+
     (x.needsContact?'<button class="btn ghost sm" type="button" data-tueaction="contact" data-key="'+k+'">'+(x.missingName?'+ Add listing agent':'+ Add contact info')+'</button>':'')+
-    (x.missingName?'':'<button class="btn sm" type="button" data-tueaction="update" data-key="'+k+'">Log update</button>')+
-    '<select data-tuestatus="'+k+'" aria-label="Call status">'+CLASSES.map(c=>'<option value="'+c[0]+'"'+(c[0]===x.cls?' selected':'')+'>'+c[1]+'</option>').join('')+'</select></div>';
+    (x.missingName?'':'<button class="btn ghost sm" type="button" data-tueaction="update" data-key="'+k+'">Log update</button>')+'</div>';
+  const info=[x.property,x.milestone,x.lp?'LP: '+x.lp:''].filter(Boolean).map(esc2).concat(x.email?['<a href="mailto:'+esc2(x.email)+'">'+esc2(x.email)+'</a>']:[]).join(' · ');
+  const extra='<div class="full tue-extra"><span>'+info+'</span><label>Call status<select data-tuestatus="'+k+'">'+CLASSES.map(c=>'<option value="'+c[0]+'"'+(c[0]===x.cls?' selected':'')+'>'+c[1]+'</option>').join('')+'</select></label></div>';
   if(opened==='update'||UI.mode&&opened){}
-  if(UI.open===x.key&&UI.mode==='update')h+='<div class="tue-form"><label>Contact outcome<select data-tuef="outcome">'+OUTCOMES.map(o=>'<option>'+o+'</option>').join('')+'</select></label><label>Update<select data-tuef="kind">'+KINDS.map(o=>'<option>'+o+'</option>').join('')+'</select></label><label>Follow-up<input type="date" data-tuef="followup"></label><label class="full">Notes<textarea rows="2" data-tuef="notes" placeholder="What you communicated or learned"></textarea></label><div class="full row"><button class="btn sm" type="button" data-tueaction="saveupdate" data-key="'+k+'">Save listing update</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
-  if(UI.open===x.key&&UI.mode==='contact')h+='<div class="tue-form"><label class="full">Listing agent name<input data-tuef="name" value="'+esc2(x.name)+'" autocomplete="name"></label><label>Phone<input type="tel" data-tuef="phone" value="'+esc2(x.phone)+'"></label><label>Email<input type="email" data-tuef="email" value="'+esc2(x.email)+'"></label><div class="full row"><button class="btn sm" type="button" data-tueaction="savecontact" data-key="'+k+'">Save listing agent</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
+  if(UI.open===x.key&&UI.mode==='update')h+='<div class="tue-form">'+extra+'<label>Contact outcome<select data-tuef="outcome">'+OUTCOMES.map(o=>'<option>'+o+'</option>').join('')+'</select></label><label>Update<select data-tuef="kind">'+KINDS.map(o=>'<option>'+o+'</option>').join('')+'</select></label><label>Follow-up<input type="date" data-tuef="followup"></label><label class="full">Notes<textarea rows="2" data-tuef="notes" placeholder="What you communicated or learned"></textarea></label><div class="full row"><button class="btn sm" type="button" data-tueaction="saveupdate" data-key="'+k+'">Save listing update</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
+  if(UI.open===x.key&&UI.mode==='contact')h+='<div class="tue-form">'+extra+'<label class="full">Listing agent name<input data-tuef="name" value="'+esc2(x.name)+'" autocomplete="name"></label><label>Phone<input type="tel" data-tuef="phone" value="'+esc2(x.phone)+'"></label><label>Email<input type="email" data-tuef="email" value="'+esc2(x.email)+'"></label><div class="full row"><button class="btn sm" type="button" data-tueaction="savecontact" data-key="'+k+'">Save listing agent</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
   return h+'</div>';
 }
+// Up front: files closing within 10 days (or with no date) and any missing a contact. The rest wait under one line.
+function split(open){
+  const lim=lastDay();
+  const now=open.filter(x=>x.status==='Needs review'||!x.close||String(x.close).slice(0,10)<=lim);
+  return {now,later:open.filter(x=>!now.includes(x))};
+}
+function listHtml(open){
+  const g=split(open);if(!g.now.length)return g.later.map(rowHtml).join('');
+  const show=UI.later||g.later.some(x=>x.key===UI.open);
+  return g.now.map(rowHtml).join('')+(g.later.length?'<details class="tue-later"'+(show?' open':'')+'><summary>'+g.later.length+' more closing after '+esc2(shortDay(lastDay()))+'</summary>'+g.later.map(rowHtml).join('')+'</details>':'');
+}
+const lastDay=()=>{const d=new Date(today()+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+10);return d.toISOString().slice(0,10);};
+document.addEventListener('toggle',e=>{if(e.target.matches&&e.target.matches('#rm27Tuesday .tue-later'))UI.later=e.target.open;},true);
 function cardBody(vm){
   if(!vm)return '<p class="muted">Loading Tuesday listing-agent calls…</p>';
   if(vm.error)return '<p class="err">Tuesday Updates could not load — '+esc2(vm.error)+'. <button class="lnk" type="button" data-tueaction="reload">Try again</button></p>';
   if(!vm.batch)return '<p class="muted">No Tuesday call plan has been uploaded for the week of '+esc2(day(vm.week))+'.</p>';
   const person=rmCoveragePerson();
   return '<div class="tue-head"><span class="muted sm">Week of '+esc2(day(vm.week))+' · '+vm.complete+' done · '+vm.cleared+' no call needed</span><span class="row">'+(typeof root.rmV318ExportCalls==='function'?'<button class="btn ghost sm" type="button" data-tueaction="export">Export RM calls</button>':'')+(person==='Nyny'||root.RM2027&&root.RM2027.state.scope==='team'?'<label class="sm">Working as <select data-tueperson><option'+(person==='Amanda'?' selected':'')+'>Amanda</option><option'+(person==='Nyny'?' selected':'')+'>Nyny</option></select></label>':'')+'</span></div>'+
-    (vm.open.length?vm.open.map(rowHtml).join(''):'<p class="muted">Every listing-agent update for this week is done ✓</p>');
+    (vm.open.length?listHtml(vm.open):'<p class="muted">Every listing-agent update for this week is done ✓</p>');
 }
 function html(){
   const vm=VM;const n=vm&&!vm.error?vm.open.length:0;
@@ -222,7 +240,9 @@ document.addEventListener('change',async e=>{
   const s=e.target;if(!s.closest||!s.closest('#rm27Tuesday'))return;
   if(s.matches('[data-tueperson]')){const p=rmApplyCoverage(s.value,true);try{root.toast&&root.toast('RM calls will be credited to '+p+' this week ✓','success',2800)}catch(_){}return;}
   if(s.matches('[data-tuestatus]')){const key=s.dataset.tuestatus;s.disabled=true;
-    try{await saveStatus(key,s.value);try{root.toast&&root.toast('Status saved.','success',2200)}catch(_){}paint(true);}
+    try{await saveStatus(key,s.value);try{root.toast&&root.toast('Status saved.','success',2200)}catch(_){}
+      // Keep a half-written note if the call is still on the list.
+      if(VM.open.some(x=>x.key===key)&&drafting()){s.disabled=false;return;}UI.open=null;UI.mode=null;paint(true);}
     catch(err){s.disabled=false;try{root.toast&&root.toast('Could not save this status: '+err.message,'error',5000)}catch(_){}}}
 });
 function rmApplyCoverage(person,save){person=person==='Nyny'?'Nyny':'Amanda';const w=weekStart();if(save){try{localStorage.setItem(RM_COVERAGE_KEY,JSON.stringify({week:w,person}));localStorage.setItem('rm_activity_owner',person)}catch(e){}}return person;}

@@ -144,7 +144,8 @@ function filtered(){
     if(T.filter==='open'&&!st.open)return false;
     if(T.filter==='follow'&&!st.follow)return false;
     if(T.filter==='done'&&!(st.complete&&!st.follow))return false;
-    if(T.filter==='stale'&&!st.stale)return false;
+    // Off the latest report and never finished: not listed. Saved records stay. An open follow-up, or a file opened on purpose, still shows.
+    if(st.stale&&!st.follow&&!T.open.has(g.key))return false;
     if(q&&!norm([g.client,g.property,g.sides.Buyer.name,g.sides.Listing.name,g.lp].join(' ')).includes(q))return false;
     return true;}).sort((a,b)=>{const sa=txnState(a),sb=txnState(b);if(sa.open!==sb.open)return sa.open?-1:1;return String(b.date).localeCompare(String(a.date));});
 }
@@ -165,7 +166,7 @@ function sideHtml(g,k){
     '<label>Follow-up<input type="date" data-txf="follow" data-txid="'+esc(id)+'" value="'+esc(st.follow)+'"></label></div>'+
     '<div class="tx-status muted sm" data-txstatus="'+esc(id)+'">'+(T.status[id]||(st.at?'Saved '+esc(fmtT(st.at)):'Not recorded yet'))+'</div>'+hist+corr+'</div>';
 }
-function pillHtml(st){return st.complete?(st.follow?'<span class="chip yellow">Follow-up open</span>':'<span class="chip green">Complete</span>'):'<span class="chip'+(st.stale?'':' yellow')+'">'+st.done+' of '+st.need+' agents reached'+(st.stale?' · off latest report':'')+'</span>';}
+function pillHtml(st){return st.complete?(st.follow?'<span class="chip yellow">Follow-up open</span>':'<span class="chip green">Complete</span>'):'<span class="chip'+(st.stale?'':' yellow')+'">'+st.done+' of '+st.need+' agents reached'+'</span>';}
 function cardHtml(g){
   const st=txnState(g),open=T.open.has(g.key);
   const pill=pillHtml(st);
@@ -176,9 +177,6 @@ function cardHtml(g){
   return '<article class="tx-card open" data-txcard="'+esc(g.key)+'">'+head+'<div class="tx-body"><div class="tx-sides">'+sideHtml(g,'Buyer')+sideHtml(g,'Listing')+'</div>'+
     '<div class="tx-wa"><div class="row"><b>WhatsApp update</b><button type="button" class="btn sm" data-txcopy="'+esc(g.key)+'">Copy for WhatsApp</button></div><pre data-txwa="'+esc(g.key)+'">'+esc(waText(g,formVals(g)))+'</pre></div><p class="tx-foot"><button type="button" class="lnk" data-txremove="'+esc(g.key)+'">Remove withdrawn or duplicate file</button></p></div></article>';
 }
-const DROPPED_DAYS=21;
-function dropped(){const since=addDays(todayISO(),-DROPPED_DAYS);return (T.groups||[]).filter(g=>g.date>=since&&txnState(g).stale);}
-function droppedHtml(){const n=dropped().length;return n?'<p class="tx-dropped">'+n+' recent file'+(n===1?'':'s')+' left the latest report before both agents were reached. <button type="button" class="lnk" data-txfilter="stale|all">Review</button></p>':'';}
 function listHtml(){
   if(T.err)return '<p class="err">Transactions could not load — '+esc(T.err)+'. <button class="lnk" data-txreload>Try again</button></p>';
   if(T.filter==='removed')return T.removed.length?T.removed.map(g=>'<article class="tx-card"><div class="tx-head"><span class="tx-type tx-'+g.ms+'">'+(g.ms==='ctc'?'CTC':'New Contract')+'</span><span class="tx-main"><b>'+esc(proper(g.client)||'Client not on report')+'</b><span class="muted">'+esc(g.property||'')+'</span></span><button type="button" class="btn ghost sm" data-txrestore="'+esc(g.key)+'">Put back</button></div></article>').join(''):'<p class="muted">No files removed in the last 60 days.</p>';
@@ -191,7 +189,7 @@ function countsHtml(){
   const gs=T.groups||[];const c={open:0,follow:0,nc:0,ctc:0};gs.forEach(g=>{const s=txnState(g);if(s.open){c.open++;c[g.ms]++;}if(s.follow)c.follow++;});
   return '<div class="tx-counts"><button type="button" class="tile" data-txfilter="open|all"><b>'+c.open+'</b><span>Open outreach</span></button><button type="button" class="tile" data-txfilter="open|nc"><b>'+c.nc+'</b><span>Open New Contracts</span></button><button type="button" class="tile" data-txfilter="open|ctc"><b>'+c.ctc+'</b><span>Open CTCs</span></button><button type="button" class="tile" data-txfilter="follow|all"><b>'+c.follow+'</b><span>Follow-ups open</span></button></div>';
 }
-function renderList(){const h=document.getElementById('rm27TxList');if(h)h.innerHTML=listHtml();const d=document.getElementById('rm27TxDropped');if(d)d.innerHTML=droppedHtml();const c=document.getElementById('rm27TxCounts');if(c)c.innerHTML=countsHtml();}
+function renderList(){const h=document.getElementById('rm27TxList');if(h)h.innerHTML=listHtml();const c=document.getElementById('rm27TxCounts');if(c)c.innerHTML=countsHtml();}
 
 let importNode=null;
 function mountImporter(){
@@ -222,10 +220,10 @@ async function vTransactions(){
   setTimeout(mountImporter,0);
   if(T.autoOpen){T.autoOpen=false;const m=filtered();if(m.length)T.open.add(m[0].key);}
   return '<section class="hero slim"><div><h2>Transactions</h2><p class="sub">Record agent outreach and copy your WhatsApp update.</p></div></section>'+
-    '<div id="rm27TxCounts">'+countsHtml()+'</div><div id="rm27TxDropped">'+droppedHtml()+'</div>'+
+    '<div id="rm27TxCounts">'+countsHtml()+'</div>'+
     '<div class="card tx-upload"><h3 class="sec">Upload a report</h3><div id="rm27TxUpload"></div><details class="tx-hist" id="rm27TxManual"><summary>Add a file that is not on the report</summary>'+manualForm()+'</details><details class="tx-hist" data-txuploads><summary>Recent uploads</summary><div class="rm27-detail-body"><p class="muted">Loading…</p></div></details></div>'+
     '<div class="card"><div class="filters tx-filters"><input type="search" data-txq placeholder="Search client, property or agent" value="'+esc(T.q)+'" aria-label="Search transactions">'+
-    '<select data-txsel="filter" aria-label="Status">'+[['open','Open outreach'],['follow','Follow-ups open'],['done','Completed'],['stale','Not reached · no longer on latest report'],['all','All (last 200 days)'],['removed','Removed files']].map(([v,l])=>'<option value="'+v+'"'+(T.filter===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'+
+    '<select data-txsel="filter" aria-label="Status">'+[['open','Open outreach'],['follow','Follow-ups open'],['done','Completed'],['all','All (last 200 days)'],['removed','Removed files']].map(([v,l])=>'<option value="'+v+'"'+(T.filter===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'+
     '<select data-txsel="type" aria-label="Type">'+[['all','New Contracts and CTCs'],['nc','New Contracts'],['ctc','Clear to Close']].map(([v,l])=>'<option value="'+v+'"'+(T.type===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
     '<div id="rm27TxList">'+listHtml()+'</div></div>'+
     '<p class="fresh">Transactions loaded '+esc(fmtT(T.loadedAt))+' <button class="btn ghost sm" data-txreload>Refresh</button></p>';
@@ -443,5 +441,5 @@ window.RM27Sections={transactions:vTransactions,activity:vActivity,
   // The one place transaction calls are logged: older links and the Log form's CTC / Under Contract choices land here.
   log:(type,agent)=>{T.q=clean(agent||'');T.filter=agent?'all':'open';T.type=/ctc/i.test(type||'')?'ctc':/contract/i.test(type||'')?'nc':'all';T.limit=40;T.autoOpen=!!agent;return window.RM2027.go('transactions');},
   focus:q=>{T.q=clean(q);T.filter='all';T.type='all';T.limit=40;T.autoOpen=true;},
-  _test:{mountImporter,saveSide,waText,txnState,outcomeLabel,phoneFmt,loadTxn,contactKind,workKind,state:T,act:A,buildNotes}};
+  _test:{mountImporter,saveSide,waText,txnState,outcomeLabel,phoneFmt,loadTxn,filtered,contactKind,workKind,state:T,act:A,buildNotes}};
 })();
