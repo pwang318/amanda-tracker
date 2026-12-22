@@ -279,7 +279,7 @@ async function refreshWeekly(){
  if(weeklyState.cases?.length){
   const first=weeklyState.cases.map(x=>recoveryDay(x.opened_at)).sort()[0];
   const [a,l]=await Promise.allSettled([paged('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date&act_date=gte.'+first+'&order=id.asc'),paged('velocify_leads?select=lead_key,referral_partner_name,date_added&date_added=gte.'+first+'&order=id.asc')]);
-  weeklyState.caseActivity=good(a)?amandaOnly(a.value):null;weeklyState.caseLeads=good(l)?keyedLeads(l.value):null;
+  weeklyState.caseActivity=good(a)?amandaOnly(a.value):null;weeklyState.caseLeads=good(l)?keyedLeads(l.value).concat(state.profiles.filter(p=>date(p.latest_lead_date)).map(p=>({lead_key:'POWERBI:'+key(p.agent_name),referral_partner_name:p.agent_name,date_added:date(p.latest_lead_date)}))):null;
  }else if(weeklyState.cases){weeklyState.caseActivity=[];weeklyState.caseLeads=[]}
  }catch(e){weeklyState.error=e.message||'Shared weekly data unavailable';weeklyState.loaded=false;weeklyState.record=null;weeklyState.draft=null}
  finally{weeklyState.busy=false;renderPrioritySuggestions();renderRecoveryCases();window.dispatchEvent(new Event('rm-weekly-results-updated'));if(weeklyState.refreshPending){weeklyState.refreshPending=false;void refreshWeekly()}}
@@ -330,10 +330,10 @@ function renderPrioritySuggestions(){
  controls.append(select,use,save);section.append(status);
  }else section.append(node('p','Historical week is read-only.'));
  for(const n of draft){
- const p=profiles.get(key(n)),r=state.rows.find(x=>x.sourceName===n),live=result.contact?.includes(key(n)),ref=result.referrals===null?null:result.referrals.filter(l=>key(l.referral_partner_name)===key(n)).length;
+ const p=profiles.get(key(n)),r=state.rows.find(x=>x.sourceName===n),live=result.contact?.includes(key(n));
  const row=node('div');row.style.cssText='display:grid;gap:4px;border-top:1px solid #eee9f3;padding:8px 0;overflow-wrap:anywhere';
  row.append(node('strong',(r?.name||rmNameLabel(n))+' · '+(p?getTier(p)||'Tier unavailable':'Profile unavailable')+' · '+(p?.closes_past_year==null?'Closings unavailable':Math.max(0,2-Number(p.closes_past_year))+' closings to B')));
- const owner=state.ownerMap[key(n)];row.append(node('small','RM '+(owner?.rm||'Unassigned')+' · LP '+(owner?.lp||'Unassigned')+' · '+(ref===null?'Referrals unavailable':ref+' referrals this week')+' · '+(result.contact===null?'Conversation unavailable':live?'Live conversation logged':'No live conversation logged')));
+ const owner=state.ownerMap[key(n)];row.append(node('small','RM '+(owner?.rm||'Unassigned')+' · LP '+(owner?.lp||'Unassigned')+' · '+(result.contact===null?'Conversation unavailable':live?'Live conversation logged':'No live conversation logged')));
  if(r)row.append(node('small','Suggested plan: '+(r.closings===1?'Review the next closing with '+r.lp+' and identify a buyer introduction.':'Review referred buyer outcomes with '+r.lp+' and agree on the next introduction.')+' Goal: a qualified introduction or dated commitment.'));row.append(node('small','Last meaningful contact: '+(p?.last_meaningful_contact_date||'Not recorded')+' · Plan: '+(p?.next_growth_opportunity||'Not documented')+' · Due: '+(p?.growth_opportunity_deadline||'Not set')));
  const buttons=node('div');buttons.className='rmGrowthHomeActions';buttons.append(actionBtn('Open plan',()=>window.rmGrowthDeepDive?.edit(n)));
  if(editable)buttons.append(actionBtn('Remove',()=>change(draft.filter(x=>x!==n))));row.append(buttons);selection.append(row);
@@ -375,7 +375,8 @@ function protectionCandidates(){
 async function loadReferralTrend(){
  state.referralTrend=null;
  try{
-  const today=easternToday(),split=shiftDate(today,-90),from=shiftDate(today,-180);
+  // Compare the 90 days before the last Velocify upload with the 90 before that.
+  const cover=await sbFetch('velocify_coverage?select=data_through'),today=date(cover?.[0]?.data_through)||easternToday(),split=shiftDate(today,-90),from=shiftDate(today,-180);
   const rows=keyedLeads(await paged('velocify_leads?select=lead_key,referral_partner_name,date_added&date_added=gte.'+from+'&date_added=lte.'+today+'&order=id.asc'));
   const map=new Map();for(const l of rows){const k=key(l.referral_partner_name),d=date(l.date_added);if(!k||!d)continue;const c=map.get(k)||{recent:0,prior:0};if(d>=split)c.recent++;else c.prior++;map.set(k,c)}
   state.referralTrend=map;
@@ -391,7 +392,7 @@ function renderRecoveryCases(){
  const result=weeklyResult(),cases=result.cases;
  section.append(node('summary',cases?'Recovery cases · '+cases.filter(c=>!c.closed_at&&!c.evidence.length).length+' unresolved · '+cases.filter(c=>c.evidence.length||c.closed_at).length+' verified retention':'Recovery cases · shared status'));
  if(!result.ready||!cases){section.append(node('p','Recovery records unavailable. Refresh; do not interpret this as no risk.'));return}
- section.append(node('p','A call is not retention. Verified retention requires a distinct Velocify referral dated after the saved recovery action. Same-day referrals are not credited without timestamp evidence.'));
+ section.append(node('p','A call is not retention. Verified retention needs a new referral dated after the saved recovery action, from Power BI’s latest lead date or the monthly Velocify upload.'));
  const select=node('select');select.setAttribute('aria-label','Select at-risk agent');const blank=node('option','Choose assigned agent…');blank.value='';select.append(blank);
  const candidates=state.profiles.filter(p=>getOwner(p)==='Amanda'&&p.do_not_contact!==true&&p.relationship_status!=='inactive'&&p.display_name!=='__HIDDEN__'&&!cases.some(c=>!c.closed_at&&key(c.agent_name)===key(p.agent_name)));
  for(const p of candidates.sort((a,b)=>a.agent_name.localeCompare(b.agent_name))){const o=node('option',rmNameLabel(p.agent_name));o.value=state.ownerMap[key(p.agent_name)]?.agent_name||p.agent_name;select.append(o)}

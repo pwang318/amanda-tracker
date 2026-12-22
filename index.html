@@ -4932,7 +4932,9 @@ async function loadPortfolioReview(){
   body.innerHTML='<div class="no-data">Loading...</div>';
   try{
     const range=portfolioPeriodRange();
-    const monthStart=localDateStr(new Date(new Date().getFullYear(),new Date().getMonth(),1));
+    // Velocify is uploaded monthly: the ratio uses the last full month uploaded.
+    const pfCover=await sbFetch("velocify_coverage?select=last_full_month").catch(()=>null),pfMonth=pfCover&&pfCover[0]&&pfCover[0].last_full_month||'';
+    const monthStart=pfMonth||localDateStr(new Date(new Date().getFullYear(),new Date().getMonth(),1)),pfEnd=localDateStr(new Date(+monthStart.slice(0,4),+monthStart.slice(5,7),1)),pfLabel=new Date(+monthStart.slice(0,4),+monthStart.slice(5,7)-1,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});
     const trailingLeadStart=localDateStr(new Date(new Date().setFullYear(new Date().getFullYear()-1)));
     const[allAgents,allActs,lpCalls,periodActs,migrationsRaw,allPartnerMeetings,monthVelocifyLeads,allVelocifyLeads,allReceivedLeads]=await Promise.all([
       sbFetch("agent_profiles?select=*&limit=2000").catch(()=>[]),
@@ -4941,7 +4943,7 @@ async function loadPortfolioReview(){
       sbFetch("amanda_activities?select=agent_name,act_type,act_date,outcome,notes&act_date=gte."+range.start+"&act_date=lte."+range.end+"&limit=3000").catch(()=>[]),
       sbFetch("tier_migrations?select=agent_name,from_tier,to_tier,migration_date&migration_date=gte."+range.start+"&migration_date=lte."+range.end+"&limit=1000").catch(()=>[]),
       sbFetch("amanda_activities?select=agent_name,act_date,act_type,outcome&order=act_date.desc&limit=3000").then(rows=>(rows||[]).filter(a=>isExistingMeeting(a))).catch(()=>[]),
-      sbFetch("velocify_leads?date_added=gte."+monthStart+"&select=referral_partner_name,date_added&limit=5000").catch(()=>[]),
+      sbFetch("velocify_leads?date_added=gte."+monthStart+"&date_added=lt."+pfEnd+"&select=referral_partner_name,date_added&limit=5000").catch(()=>[]),
       sbFetch("velocify_leads?select=referral_partner_name,date_added&order=date_added.desc&limit=5000&date_added=gte."+trailingLeadStart).catch(()=>[]),
       sbFetch("received_leads?select=agent_name,logged_date&logged_date=gte."+trailingLeadStart+"&order=logged_date.desc&limit=5000").catch(()=>[])
     ]);
@@ -5005,12 +5007,10 @@ async function loadPortfolioReview(){
     const activeAgentKeys=new Set(currentPowerBiAgents.filter(Boolean).map(a=>typeof agentMatchKey==='function'?agentMatchKey(a.agent_name):String(a.agent_name||'').trim().toLowerCase()).filter(Boolean));
     const scoredMonthLeads=(monthVelocifyLeads||[]).filter(l=>{const k=typeof agentMatchKey==='function'?agentMatchKey(l.referral_partner_name):String(l.referral_partner_name||'').trim().toLowerCase();return !!k&&activeAgentKeys.has(k)});
     const leadsMTD=scoredMonthLeads.length;
-    const dayOfMonth=Math.max(1,now.getDate());
-    const daysInMonth=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
-    const projectedMonthLeads=Math.round((leadsMTD/dayOfMonth)*daysInMonth);
+    const projectedMonthLeads=leadsMTD; // a finished month is never projected
     const ratioMTD=officialTotalActive>0?(leadsMTD/officialTotalActive):0;
     const projectedRatio=officialTotalActive>0?(projectedMonthLeads/officialTotalActive):0;
-    const ratioLabel=projectedRatio>=1.30?"Elite pace":projectedRatio>=1.15?"On-target pace":projectedRatio>=0.90?"Acceptable pace":"Below minimum pace";
+    const ratioLabel=projectedRatio>=1.30?"Elite":projectedRatio>=1.15?"On target":projectedRatio>=0.90?"Acceptable":"Below minimum";
     const ratioColor=projectedRatio>=1.15?"var(--success)":projectedRatio>=0.90?"var(--warning)":"var(--danger)";
     const migCtoB=migrations.filter(m=>m.from_tier==="C"&&m.to_tier==="B").length;
     const migBtoA=migrations.filter(m=>m.from_tier==="B"&&m.to_tier==="A").length;
@@ -5033,7 +5033,7 @@ async function loadPortfolioReview(){
      const countScore=Math.min(100,(activeAgentCount/PF_TARGETS.total)*100);
     const weighted=Math.round((tierCountScore.total+(ratioScore/100*30)+(countScore/100*20))*10)/10;
     const scoreDataGaps=[];
-    if(leadsMTD===0)scoreDataGaps.push("No Velocify leads found month-to-date.");
+    if(leadsMTD===0)scoreDataGaps.push("No leads found for that month.");
     const noTierProduction=active.filter(a=>!a.tier).length;
     if(noTierProduction)scoreDataGaps.push(noTierProduction+" managed partner"+(noTierProduction===1?" has":"s have")+" no qualifying production/lead tier under the current definition.");
     pfDrillData={rows,migrations,missingGrowthOpp,escalation,
@@ -5150,9 +5150,9 @@ async function loadPortfolioReview(){
       +'</div>'
       +'<div class="card">'
         +'<div class="card-title" style="font-size:14px">Active Agent-to-Lead Ratio — Monthly</div>'
-        +'<div style="font-size:12px;color:var(--text-2);margin-bottom:8px">'+leadsMTD+' Velocify leads MTD ÷ '+officialTotalActive+' Power BI Active Agents = <strong>'+ratioMTD.toFixed(2)+'</strong></div>'
+        +'<div style="font-size:12px;color:var(--text-2);margin-bottom:8px">'+leadsMTD+' leads in '+pfLabel+' ÷ '+officialTotalActive+' Power BI Active Agents = <strong>'+ratioMTD.toFixed(2)+'</strong></div>'
         +'<div style="font-size:26px;font-weight:800;color:'+ratioColor+'">'+projectedRatio.toFixed(2)+'<span style="font-size:13px;font-weight:600;margin-left:8px">'+ratioLabel+'</span></div>'
-        +'<div style="font-size:11.5px;color:var(--text-3);margin-top:4px">Projected month-end pace: '+projectedMonthLeads+' leads. Min 0.90 · Target 1.15+ · Elite 1.30+</div>'
+        +'<div style="font-size:11.5px;color:var(--text-3);margin-top:4px">Last full month uploaded. Min 0.90 · Target 1.15+ · Elite 1.30+</div>'
       +'</div>'
       +'<div class="card">'
         +'<div class="card-title" style="font-size:14px">Tier Movements (diagnostic) — '+range.label+'</div>'
@@ -8697,10 +8697,14 @@ async function renderOfficial(force){
   if(rmV428OfficialPromise)return rmV428OfficialPromise;
   rmV428OfficialPromise=(async()=>{
   try{
-    const now=new Date(), monthStart=localDateStr(new Date(now.getFullYear(),now.getMonth(),1));
+    const now=new Date();
+    // Velocify is uploaded monthly, so lead points use the last full month uploaded (velocify_coverage).
+    const leadCover=await sbFetch("velocify_coverage?select=last_full_month"),leadMonth=leadCover&&leadCover[0]&&leadCover[0].last_full_month||'';
+    const monthStart=leadMonth||localDateStr(new Date(now.getFullYear(),now.getMonth(),1)),leadY=+monthStart.slice(0,4),leadM=+monthStart.slice(5,7);
+    const leadEnd=localDateStr(new Date(leadY,leadM,1)),leadLabel=new Date(leadY,leadM-1,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});
     const [profiles,monthLeads,importLogs,aliases]=await Promise.all([
       sbFetch("agent_profiles?select=*&limit=5000"),
-      sbFetch("velocify_leads?date_added=gte."+monthStart+"&select=lead_key,referral_partner_name,date_added&limit=10000"),
+      sbFetch("velocify_leads?date_added=gte."+monthStart+"&date_added=lt."+leadEnd+"&select=lead_key,referral_partner_name,date_added&limit=10000"),
       sbFetch("powerbi_import_log?select=imported_at,source_app,rows_processed,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1"),
       sbFetch("rm_agent_aliases?select=alias_key,canonical_key&limit=1000")
     ]);
@@ -8758,9 +8762,7 @@ async function renderOfficial(force){
     // Tier Migration uses net production tiers only; lead volume does not earn Tier Growth points.
     const total=acknowledgedNov9?Number(importReceipt.active_rows):sourceRows.length, activeKeys=new Set(active.map(p=>personKey(p.agent_name)).filter(Boolean));
     const scoredMonthLeads=Array.from((monthLeads||[]).filter(l=>{const k=personKey(l.referral_partner_name);return !!k&&activeKeys.has(k)}).reduce((map,l,i)=>{const id=String(l.lead_key||'').trim().toUpperCase()||'NO_KEY:'+String(l.referral_partner_name||'')+':'+String(l.date_added||'')+':'+i;if(!map.has(id))map.set(id,l);return map;},new Map()).values());
-    // Verified October 2026 checkpoint stays in effect until Velocify catches up; it expires automatically next month.
-    const verifiedLeadCheckpoint=now.getFullYear()===2026&&now.getMonth()===9?85:0;
-    const monthlyLeadCount=Math.max(scoredMonthLeads.length,verifiedLeadCheckpoint),monthDay=Math.max(1,now.getDate()),monthDays=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),projectedLeadCount=Math.round(monthlyLeadCount/monthDay*monthDays), referralRate=total?projectedLeadCount/total:0, ratioTarget=1.15;
+    const monthlyLeadCount=scoredMonthLeads.length,monthDays=new Date(leadY,leadM,0).getDate(),monthDay=leadMonth?monthDays:Math.max(1,now.getDate()),projectedLeadCount=Math.round(monthlyLeadCount/monthDay*monthDays), referralRate=total?projectedLeadCount/total:0, ratioTarget=1.15;
     const ratioPct=Math.min(100,(referralRate/ratioTarget)*100),ratioPts=ratioPct/100*30;
     // The scorecard's 20% count is the full active Power BI roster, not the separate 90-day retained subset.
     const activePartners=sourceRows.filter(Boolean),activePartnerCount=total,activePct=Math.min(100,(activePartnerCount/200)*100),activePts=activePct/100*20;
@@ -8769,7 +8771,7 @@ async function renderOfficial(force){
     const op=v=>v===null||v===undefined?'Unavailable':String(v);
     const weighted=Math.round((tierScore.total+ratioPts+activePts)*10)/10;
 
-    window.rmV429ScoreData={weighted:weighted,tierPoints:tierScore.total,ratioPoints:ratioPts,activePoints:activePts,active:active,activePartners:activePartners,activePartnerCount:activePartnerCount,matchedAgentCount:sourceRows.length,unmatchedAgentCount:Math.max(0,total-sourceRows.length),monthlyLeadCount:monthlyLeadCount,projectedLeadCount:projectedLeadCount,leadsPerActiveAgent:referralRate,ratioTarget:ratioTarget,monthLeads:scoredMonthLeads,syncedMonthLeadCount:scoredMonthLeads.length,counts:counts,total:total,target:target,sourceStamp:(meta&&meta.imported_at?String(meta.imported_at).slice(0,10):'latest synced portfolio')};
+    window.rmV429ScoreData={leadLabel:leadLabel,weighted:weighted,tierPoints:tierScore.total,ratioPoints:ratioPts,activePoints:activePts,active:active,activePartners:activePartners,activePartnerCount:activePartnerCount,matchedAgentCount:sourceRows.length,unmatchedAgentCount:Math.max(0,total-sourceRows.length),monthlyLeadCount:monthlyLeadCount,projectedLeadCount:projectedLeadCount,leadsPerActiveAgent:referralRate,ratioTarget:ratioTarget,monthLeads:scoredMonthLeads,syncedMonthLeadCount:scoredMonthLeads.length,counts:counts,total:total,target:target,sourceStamp:(meta&&meta.imported_at?String(meta.imported_at).slice(0,10):'latest synced portfolio')};
     const sourceStamp=(meta&&meta.imported_at?String(meta.imported_at).slice(0,10):'latest synced portfolio')+(acknowledgedNov9?' · 136 source agents, 131 matched profiles; 5 unmatched records monitored in Director':'');
     const roadmap=[
       {label:'9/30 Target',Channel:2,A:14,B:21},
@@ -8791,7 +8793,7 @@ async function renderOfficial(force){
       (operational?'<div class="rm-score-focus" style="padding:12px;border:1px solid #E5DDF0;border-radius:10px;margin:8px 0"><b>2027 operational portfolio · rolling activity</b><div>'+op(operational.active)+' / 200 active · '+op(operational.A)+' / 25 A incl. Channel · '+op(operational.Channel)+' / 5 Channel · '+op(operational.B)+' / 35 B · '+op(operational.AplusB)+' / 60 A+B</div><small>Q1: 21 A incl. 2 Channel and 24 B. Rolling 90-day lead or closing; not the performance roster. '+operational.missingDates+' profiles lack dated activity.</small></div>':'')
       +'<div class="rm-weighted-grid">'
       +metric('Tier Growth · 50%',tierScore.total,50,counts.Channel+' Channel · '+counts.A+' A · '+counts.B+' B','tier')
-       +metric('Active Agent-to-Lead · 30%',ratioPts,30,monthlyLeadCount+' active-agent referral leads MTD · '+projectedLeadCount+' projected ÷ '+total+' Power BI A/B/C agents = '+referralRate.toFixed(2)+' leads/agent; 1.15 target, every lead counts including C-tier','leads')
+       +metric('Active Agent-to-Lead · 30%',ratioPts,30,monthlyLeadCount+' referral leads in '+leadLabel+' ÷ '+total+' Power BI A/B/C agents = '+referralRate.toFixed(2)+' leads/agent; 1.15 target, every lead counts including C-tier','leads')
       +metric('Active Agent Count · 20%',activePts,20,activePartnerCount+' active Power BI agents / 200 year-end target','active')+'</div>'
       +'<div class="rm-score-focus" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:12px 0"><button type="button" onclick="rmV429OpenScoreDetail(\'leads\')" style="text-align:left;border:1px solid #E5DDF0;border-radius:10px;padding:10px;background:#FBF9FD;cursor:pointer"><b>Referral leads</b><div>'+monthlyLeadCount+' / '+Math.ceil(1.15*total)+' minimum (1.15 per active agent) · '+Math.max(0,Math.ceil(1.15*total)-monthlyLeadCount)+' to go</div><small>1.15 per active agent remains the scorecard target</small></button><button type="button" onclick="rmV429OpenScoreDetail(\'B\')" style="text-align:left;border:1px solid #E5DDF0;border-radius:10px;padding:10px;background:#FBF9FD;cursor:pointer"><b>B-tier milestone</b><div>'+counts.B+' / '+target.B+' · '+Math.max(0,target.B-counts.B)+' to go</div><small>'+target.label+' target · open tier detail</small></button><button type="button" onclick="switchTab(\'new\')" style="text-align:left;border:1px solid #E5DDF0;border-radius:10px;padding:10px;background:#FBF9FD;cursor:pointer"><b>Active agent goal</b><div>'+activePartnerCount+' / 200 · '+Math.max(0,200-activePartnerCount)+' to go</div><small>Open new-agent work</small></button></div>' +'<div class="rm-score-roadmap">'+roadmap.map(m=>'<div class="rm-score-milestone '+(m.label===target.label?'current':'')+'"><b>'+m.label+'</b><span>'+m.Channel+' Channel · '+m.A+' A · '+m.B+' B</span></div>').join('')+'</div>';
     rmV428OfficialHTML=html;rmV428OfficialAt=Date.now();
@@ -8860,8 +8862,8 @@ window.rmV429OpenScoreDetail=async function(key){
     }).join('');
   }else if(key==='leads'){
     heading='Agent-to-Lead · 30%';const leads=data.monthLeads||[],synced=Number(data.syncedMonthLeadCount||leads.length),confirmed=Number(data.monthlyLeadCount||synced),pending=Math.max(0,confirmed-synced);
-    copy=confirmed+' active-agent referral leads MTD'+(pending?' ('+synced+' currently in Velocify; '+pending+' awaiting sync)':'')+'; projected '+Number(data.projectedLeadCount||0)+' ÷ '+Number(data.total||0)+' Power BI A/B/C agents = '+Number(data.leadsPerActiveAgent||0).toFixed(2)+'. Every lead counts. Target: '+Number(data.ratioTarget||1.15).toFixed(2)+' leads per active agent.';
-    body.innerHTML=leads.length?leads.slice().sort((a,b)=>String(b.date_added||'').localeCompare(String(a.date_added||''))).map(r=>'<div class="rm-v429-row"><div><b>'+E(r.referral_partner_name||'Unassigned referral partner')+'</b><span>'+E((r.date_added||'').slice(0,10))+'</span></div></div>').join(''):'<div class="rm-v429-empty">No month-to-date lead records returned.</div>';
+    copy=confirmed+' referral leads from active agents in '+(data.leadLabel||'the last full month')+' ÷ '+Number(data.total||0)+' Power BI A/B/C agents = '+Number(data.leadsPerActiveAgent||0).toFixed(2)+'. Every lead counts. Target: '+Number(data.ratioTarget||1.15).toFixed(2)+' leads per active agent.';
+    body.innerHTML=leads.length?leads.slice().sort((a,b)=>String(b.date_added||'').localeCompare(String(a.date_added||''))).map(r=>'<div class="rm-v429-row"><div><b>'+E(r.referral_partner_name||'Unassigned referral partner')+'</b><span>'+E((r.date_added||'').slice(0,10))+'</span></div></div>').join(''):'<div class="rm-v429-empty">No leads found for that month.</div>';
   }else return;
   title.textContent=heading;sub.textContent=copy;
   drawer.classList.add('open');document.body.style.overflow='hidden';
@@ -11312,8 +11314,8 @@ window.rm494CallBrief=function(r,kind){
 <!-- RM live Velocify referral counter: refresh independently of Power BI imports. -->
 
 
-<script src="./rm-growth-command.js?v=20261222-audit1"></script>
-<script src="./rm-growth-deep-dive.js?v=20261222-audit1"></script>
+<script src="./rm-growth-command.js?v=20261222-leads"></script>
+<script src="./rm-growth-deep-dive.js?v=20261222-leads"></script>
 <script src="./rm-daily-relationship-audit.js?v=20261109c"></script>
 <style id="rm507-end-of-day-wrapup">
 #rm350Workboard .rm-daily-wrapup{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:15px 4px 2px;border-top:1px solid #e8dff1;margin-top:10px}
@@ -11328,25 +11330,25 @@ window.rm494CallBrief=function(r,kind){
 
 <script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261222-audit1"></script><script defer src="./ui/rm-daily-outcomes.js?v=20261221-2"></script>
 <script defer src="./ui/rm-meeting-plan-2027.js?v=20261221-2"></script>
-<script defer src="./ui/powerbi-reactivation.js?v=20261217-rx3"></script><script defer src="./ui/reactivation-portfolio.js?v=20261222-audit1"></script><script defer src="./ui/fast-activity-workflow.js?v=20261222-audit1"></script><script defer src="./ui/relationship-funnel.js?v=20261222-audit1"></script><script defer src="./ui/scorecard-source-summary.js?v=20261222-audit1"></script>
+<script defer src="./ui/powerbi-reactivation.js?v=20261217-rx3"></script><script defer src="./ui/reactivation-portfolio.js?v=20261222-audit1"></script><script defer src="./ui/fast-activity-workflow.js?v=20261222-audit1"></script><script defer src="./ui/relationship-funnel.js?v=20261222-audit1"></script><script defer src="./ui/scorecard-source-summary.js?v=20261222-leads"></script>
 
 
 
 <script defer src="./ui/core-weekly-review.js?v=20261215-final"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.2/dist/umd/supabase.js"></script>
 <script defer src="./ui/shared-relationship-history.js?v=20261222-audit1"></script>
-<script defer src="./ui/director-hub.js?v=20261222-audit1"></script>
+<script defer src="./ui/director-hub.js?v=20261222-leads"></script>
 <script defer src="./ui/director-session-2027.js?v=20261218a"></script>
 <script defer src="./ui/core-team-sync.js?v=20261207-performance-only"></script>
 
 
 <script defer src="./ui/relationship-activity-fields.js?v=20261208-minimal-log2"></script>
-<link rel="stylesheet" href="./ui/rm-2027.css?v=20261222-cool1">
+<link rel="stylesheet" href="./ui/rm-2027.css?v=20261222-leads">
 <script defer src="./ui/retention-risk-2027.js?v=20261218-rm2027o"></script>
 <script defer src="./ui/retention-actions-2027.js?v=20261218-rm2027o"></script>
 <script defer src="./ui/rm-language-2027.js?v=20261222-audit1"></script>
 <script defer src="./ui/operating-plan-2027.js?v=20261218a"></script>
-<script defer src="./ui/rm-tier-goals-2027.js?v=20261222-audit1"></script>
+<script defer src="./ui/rm-tier-goals-2027.js?v=20261222-leads"></script>
 <link rel="stylesheet" href="./ui/rm-workspace-sections-2027.css?v=20261222-tuerows5">
 <script defer src="./ui/rm-workspace-sections-2027.js?v=20261222-onreport"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261222-audit1"></script>
@@ -11358,7 +11360,7 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/rm-more-lists-2027.js?v=20261221-ml1"></script>
 <script defer src="./ui/rm-availability-2027.js?v=20261221-availability1"></script>
 <script defer src="./ui/rm-arsenal-2027.js?v=20261222-a2"></script>
-<script defer src="./ui/rm-2027-app.js?v=20261222-cool1"></script>
+<script defer src="./ui/rm-2027-app.js?v=20261222-leads"></script>
 </body>
 
 

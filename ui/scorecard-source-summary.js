@@ -135,8 +135,8 @@ function renderPathTo85(live){
  const wasOpen=!!host.querySelector('details.rm85Disclosure[open]');
  host.innerHTML='<div class="rmCompactActions"><button type="button" data-rm85-action="growth">Grow C → B · '+Math.max(0,bGoal-bNow)+' to goal</button><button type="button" data-rm85-action="leads">Referrals · '+(Number.isFinite(num(data.monthlyLeadCount))?esc(num(data.monthlyLeadCount))+' / '+esc(leadGoal):'View leads')+'</button><button type="button" data-rm85-action="prospects">Active partners · '+esc(active)+' / 200</button></div>'+
  '<details class="rm85Disclosure"'+(wasOpen?' open':'')+'><summary>Plan to reach 80%</summary><div class="rm85DetailBody"><p><strong>Tier goals:</strong> B '+esc(bNow)+' / '+esc(bGoal)+' · A '+esc(aNow)+' / '+esc(aGoal)+' · Channel '+esc(channelNow)+' / '+esc(channelGoal)+' · Active '+esc(active)+' / 200</p>'+
- (possible?'<p>With all tier goals met and '+esc(active)+' active partners, a projected '+esc(requiredProjection)+' referrals would reach 80% (current projection '+esc(Math.round(projected))+').</p>':'<p>Grow the active roster as well as tier and referral results.</p>')+
- '<p>Monthly referral minimum: 100. Full ratio goal: '+esc(leadGoal)+'.</p><p>Prioritize due commitments, 25 prospecting calls, 8–10 live relationship conversations, one new meeting and one Break Bread per workday.</p></div></details>';
+ (possible?'<p>With all tier goals met and '+esc(active)+' active partners, '+esc(requiredProjection)+' referrals in a month would reach 80% ('+esc(Math.round(projected))+' in '+esc(data.leadLabel||'the last full month')+').</p>':'<p>Grow the active roster as well as tier and referral results.</p>')+
+ '<p>Full ratio goal: '+esc(leadGoal)+' leads a month.</p><p>Prioritize due commitments, 25 prospecting calls, 8–10 live relationship conversations, one new meeting and one Break Bread per workday.</p></div></details>';
  bindActions(host);
  }
 }

@@ -177,7 +177,7 @@ function scoreSnapshot(d){
  const required=[d.weighted,d.tierPoints,d.ratioPoints,d.activePoints,d.monthlyLeadCount,d.projectedLeadCount,d.activePartnerCount,d.total,d.ratioTarget,d.counts.Channel,d.counts.A,d.counts.B,d.target.Channel,d.target.A,d.target.B];
  if(!required.every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=0)||d.weighted>100||d.tierPoints>50||d.ratioPoints>30||d.activePoints>20||d.total<=0||d.ratioTarget<=0)return null;
  const ratioGoal=Math.ceil(d.total*d.ratioTarget);
- return {weighted:d.weighted,gap:Math.max(0,SCORE_GOAL-d.weighted),monthly:d.monthlyLeadCount,leadGap:Math.max(0,LEAD_MIN-d.monthlyLeadCount),projected:d.projectedLeadCount,ratioGoal,ratioTarget:d.ratioTarget,ratioGap:Math.max(0,ratioGoal-d.projectedLeadCount),active:d.activePartnerCount,activeGap:Math.max(0,ACTIVE_GOAL-d.activePartnerCount),counts:d.counts,target:d.target,sourceStamp:d.sourceStamp,parts:[{label:'Tier growth',points:d.tierPoints,max:50,key:'tier'},{label:'Active agent-to-lead ratio',points:d.ratioPoints,max:30,key:'leads'},{label:'Active agent count',points:d.activePoints,max:20,key:'active'}]};
+ return {leadLabel:d.leadLabel||'last full month',weighted:d.weighted,gap:Math.max(0,SCORE_GOAL-d.weighted),monthly:d.monthlyLeadCount,leadGap:Math.max(0,LEAD_MIN-d.monthlyLeadCount),projected:d.projectedLeadCount,ratioGoal,ratioTarget:d.ratioTarget,ratioGap:Math.max(0,ratioGoal-d.projectedLeadCount),active:d.activePartnerCount,activeGap:Math.max(0,ACTIVE_GOAL-d.activePartnerCount),counts:d.counts,target:d.target,sourceStamp:d.sourceStamp,parts:[{label:'Tier growth',points:d.tierPoints,max:50,key:'tier'},{label:'Active agent-to-lead ratio',points:d.ratioPoints,max:30,key:'leads'},{label:'Active agent count',points:d.activePoints,max:20,key:'active'}]};
 }
 function backToRM(){scoreDetailKey=null;accountSearch='';root.hidden=true;items=[];shared=null;bar.replaceChildren();body.replaceChildren();setStatus('');epoch++}
 function openScoreSource(key){backToRM();if(typeof window.switchTab==='function')window.switchTab('scorecard');if(key&&typeof window.rmV429OpenScoreDetail==='function')window.rmV429OpenScoreDetail(key)}
@@ -212,11 +212,11 @@ function paintScore(){
  const summary=E('div');summary.className='dhScoreSummary';const total=E('div'),metrics=E('div');metrics.className='dhOverview';
  if(!score){
   const val=btn('Pending',()=>scoreDrilldown('tier'));val.className='dhScoreValue dhScoreTotal';total.append(E('small','Weighted score · 80% goal'),val,E('small',scoreRefreshing?'Refreshing source…':'Source reconciliation required'));
-  metrics.append(scoreMetric('Monthly referrals','100 minimum','Count not verified',()=>scoreDrilldown('leads')),scoreMetric('Referral projection','Pending','Full ratio target awaits roster',()=>scoreDrilldown('leads')),scoreMetric('Active roster','200 target','Count not verified',()=>scoreDrilldown('active')));
+  metrics.append(scoreMetric('Monthly referrals','Pending','Count not verified',()=>scoreDrilldown('leads')),scoreMetric('Referral projection','Pending','Full ratio target awaits roster',()=>scoreDrilldown('leads')),scoreMetric('Active roster','200 target','Count not verified',()=>scoreDrilldown('active')));
   if(audit&&Number.isFinite(audit.reported)&&Number.isFinite(audit.matched))total.append(E('small','Power BI '+audit.reported+' · linked '+audit.matched));
  }else{
   const val=btn(score.weighted.toFixed(1)+' / 100',()=>scoreDrilldown('tier'));val.className='dhScoreValue dhScoreTotal';total.append(E('small','Weighted score · 80% goal'),val,scoreTrack(score.weighted,100,score.gap===0),E('small',score.gap>0?score.gap.toFixed(1)+' estimated points to goal':'Estimated target reached'));
-  metrics.append(scoreMetric('Referred leads MTD',score.monthly+' / '+LEAD_MIN,score.leadGap+' to monthly minimum',()=>scoreDrilldown('leads')),scoreMetric('Month-end projection',score.projected+' / '+score.ratioGoal,score.ratioGap+' to full '+score.ratioTarget.toFixed(2)+' ratio target',()=>scoreDrilldown('leads')),scoreMetric('Active Power BI agents',score.active+' / '+ACTIVE_GOAL,score.activeGap+' to active roster target',()=>scoreDrilldown('active')));
+  metrics.append(scoreMetric('Referred leads · '+score.leadLabel,String(score.monthly),'From the last Velocify upload',()=>scoreDrilldown('leads')),scoreMetric('Lead goal at full points',score.projected+' / '+score.ratioGoal,score.ratioGap+' to full '+score.ratioTarget.toFixed(2)+' ratio target',()=>scoreDrilldown('leads')),scoreMetric('Active Power BI agents',score.active+' / '+ACTIVE_GOAL,score.activeGap+' to active roster target',()=>scoreDrilldown('active')));
  }
  summary.append(total,metrics);p.append(summary);
  if(score)p.append(E('small','Portfolio estimate · referral verification pending · Source: '+(score.sourceStamp||'latest synced portfolio')+(scoreRefreshing?' · Refreshing…':'')));
@@ -566,15 +566,12 @@ function amandaWeeklyReview(){
   const count=m.days?.length;
   add('C-to-B growth · verified',m.moves,'Power BI tier migration',r=>accountName(r.agent_name)+' · '+prepDate(r.migration_date));
   add('C partners one closing from B',m.near,'Current Power BI snapshot',r=>accountName(r.agent_name)+' · LP '+(r.lp||'Unassigned'));
-  add('Referrals received',m.refs,'Distinct Velocify leads',lead);
-  add('Returning referral partners',m.returns,'Documented ≥90-day gap before new referral',r=>lead(r)+' · prior '+prepDate(r.prior)+' · '+r.gap+' days');
-  add('New meetings followed by referral',m.conversions,'Referral after held meeting within 90 days; not proof of causation',r=>lead(r)+' · meeting '+prepDate(r.meeting));
   add('Live relationship conversations',m.live,'Minimum 8 per scheduled day',act,count==null?null:count*8);
   add('Distinct Realtors reached',m.unique,'Unique live conversations across week',act);
   add('New Realtor meetings held',m.newHeld,'One per scheduled day',act,count);
   add('Break Breads held',m.breads,'One per scheduled day',act,count);
-  output.append(grid,drill,E('small','Returning partners require a verified prior referral in the one-year lookback; no earlier record is not proof of inactivity. Referral after meeting is a sequence, not attribution.'));
-  const score=scoreSnapshot(window.rmV429ScoreData);if(score)output.append(E('p','Current team scorecard: '+score.weighted.toFixed(1)+' / 100 · '+score.gap.toFixed(1)+' points to 80 · '+score.monthly+' monthly referrals · '+score.leadGap+' to 100 minimum.' ));
+  output.append(grid,drill);
+  const score=scoreSnapshot(window.rmV429ScoreData);if(score)output.append(E('p','Current team scorecard: '+score.weighted.toFixed(1)+' / 100 · '+score.gap.toFixed(1)+' points to 80.' ));
   const open=shared?.amanda_overdue;output.append(E('p',Array.isArray(open)?open.length+' currently overdue promises · review separately from weekly results.':'Overdue queue unavailable.'),btn('Review overdue commitments',()=>goTeam('dhTeamOverdue')));
  }
  date.onchange=load;attachEditor(p);void load();

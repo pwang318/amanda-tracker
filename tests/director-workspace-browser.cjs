@@ -51,12 +51,10 @@ const accounts=[
    assert.equal(await daily.getByText('Director only',{exact:true}).count(),0);
    await daily.getByRole('button',{name:'Weekly business outcomes ↗'}).click();
    await hub.getByRole('heading',{name:'Amanda · Weekly business outcomes'}).waitFor();
-   await hub.getByRole('button',{name:/Returning referral partners/}).waitFor();
-   await hub.getByRole('button',{name:/Returning referral partners/}).click();
    await hub.getByRole('button',{name:'Close',exact:true}).click();
 
    assert.equal(await hub.locator('#dhScorecard').getByText('72.5 / 100',{exact:true}).count(),1);
-   assert.equal(await hub.locator('#dhScorecard').getByText('85 / 100',{exact:true}).count(),1);
+   assert.equal(await hub.locator('#dhScorecard').getByText('85 / 100',{exact:true}).count(),0);
    assert.equal(await hub.locator('#dhScorecard').getByText('122 / 152',{exact:true}).count(),1);
    await hub.locator('#dhScorecard summary').click();
    assert.match(await hub.locator('#dhScorecard').innerText(),/400 fundings \(420 stretch\)/);
@@ -82,7 +80,7 @@ const accounts=[
    assert.match(await hub.locator('.dhPrep').textContent(),/Conversation starter/);
    await hub.getByRole('button',{name:'Cancel',exact:true}).click();
 
-   await hub.locator('.dhScoreMetric').filter({hasText:'Referred leads MTD'}).click();
+   await hub.locator('.dhScoreMetric').filter({hasText:'Referred leads · '}).click();
    assert.equal(await hub.locator('#dhScoreDetail').getByText('Lead Fixture',{exact:true}).count(),1);
    assert.equal(await hub.isVisible(),true);
    await hub.getByRole('button',{name:'Close details'}).click();
