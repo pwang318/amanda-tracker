@@ -27,5 +27,7 @@ vm.runInNewContext(fs.readFileSync('ui/rm-workspace-sections-2027.js','utf8'),ct
  assert(app.includes('activeAgents:S.data.tierPortfolio?rows.length:null'),'the scorecard counts the Power BI roster');
  assert(/directorOpen\(\)\?\(rep=>/.test(app),'leadership report needs Director sign-in');
  assert(/!\/\^\(removed\|archived\)\$\/i\.test/.test(html),'browsing does not re-archive records');
+ // Loan numbers are never read from a report or saved; a file is known by client, property, stage and date.
+ assert(!/loanNumber|TXN_LOAN/i.test(html),'no loan numbers in uploads');
  console.log('PASS December 22 audit regressions');
 })().catch(e=>{console.error(e);process.exitCode=1});

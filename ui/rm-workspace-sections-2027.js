@@ -64,7 +64,7 @@ async function loadTxn(){
     const list=snaps.map(r=>({id:tag(r.notes,'ID'),b:tag(r.notes,'BATCH'),src:tag(r.notes,'SOURCE')})).filter(x=>x.id&&x.b.startsWith(pre)&&/^RM-(CTC|CONTRACT)-\d{14}$/.test(x.b)&&x.src===src);
     const latestB=list.reduce((m,x)=>x.b>m?x.b:m,'');list.forEach(x=>{if(x.b===latestB)latestIds[ms].add(x.id);});T.latestBatch=T.latestBatch||{};T.latestBatch[ms]=latestB;});
   // Older uploads could stamp a file's Clear to Close ID onto its New Contract records. Read each one under its own stage.
-  const own={nc:new Map(),ctc:new Map()},loanId=/^loan-(.+)-(ctc|new-contract)-(\d+|undated)$/;
+  const own={nc:new Map(),ctc:new Map()},loanId=/^(?:loan|file)-(.+)-(ctc|new-contract)-(\d+|undated)$/;
   const note=(ms,id)=>{const m=loanId.exec(id);if(m&&(m[2]==='ctc')===(ms==='ctc')&&(own[ms].get(m[1])||'')<id)own[ms].set(m[1],id);};
   snaps.forEach(r=>{const id=tag(r.notes,'ID');note(/-ctc-/.test(id)?'ctc':'nc',id);});
   const ownId=(ms,id)=>{const m=loanId.exec(id);return m&&(m[2]==='ctc')!==(ms==='ctc')&&own[ms].get(m[1])||id;};
