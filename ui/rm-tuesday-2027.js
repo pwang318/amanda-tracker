@@ -57,12 +57,47 @@ function contactFor(row,overrides){
     (match&&meta(a.notes,'MATCH_KEY')===match&&(!close||!meta(a.notes,'TXN_CLOSE_DATE')||meta(a.notes,'TXN_CLOSE_DATE')===close))
   ));
 }
+// The Tuesday workbook carries no property address, so it is read from the same client's New Contract / CTC file.
+// Display only: the address never feeds the keys that match saved updates and statuses.
+async function propertySources(){
+  const since=new Date(Date.now()-150*DAY).toISOString().slice(0,10),out=[];
+  for(let offset=0;offset<20000;offset+=1000){
+    const page=await sbFetch('amanda_activities?act_type=in.(Transaction%20Snapshot,New%20Contract,Clear%20to%20Close)&act_date=gte.'+since+'&select=notes,created_at&order=created_at.desc,id.desc&limit=1000&offset='+offset);
+    if(!Array.isArray(page))break;out.push(...page);if(page.length<1000)break;
+  }
+  return out.map(a=>({client:meta(a.notes,'TXN_CLIENT'),property:meta(a.notes,'TXN_PROPERTY'),close:meta(a.notes,'TXN_CLOSE_DATE'),agent:meta(a.notes,'TXN_LISTING_AGENT'),phone:meta(a.notes,'TXN_LISTING_PHONE')})).filter(x=>x.client&&!placeholder(x.property));
+}
+const words=v=>norm(v).replace(/[^a-z0-9, ]+/g,' ');
+// "Last, First Middle" and "First Middle Last" both become last|first.
+function personKey(v){const t=words(v),p=t.split(',');if(p.length>1)return p[0].trim()+'|'+(p[1].trim().split(' ')[0]||'');const w=t.trim().split(/\s+/);return w[w.length-1]+'|'+w[0];}
+// Middle names must agree when both are given ("J" fits "Johnston").
+const middle=v=>{const t=words(v),p=t.split(',');return (p.length>1?p[1].trim().split(/\s+/).slice(1):t.trim().split(/\s+/).slice(1,-1)).join(' ');};
+const samePerson=(a,b)=>{const x=middle(a),y=middle(b);return personKey(a)===personKey(b)&&(!x||!y||x.startsWith(y)||y.startsWith(x));};
+const digits=v=>String(v||'').replace(/\D/g,'').slice(-10);
+const daysApart=(a,b)=>a&&b?Math.abs(Date.parse(String(a).slice(0,10))-Date.parse(String(b).slice(0,10)))/DAY:null;
+function propertyFor(r,sources,overrides){
+  const own=meta(r.notes,'TXN_PROPERTY');if(own)return own;
+  const client=meta(r.notes,'TXN_CLIENT'),close=meta(r.notes,'TXN_CLOSE_DATE'),agent=meta(r.notes,'TUE_CONTACT_NAME'),phone=digits(meta(r.notes,'TUE_PHONE')),tx=meta(r.notes,'TXN_KEY');
+  if(!client)return '';
+  const near=(x,n)=>{const d=daysApart(close,x);return d===null||d<=n;};
+  const typed=(overrides||[]).find(a=>meta(a.notes,'TUE_SIDE')==='PROPERTY'&&((tx&&meta(a.notes,'TXN_KEY')===tx)||(norm(meta(a.notes,'TXN_CLIENT'))===norm(client)&&near(meta(a.notes,'TXN_CLOSE_DATE'),45))));
+  if(typed)return meta(typed.notes,'TXN_PROPERTY');
+  // A returning client can have an older purchase on file, so the closing date must be close too.
+  const same=(sources||[]).filter(x=>samePerson(x.client,client)&&near(x.close,60));
+  const strong=same.filter(x=>(usableAgent(agent)&&norm(x.agent)===norm(agent))||(phone.length===10&&digits(x.phone)===phone));
+  // Newest first already; an exact name and the nearest closing date win.
+  const rank=x=>(norm(x.client)===norm(client)?0:1000)+(daysApart(close,x.close)??500);
+  if(strong.length)return strong.slice().sort((a,b)=>rank(a)-rank(b))[0].property;
+  const exact=same.filter(x=>norm(x.client)===norm(client)&&x.close&&close);
+  return new Set(exact.map(x=>norm(x.property))).size===1?exact[0].property:'';
+}
 async function state(){
   const w=weekStart(),we=weekEnd(w);
-  const [acts,classes,overrides]=await Promise.all([
+  const [acts,classes,overrides,sources]=await Promise.all([
     sbFetch('amanda_activities?act_date=gte.'+w+'&act_date=lte.'+we+'&select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&order=created_at.desc&limit=9000'),
     sbFetch('amanda_activities?act_type=eq.Tuesday%20Contact%20Classification&select=id,agent_name,act_type,act_date,outcome,notes,created_at&order=created_at.desc&limit=5000'),
-    contactOverrides()
+    contactOverrides(),
+    propertySources().catch(e=>{console.warn('Property addresses could not be read',e);return null;})
   ]);
   if(!Array.isArray(acts)||!Array.isArray(classes))throw new Error('Tuesday call data could not be read');
   const snaps=acts.filter(a=>a.act_type===SNAP&&/\[TUE_SPLIT_V310\]/.test(String(a.notes||'')));
@@ -76,13 +111,14 @@ async function state(){
     for(const field of ['TUE_CONTACT_NAME','TUE_PHONE','TUE_EMAIL'])notes=replaceTag(notes,field,meta(override.notes,field));
     return {...r,notes,_manualContactAt:override.created_at||''};
   });
+  const properties={};rows.forEach(r=>{properties[rowClassKey(r)]=propertyFor(r,sources,overrides)});
   const cm={},classTimes={};classes.forEach(a=>{
     if(meta(a.notes,'TUE_SIDE')!=='LISTING')return;
     const v=meta(a.notes,'TUE_CLASS'),k=classRecordKey(a),mk=classRecordMatchKey(a);
     if(k&&!cm[k]){cm[k]=v;classTimes[k]=a.created_at||''}
     if(mk&&!cm[mk]){cm[mk]=v;classTimes[mk]=a.created_at||''}
   });
-  return{w,batch,rows,rawCount:rawRows.length,hiddenDupes:Math.max(0,rawRows.length-rows.length),logs:acts.filter(a=>a.act_type===LOG),classes:cm,classTimes};
+  return{w,batch,rows,properties,addressesRead:!!sources,rawCount:rawRows.length,hiddenDupes:Math.max(0,rawRows.length-rows.length),logs:acts.filter(a=>a.act_type===LOG),classes:cm,classTimes};
 }
 function listingClass(r,S){
   const key=rowClassKey(r),mk=rowMatchKey(r),explicit=S.classes[key]||S.classes[mk]||'',name=meta(r.notes,'TUE_CONTACT_NAME');
@@ -108,7 +144,7 @@ function compute(S){
     const key=rowClassKey(r),name=meta(r.notes,'TUE_CONTACT_NAME'),explicit=S.classes[key]||S.classes[rowMatchKey(r)]||'',cls=listingClass(r,S);
     const issue=cls==='CONTACT_ISSUE'||(cls==='CALL_REQUIRED'&&!usableAgent(name));if(issue)issues++;else due++;
     const ph=meta(r.notes,'TUE_PHONE'),em=meta(r.notes,'TUE_EMAIL');
-    return {key,name:usableAgent(name)?name:'',display:rmV312DisplayName(name)||'Listing contact missing',client:rmV312DisplayName(meta(r.notes,'TXN_CLIENT')),property:meta(r.notes,'TXN_PROPERTY'),close:meta(r.notes,'TXN_CLOSE_DATE'),
+    return {key,name:usableAgent(name)?name:'',display:rmV312DisplayName(name)||'Listing contact missing',client:rmV312DisplayName(meta(r.notes,'TXN_CLIENT')),property:(S.properties&&S.properties[key])||meta(r.notes,'TXN_PROPERTY'),addressesRead:S.addressesRead!==false,close:meta(r.notes,'TXN_CLOSE_DATE'),
       milestone:meta(r.notes,'TXN_MILESTONE'),lp:rmV312DisplayName(lpShort(meta(r.notes,'LP_OWNER'))),phone:ph,email:em,cls,saved:!!explicit,status:issue?'Needs review':'Due Tuesday',needsContact:!usableAgent(name)||(!ph&&!em),missingName:!usableAgent(name)};});
   const complete=displayRows.filter(r=>!noCall(listingClass(r,S))&&done(r,S)).length,cleared=displayRows.filter(r=>noCall(listingClass(r,S))).length;
   return {week:S.w,batch:S.batch,open,due,issues,complete,cleared,total:displayRows.length,hiddenDupes:S.hiddenDupes};
@@ -163,6 +199,14 @@ async function saveContact(key,name,phone,email){
   if(!Array.isArray(checkClass)||!checkClass.some(a=>String(a.id)===String(classId)&&meta(a.notes,'TUE_CLASS')===cls))throw new Error('Listing agent saved, but its call status did not persist.');
   after();
 }
+async function saveProperty(key,address){
+  const row=rowFor(key);if(!row)throw new Error('This file is no longer in the Tuesday list. Refresh and try again.');
+  address=clean(address,200).replace(/\[/g,' ').trim();if(placeholder(address))throw new Error('Enter the property address.');
+  const notes=tag('TUE_SIDE','PROPERTY')+tag('TXN_KEY',meta(row.notes,'TXN_KEY'))+tag('TXN_CLIENT',meta(row.notes,'TXN_CLIENT'))+tag('TXN_CLOSE_DATE',meta(row.notes,'TXN_CLOSE_DATE'))+tag('TXN_PROPERTY',address)+' Property address added for Tuesday calls.';
+  const saved=await sbFetch('amanda_activities',{method:'POST',body:JSON.stringify({agent_name:meta(row.notes,'TUE_CONTACT_NAME')||meta(row.notes,'TXN_CLIENT'),act_type:CONTACT,act_date:today(),outcome:'Updated',notes,follow_up_date:null})});
+  if(!Array.isArray(saved)||!saved[0]||!saved[0].id)throw new Error('The address was not saved.');
+  after();
+}
 function after(){VM=null;try{if(typeof root.v350RefreshBoard==='function')root.v350RefreshBoard()}catch(e){}try{root.dispatchEvent(new Event('rm-tuesday-updated'));}catch(e){}}
 
 /* ---------- Today's Work card ---------- */
@@ -176,15 +220,16 @@ function rowHtml(x){
   // A row is only when, who and the phone number. Email, file details and call status show once the row is opened.
   const review=x.status==='Needs review';
   let h='<div class="tue-row'+(review?' issue':'')+'" data-tuekey="'+k+'"><div class="tue-close">'+esc2(x.close?shortDay(x.close):'—')+'</div>'+
-    '<div class="tue-who"><b>'+esc2(x.display)+'</b><div class="tue-sub">'+esc2(x.client)+'</div></div>'+
+    '<div class="tue-who"><b>'+esc2(x.display)+'</b>'+(x.property?'<div class="tue-prop">'+esc2(x.property)+'</div>':x.addressesRead?'<div><button class="lnk tue-add" type="button" data-tueaction="property" data-key="'+k+'">+ Add property address</button></div>':'<div class="tue-sub">Address could not load</div>')+'<div class="tue-sub">'+esc2(x.client)+'</div></div>'+
     '<div class="tue-contact">'+tel+'</div>'+
     '<div class="tue-act">'+
     (x.needsContact?'<button class="btn ghost sm" type="button" data-tueaction="contact" data-key="'+k+'">'+(x.missingName?'+ Add listing agent':'+ Add contact info')+'</button>':'')+
     (x.missingName?'':'<button class="btn ghost sm" type="button" data-tueaction="update" data-key="'+k+'">Log update</button>')+'</div>';
-  const info=[x.property,x.milestone,x.lp?'LP: '+x.lp:''].filter(Boolean).map(esc2).concat(x.email?['<a href="mailto:'+esc2(x.email)+'">'+esc2(x.email)+'</a>']:[]).join(' · ');
+  const info=[x.milestone,x.lp?'LP: '+x.lp:''].filter(Boolean).map(esc2).concat(x.email?['<a href="mailto:'+esc2(x.email)+'">'+esc2(x.email)+'</a>']:[]).join(' · ');
   const extra='<div class="full tue-extra"><span>'+info+'</span><label>Call status<select data-tuestatus="'+k+'">'+CLASSES.map(c=>'<option value="'+c[0]+'"'+(c[0]===x.cls?' selected':'')+'>'+c[1]+'</option>').join('')+'</select></label></div>';
   if(opened==='update'||UI.mode&&opened){}
   if(UI.open===x.key&&UI.mode==='update')h+='<div class="tue-form">'+extra+'<label>Contact outcome<select data-tuef="outcome">'+OUTCOMES.map(o=>'<option>'+o+'</option>').join('')+'</select></label><label>Update<select data-tuef="kind">'+KINDS.map(o=>'<option>'+o+'</option>').join('')+'</select></label><label>Follow-up<input type="date" data-tuef="followup"></label><label class="full">Notes<textarea rows="2" data-tuef="notes" placeholder="What you communicated or learned"></textarea></label><div class="full row"><button class="btn sm" type="button" data-tueaction="saveupdate" data-key="'+k+'">Save listing update</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
+  if(UI.open===x.key&&UI.mode==='property')h+='<div class="tue-form"><label class="full">Property address<input data-tuef="property" autocomplete="off"></label><div class="full row"><button class="btn sm" type="button" data-tueaction="saveproperty" data-key="'+k+'">Save address</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
   if(UI.open===x.key&&UI.mode==='contact')h+='<div class="tue-form">'+extra+'<label class="full">Listing agent name<input data-tuef="name" value="'+esc2(x.name)+'" autocomplete="name"></label><label>Phone<input type="tel" data-tuef="phone" value="'+esc2(x.phone)+'"></label><label>Email<input type="email" data-tuef="email" value="'+esc2(x.email)+'"></label><div class="full row"><button class="btn sm" type="button" data-tueaction="savecontact" data-key="'+k+'">Save listing agent</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
   return h+'</div>';
 }
@@ -213,13 +258,14 @@ document.addEventListener('click',async e=>{
   if(a==='reload')return refresh(true);
   if(a==='export'){try{await root.rmV318ExportCalls();}catch(err){}return;}
   if(a==='cancel'){UI.open=null;UI.mode=null;return paint(true);}
-  if(a==='update'||a==='contact'){UI.open=key;UI.mode=a;UI.err[key]='';paint(true);const f=document.querySelector('#rm27Tuesday [data-tuekey="'+CSS.escape(key)+'"] [data-tuef]');if(f)f.focus();return;}
+  if(a==='update'||a==='contact'||a==='property'){UI.open=key;UI.mode=a;UI.err[key]='';paint(true);const f=document.querySelector('#rm27Tuesday [data-tuekey="'+CSS.escape(key)+'"] [data-tuef]');if(f)f.focus();return;}
   const box=b.closest('[data-tuekey]'),val=n=>{const el=box.querySelector('[data-tuef="'+n+'"]');return el?el.value:'';};
   b.disabled=true;const old=b.textContent;b.textContent='Saving…';
   try{
     if(a==='saveupdate')await saveUpdate(key,{outcome:val('outcome'),kind:val('kind'),followup:val('followup'),notes:val('notes')});
     if(a==='savecontact')await saveContact(key,val('name'),val('phone'),val('email'));
-    UI.open=null;UI.mode=null;try{root.toast&&root.toast(a==='saveupdate'?'Listing update saved.':'Listing agent saved for this file.','success',3000);}catch(_){}
+    if(a==='saveproperty')await saveProperty(key,val('property'));
+    UI.open=null;UI.mode=null;try{root.toast&&root.toast(a==='saveupdate'?'Listing update saved.':a==='saveproperty'?'Address saved.':'Listing agent saved for this file.','success',3000);}catch(_){}
     await load(true).catch(()=>{});paint(true);
   }catch(err){UI.err[key]=err.message||'Could not save.';const s=box.querySelector('[data-tueerr]');if(s)s.textContent=UI.err[key];b.disabled=false;b.textContent=old;}
 });
@@ -238,5 +284,5 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 // Listing-agent updates count toward the day from Tuesday on, until each one is done.
 function dueToday(){if(!VM||VM.error||!VM.open)return 0;const w=new Date(today()+'T12:00:00Z').getUTCDay();return w>=2&&w<=5&&weekStart(today())===VM.week?VM.due:0;}
 root.RM27Tuesday={load,dueToday,refresh,compute,saveUpdate,saveStatus,saveContact,html,
-  _test:{drafting,paint,get VM(){return VM;}},rules:{state:()=>state(),compute,rowClassKey,rowMatchKey,listingClass,done,weekStart}};
+  _test:{drafting,paint,get VM(){return VM;}},rules:{state:()=>state(),propertyFor,compute,rowClassKey,rowMatchKey,listingClass,done,weekStart}};
 })(window);
