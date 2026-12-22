@@ -188,26 +188,13 @@ function rowHtml(x){
   if(UI.open===x.key&&UI.mode==='contact')h+='<div class="tue-form">'+extra+'<label class="full">Listing agent name<input data-tuef="name" value="'+esc2(x.name)+'" autocomplete="name"></label><label>Phone<input type="tel" data-tuef="phone" value="'+esc2(x.phone)+'"></label><label>Email<input type="email" data-tuef="email" value="'+esc2(x.email)+'"></label><div class="full row"><button class="btn sm" type="button" data-tueaction="savecontact" data-key="'+k+'">Save listing agent</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
   return h+'</div>';
 }
-// Up front: files closing within 10 days (or with no date) and any missing a contact. The rest wait under one line.
-function split(open){
-  const lim=lastDay();
-  const now=open.filter(x=>x.status==='Needs review'||!x.close||String(x.close).slice(0,10)<=lim);
-  return {now,later:open.filter(x=>!now.includes(x))};
-}
-function listHtml(open){
-  const g=split(open);if(!g.now.length)return g.later.map(rowHtml).join('');
-  const show=UI.later||g.later.some(x=>x.key===UI.open);
-  return g.now.map(rowHtml).join('')+(g.later.length?'<details class="tue-later"'+(show?' open':'')+'><summary>'+g.later.length+' more closing after '+esc2(shortDay(lastDay()))+'</summary>'+g.later.map(rowHtml).join('')+'</details>':'');
-}
-const lastDay=()=>{const d=new Date(today()+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+10);return d.toISOString().slice(0,10);};
-document.addEventListener('toggle',e=>{if(e.target.matches&&e.target.matches('#rm27Tuesday .tue-later'))UI.later=e.target.open;},true);
 function cardBody(vm){
   if(!vm)return '<p class="muted">Loading Tuesday listing-agent calls…</p>';
   if(vm.error)return '<p class="err">Tuesday Updates could not load — '+esc2(vm.error)+'. <button class="lnk" type="button" data-tueaction="reload">Try again</button></p>';
   if(!vm.batch)return '<p class="muted">No Tuesday call plan has been uploaded for the week of '+esc2(day(vm.week))+'.</p>';
   const person=rmCoveragePerson();
   return '<div class="tue-head"><span class="muted sm">Week of '+esc2(day(vm.week))+' · '+vm.complete+' done · '+vm.cleared+' no call needed</span><span class="row">'+(typeof root.rmV318ExportCalls==='function'?'<button class="btn ghost sm" type="button" data-tueaction="export">Export RM calls</button>':'')+(person==='Nyny'||root.RM2027&&root.RM2027.state.scope==='team'?'<label class="sm">Working as <select data-tueperson><option'+(person==='Amanda'?' selected':'')+'>Amanda</option><option'+(person==='Nyny'?' selected':'')+'>Nyny</option></select></label>':'')+'</span></div>'+
-    (vm.open.length?listHtml(vm.open):'<p class="muted">Every listing-agent update for this week is done ✓</p>');
+    (vm.open.length?vm.open.map(rowHtml).join(''):'<p class="muted">Every listing-agent update for this week is done ✓</p>');
 }
 function html(){
   const vm=VM;const n=vm&&!vm.error?vm.open.length:0;
