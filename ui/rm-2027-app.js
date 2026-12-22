@@ -893,7 +893,7 @@ const TODAY_SECTIONS=[
 function portfolioRows(scope){const rows=S.data.tierPortfolio||[];return (scope||S.goalScope||'team')==='team'?rows:rows.filter(r=>r.owner===(scope||S.goalScope));}
 function pipeMap(){const m=new Map();((S.data.pipeline||{}).agents||[]).forEach(a=>m.set(a.agent_key,a));return m;}
 function goalsRows(){return S.data.tierGoals&&S.data.tierGoals.length?S.data.tierGoals:null;}
-function selMonth(){return S.goalMonth||(todayISO()<'2027-01-01'?'2027-01-01':monthStart(todayISO()));}
+function selMonth(){return S.goalMonth||monthStart(todayISO());}
 function nextFor(agentKey){const a=S.openActions.find(x=>x.agent_key===agentKey&&x.kind!=='director_request');return a?{text:L.relabel(a.title),due:a.due_date,owner:a.owner}:null;}
 function oppNext(o){const n=nextFor(o.row.agent_key);if(n)return n;const p=o.pipe||{};
   const text=o.type==='promote_contract'?'Support the pending closing with the agent and LP':o.type==='at_risk'?'Plan the next file before closings age out':o.type==='preapproved'?'Help the preapproved buyers get under contract':'Ask for the next referral that completes the move';
