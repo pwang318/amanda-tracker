@@ -198,7 +198,7 @@ async function setup(page){
    const nav=mobile.locator('#rm27Nav');
    await nav.waitFor({state:'visible'});
    const layout=await nav.evaluate(el=>({w:el.clientWidth,sw:el.scrollWidth,vw:innerWidth,items:[...el.querySelectorAll('[data-rm27tab]')].map(n=>({key:n.dataset.rm27tab,right:n.getBoundingClientRect().right,height:n.getBoundingClientRect().height}))}));
-   assert.deepEqual(layout.items.map(n=>n.key),['today','portfolio','transactions','scorecard','activity','datahub'],'Exactly six primary sections');
+   assert.deepEqual(layout.items.map(n=>n.key),['today','portfolio','transactions','scorecard','activity'],'Exactly five primary sections');
    assert(layout.sw<=layout.w+2&&layout.items.every(n=>n.right<=layout.vw+2&&n.height>=44),'Primary tabs fit on '+width+'px phone: '+JSON.stringify(layout));
    for(const [area,route,selector] of [['today','log','#rmSimpleLog'],['scorecard','standard','#rmCorePortfolio']]){
     await nav.locator('[data-rm27tab="'+area+'"]').tap();

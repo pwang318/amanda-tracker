@@ -1,4 +1,4 @@
-/* RM 2027 sections: Transactions · Activity History · Data Hub.
+/* RM 2027 sections: Transactions (with upload history) · Activity History.
  * Built on the tracker's existing records — no new tables:
  *  - Transactions read the same amanda_activities rows the Excel importer writes
  *    (New Contract / Clear to Close triggers, one per agent side, tagged [TXN_ID]/[TXN_ROLE])
@@ -7,7 +7,7 @@
  *    checks, merge rules and feedback-preserving re-imports are unchanged.
  *  - Each outreach save is an amanda_activities row under the agent's name, so it is also
  *    the agent's relationship history and the day's activity — entered once.
- * Exposes window.RM27Sections = {transactions, activity, datahub} — each returns HTML (async). */
+ * Exposes window.RM27Sections = {transactions, activity} — each returns HTML (async). */
 (function(){
 'use strict';
 if(typeof document==='undefined')return;
@@ -223,7 +223,7 @@ async function vTransactions(){
   if(T.autoOpen){T.autoOpen=false;const m=filtered();if(m.length)T.open.add(m[0].key);}
   return '<section class="hero slim"><div><h2>Transactions</h2><p class="sub">Record agent outreach and copy your WhatsApp update.</p></div></section>'+
     '<div id="rm27TxCounts">'+countsHtml()+'</div><div id="rm27TxDropped">'+droppedHtml()+'</div>'+
-    '<div class="card tx-upload"><h3 class="sec">Upload a report</h3><div id="rm27TxUpload"></div><details class="tx-hist" id="rm27TxManual"><summary>Add a file that is not on the report</summary>'+manualForm()+'</details></div>'+
+    '<div class="card tx-upload"><h3 class="sec">Upload a report</h3><div id="rm27TxUpload"></div><details class="tx-hist" id="rm27TxManual"><summary>Add a file that is not on the report</summary>'+manualForm()+'</details><details class="tx-hist" data-txuploads><summary>Recent uploads</summary><div class="rm27-detail-body"><p class="muted">Loading…</p></div></details></div>'+
     '<div class="card"><div class="filters tx-filters"><input type="search" data-txq placeholder="Search client, property or agent" value="'+esc(T.q)+'" aria-label="Search transactions">'+
     '<select data-txsel="filter" aria-label="Status">'+[['open','Open outreach'],['follow','Follow-ups open'],['done','Completed'],['stale','Not reached · no longer on latest report'],['all','All (last 200 days)'],['removed','Removed files']].map(([v,l])=>'<option value="'+v+'"'+(T.filter===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'+
     '<select data-txsel="type" aria-label="Type">'+[['all','New Contracts and CTCs'],['nc','New Contracts'],['ctc','Clear to Close']].map(([v,l])=>'<option value="'+v+'"'+(T.type===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
@@ -353,8 +353,7 @@ async function vActivity(){
   const t=todayISO();A.from=A.from||t;A.to=A.to||t;
   try{await loadActivity();}catch(e){A.err=e.message;}
   if(A.err)return '<section class="hero slim"><div><h2>Activity History</h2></div></section><p class="err">Activity could not load — '+esc(A.err)+'. <button class="lnk" data-actreload>Try again</button></p>';
-  const q=norm(A.q),rows=A.rows.filter(r=>!q||norm([r.agent_name,r.act_type,r.outcome,cleanNote(r.notes)].join(' ')).includes(q));
-  const c=summary(A.rows),days=Math.max(1,Math.round((new Date(A.to)-new Date(A.from))/864e5)+1),single=A.from===A.to;
+  const c=summary(A.rows),days=Math.max(1,Math.round((new Date(A.to)-new Date(A.from))/864e5)+1);
   const pm=A.extra&&A.extra.prosp?A.extra.prosp.filter(x=>!x.rm||x.rm===EMP).reduce((a,x)=>a+Number(x.minutes||0),0):null;
   const commits=A.extra&&A.extra.commit?A.extra.commit.length:null;
   const tile=(n,l,sub)=>'<div class="tile static"><b>'+n+'</b><span>'+l+'</span>'+(sub?'<span class="muted sm">'+sub+'</span>':'')+'</div>';
@@ -363,18 +362,16 @@ async function vActivity(){
   if(window.RM2027&&window.RM2027.state&&!window.RM2027.state.loaded)await window.RM2027.load();
   for(let d=A.from;d<=A.to;d=addDays(d,1)){const f=window.RM2027?.availability?.(d);if(f==null){goalsKnown=false;break;}goalCold+=Math.ceil(25*f);goalMin+=Math.round(60*f);}
   const target=n=>goalsKnown?' / '+n:'';
-  return '<section class="hero slim"><div><h2>Activity History</h2><p class="sub">Review logged calls, meetings and follow-ups by date.</p></div></section>'+
-   '<div class="card"><div class="filters act-filters"><button class="btn ghost sm" data-actday="-1" aria-label="Previous day">‹</button><label>From <input type="date" data-actf="from" value="'+A.from+'" max="'+t+'"></label><label>To <input type="date" data-actf="to" value="'+A.to+'" max="'+t+'"></label><button class="btn ghost sm" data-actday="1" aria-label="Next day"'+(A.to>=t?' disabled':'')+'>›</button><button class="btn ghost sm" data-actday="0">Today</button><input type="search" data-actq placeholder="Search agent, type or note" value="'+esc(A.q)+'" aria-label="Search activity"></div></div>'+
+  return '<section class="hero slim"><div><h2>Activity History</h2><p class="sub">Call, meeting and follow-up totals by date. Open a Realtor to see their full history.</p></div></section>'+
+   '<div class="card"><div class="filters act-filters"><button class="btn ghost sm" data-actday="-1" aria-label="Previous day">‹</button><label>From <input type="date" data-actf="from" value="'+A.from+'" max="'+t+'"></label><label>To <input type="date" data-actf="to" value="'+A.to+'" max="'+t+'"></label><button class="btn ghost sm" data-actday="1" aria-label="Next day"'+(A.to>=t?' disabled':'')+'>›</button><button class="btn ghost sm" data-actday="0">Today</button></div></div>'+
    '<div class="card activity-summary"><h3 class="sec">Contact results</h3><div class="grid4">'+tile(c.live,'Live conversations')+tile(c.voicemail,'Voicemails')+tile(c.attempt,'No answer / text only')+tile(c.live+c.voicemail+c.attempt,'Total call attempts','live + voicemail + no answer')+'</div>'+
    '</div><details class="card"><summary>Work completed and prospecting</summary><div class="grid4">'+tile(c.newRealtor,'New Realtor outreach')+tile(c.react,'Reactivation outreach')+tile(c.txn,'Transaction outreach')+tile(c.follow,'Follow-ups completed')+tile(c.mtgSched,'Meetings scheduled')+tile(c.mtgDone,'Meetings completed')+
      tile(c.cold+target(goalCold),'Cold-call attempts',goalsKnown?'Adjusted working-day goal':'Goal unavailable')+tile(pm==null?'—':pm+target(goalMin),'Prospecting minutes',goalsKnown?'Adjusted working-day goal':'Goal unavailable')+'</div></details>'+
-   (commits!=null?'<p class="muted sm">Outstanding commitments right now: <b>'+commits+'</b> <button class="lnk" data-go27="today">Open Today\'s Work</button></p>':'')+
-   '<div class="card"><h3>'+rows.length+' activit'+(rows.length===1?'y':'ies')+(single?' on '+esc(fmtD(A.from)):' from '+esc(fmtD(A.from))+' to '+esc(fmtD(A.to)))+'</h3>'+
-   (rows.length?'<div class="tw"><table><thead><tr><th>Date</th><th>Realtor</th><th>Activity</th><th>Result</th><th>Notes</th></tr></thead><tbody>'+rows.slice(0,500).map(r=>'<tr class="click" data-txprofile="'+esc(r.agent_name)+'"><td>'+esc(fmtD(r.act_date))+'<br><span class="muted sm">'+esc(fmtT(r.created_at).split(', ').pop())+'</span></td><td>'+esc(proper(r.agent_name))+'</td><td>'+esc(r.act_type)+'</td><td>'+esc(r.outcome||'—')+'</td><td class="note">'+esc(cleanNote(r.notes).slice(0,220))+'</td></tr>').join('')+'</tbody></table></div>'+(rows.length>500?'<p class="muted sm">Showing the first 500. Narrow the dates or search.</p>':''):'<p class="muted">Nothing logged'+(q?' matching your search':'')+'.</p>')+'</div>';
+   (commits!=null?'<p class="muted sm">Outstanding commitments right now: <b>'+commits+'</b> <button class="lnk" data-go27="today">Open Today\'s Work</button></p>':'');
 }
 
-/* ================= Data Hub ================= */
-async function vDataHub(){
+/* ================= Recent uploads (loads when opened on Transactions) ================= */
+async function recentUploads(){
   const [pbi,batches]=await Promise.allSettled([
     api('powerbi_import_log?select=imported_at,source_app,rows_processed,errors&order=imported_at.desc&limit=5'),
     all('amanda_activities?act_type=eq.Transaction%20Snapshot&act_date=gte.'+addDays(todayISO(),-120)+'&select=notes,created_at&order=id.asc')
@@ -387,9 +384,7 @@ async function vDataHub(){
     const list=[...by.values()].sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,10);
     txHtml=list.length?'<div class="tw"><table><thead><tr><th>Uploaded</th><th>Report</th><th>Transactions in file</th></tr></thead><tbody>'+list.map(x=>'<tr><td>'+esc(fmtT(x.at))+'</td><td>'+esc(x.kind)+'</td><td>'+x.n+'</td></tr>').join('')+'</tbody></table></div><p class="muted sm">Duplicate rows skipped and new outreach created are shown on screen right after each upload.</p>':'<p class="muted">No transaction uploads in the last 120 days.</p>';}
   else txHtml='<p class="err">Unavailable — '+esc(batches.reason&&batches.reason.message)+'</p>';
-  return '<section class="hero slim"><div><h2>Data Hub</h2><p class="sub">Upload transaction reports and review data history.</p></div></section>'+
-   '<div class="card"><h3>Transaction reports</h3><p class="muted sm">Same upload as the Transactions section: preview first, duplicates are skipped and saved feedback is kept.</p><div class="row"><button class="btn sm" data-hubup="new">Upload New Contracts</button><button class="btn sm" data-hubup="ctc">Upload Clear to Close</button></div><h3 style="margin-top:14px">Recent transaction uploads</h3>'+txHtml+'</div>'+
-   '<div class="card"><h3>Power BI (production, referrals, tiers)</h3>'+pbiHtml+'</div>';
+  return '<h4>New Contract and CTC reports</h4>'+txHtml+'<h4>Power BI</h4>'+pbiHtml;
 }
 
 /* ================= events ================= */
@@ -406,7 +401,6 @@ document.addEventListener('click',async e=>{
   if(t.closest('[data-actreload]')){A.rows=null;rerenderSelf('activity');return;}
   const ad=t.closest('[data-actday]');if(ad){const n=+ad.dataset.actday,today=todayISO();if(n===0){A.from=A.to=today;}else{const d=addDays(A.from,n);if(d>today)return;A.from=A.to=d;}A.rows=null;rerenderSelf('activity');return;}
   const g27=t.closest('[data-go27]');if(g27){window.RM2027.go(g27.dataset.go27);return;}
-  const hu=t.closest('[data-hubup]');if(hu){const k=hu.dataset.hubup;T.type=k==='ctc'?'ctc':'nc';T.filter='open';window.RM2027.go('transactions');return;}
 },true);
 document.addEventListener('submit',async e=>{
   const f=e.target;if(!f.matches||!f.matches('[data-txmanual],[data-txaddside]'))return;
@@ -426,11 +420,12 @@ document.addEventListener('input',e=>{
   const t=e.target;if(!t.closest||!t.closest('.rm27'))return;
   if(t.matches('[data-txf="feedback"]')){const f=findSide(t.dataset.txid);if(f)updateWa(f.g);setStatus(t.dataset.txid,'Typing…');queueSave(t.dataset.txid,1200);return;}
   if(t.matches('[data-txq]')){clearTimeout(qt);qt=setTimeout(()=>{T.q=t.value;T.limit=40;renderList();},200);return;}
-  if(t.matches('[data-actq]')){clearTimeout(qt);qt=setTimeout(()=>{A.q=t.value;const pos=t.selectionStart;rerenderSelf('activity');setTimeout(()=>{const i=document.querySelector('[data-actq]');if(i){i.focus();try{i.setSelectionRange(pos,pos);}catch(_){}}},30);},300);}
 });
 // Unsaved typing is flushed before the page is hidden.
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')Object.keys(T.timers).forEach(id=>queueSave(id,0));});
 
+document.addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('[data-txuploads]')||!d.open)return;
+  const b=d.querySelector('div');recentUploads().then(h=>{b.innerHTML=h;}).catch(x=>{b.innerHTML='<p class="err">Unavailable — '+esc(x.message)+'</p>';});},true);
 // The importer keeps its own duplicate checks; afterwards the cards reload from the saved records.
 (function wrapImport(){let n=0;const t=setInterval(()=>{const f=window.rmTxnDoImport;if(typeof f==='function'&&!f.__rm27){const w=async function(){const r=await f.apply(this,arguments);try{await loadTxn();renderList();}catch(e){}return r;};w.__rm27=true;window.rmTxnDoImport=w;clearInterval(t);}else if(++n>80)clearInterval(t);},250);})();
 // Old links to the separate import page now open the Transactions section.
@@ -442,7 +437,7 @@ async function openTransactionCalls(){
   const out=[];(T.groups||[]).forEach(g=>{if(!g.inLatest)return;['Buyer','Listing'].forEach(k=>{const s=g.sides[k],st=sideState(s);if(st.needed&&!st.recorded)out.push({kind:g.ms==='ctc'?'ctc':'contract',agent:proper(s.name),role:k,client:g.client,property:g.property,closeDate:g.close,id:g.id});});});
   return out;
 }
-window.RM27Sections={transactions:vTransactions,activity:vActivity,datahub:vDataHub,
+window.RM27Sections={transactions:vTransactions,activity:vActivity,
   openTransactionCalls,
   filterType:k=>{T.q='';T.type=k;T.filter='open';T.limit=40;},
   // The one place transaction calls are logged: older links and the Log form's CTC / Under Contract choices land here.

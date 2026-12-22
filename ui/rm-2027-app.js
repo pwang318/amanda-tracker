@@ -8,9 +8,9 @@ if(typeof document==='undefined')return;
 const Risk=window.RMRetentionRisk2027, Act=window.RMRetentionActions2027, L=window.RMLanguage2027||{relabel:s=>s};
 const URL_=typeof SB_URL!=='undefined'?SB_URL:'', KEY=typeof SB_KEY!=='undefined'?SB_KEY:'';
 const EMP='Amanda';
-const TABS=[['today',"Today's Work"],['portfolio','Realtor Relationships'],['transactions','Transactions'],['scorecard','Scorecard'],['activity','Activity History'],['datahub','Data Hub']];
+const TABS=[['today',"Today's Work"],['portfolio','Realtor Relationships'],['transactions','Transactions'],['scorecard','Scorecard'],['activity','Activity History']];
 // Earlier section names still work (links, saved hashes): they open the section that now contains them.
-const OLD_TAB={home:'today',daily:'today',directory:'portfolio',retention:'portfolio',reporting:'scorecard',goals:'scorecard',relationships:'portfolio'};
+const OLD_TAB={home:'today',daily:'today',directory:'portfolio',retention:'portfolio',reporting:'scorecard',goals:'scorecard',relationships:'portfolio',datahub:'transactions'};
 const VIEW=k=>'rm27'+k;
 const LEGACY_PARENT={week:'today',log:'today',tuesday:'today',learn:'today',portfolio:'portfolio',pipeline:'today',contacts:'portfolio',history:'portfolio',reconnect:'portfolio',growth:'portfolio',scorecard:'scorecard',standard:'scorecard',txnimports:'transactions'};
 const LEGACY_LABEL={log:'Log activity (all activity types)',tuesday:'Tuesday Updates',followups:'Follow-ups',learn:'Scripts + Training',portfolio:'Portfolio health',pipeline:'New Agents pipeline',contacts:'Contacts & ownership',history:'Full agent history',reconnect:'Reconnect (reactivation portfolio)',growth:'Tier history',scorecard:'My Scorecard',feed:'Activity feed',standard:'Operating standard',network:'Network activity'};
@@ -193,10 +193,10 @@ function go(k){k=OLD_TAB[k]||k;window.switchTab(VIEW(k));const r=render(k);try{h
 window.addEventListener('rm-director-locked',()=>{if(current==='scorecard')rerender();});
 async function render(k){
   k=OLD_TAB[k]||k;const host=document.querySelector('#view-'+VIEW(k)+' .rm27');if(!host)return;
-  if(!S.loaded&&!['transactions','activity','datahub'].includes(k)){host.innerHTML='<p class="muted">Loading the latest shared records…</p>';try{await load();}catch(e){host.innerHTML='<p class="err">Unable to load shared records. <button data-act="reload">Retry</button></p>';return;}}
+  if(!S.loaded&&!['transactions','activity'].includes(k)){host.innerHTML='<p class="muted">Loading the latest shared records…</p>';try{await load();}catch(e){host.innerHTML='<p class="err">Unable to load shared records. <button data-act="reload">Retry</button></p>';return;}}
   if(['portfolio','scorecard'].includes(k)&&(!S.detail||S.detailLoading)){if(!S.data.referrals)host.innerHTML='<p class="muted">Loading the latest shared records…</p>';await ensureDetail();}
   const X=window.RM27Sections||{};
-  const fn={today:vToday,scorecard:()=>vScorecard()+'<details class="card rm27-goals-in-score"'+(host.querySelector('.rm27-goals-in-score')?.open?' open':'')+'><summary>Monthly tier goals and growth</summary><div class="rm27-detail-body">'+vGoals()+'</div></details>',portfolio:vPortfolio,transactions:X.transactions,activity:X.activity,datahub:X.datahub}[k];
+  const fn={today:vToday,scorecard:()=>vScorecard()+'<details class="card rm27-goals-in-score"'+(host.querySelector('.rm27-goals-in-score')?.open?' open':'')+'><summary>Monthly tier goals and growth</summary><div class="rm27-detail-body">'+vGoals()+'</div></details>',portfolio:vPortfolio,transactions:X.transactions,activity:X.activity}[k];
   if(!fn){host.innerHTML='<p class="err">This section did not load. Refresh the page.</p>';return;}
   let out;try{out=await fn();}catch(e){out='<p class="err">This section could not load — '+esc(e.message)+'</p>';}
   host.innerHTML=out;
@@ -1182,7 +1182,7 @@ function boot(){
   if(!Risk||!Act)return console.warn('RM 2027 modules missing');
   if(!document.getElementById('view-scorecard')||typeof window.switchTab!=='function')return setTimeout(boot,300);
   buildShell();
-  const h=(location.hash||'').slice(1), start=TABS.some(t=>t[0]===h)?h:'home';
+  const h=(location.hash||'').slice(1), start=TABS.some(t=>t[0]===h)||OLD_TAB[h]?h:'home';
   go(start);
   load().then(()=>{updateBadge();});
   // Saved #director links open the PIN-protected Director Hub.
