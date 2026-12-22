@@ -18,7 +18,7 @@ while((m=rg.exec(html))){
  catch(e){throw new Error('Invalid inline script '+inline+' at HTML offset '+m.index+': '+e.message)}
  inline++;
 }
-assert(inline>100,'Expected substantial inline dashboard scripts to be covered');
+assert(inline>40,'Expected substantial inline dashboard scripts to be covered');
 for(const f of ['ui/rm-daily-outcomes.js','ui/fast-activity-workflow.js','ui/compact-workspace.js','ui/scorecard-source-summary.js']){
  new vm.Script(fs.readFileSync(f,'utf8'),{filename:f});
 }

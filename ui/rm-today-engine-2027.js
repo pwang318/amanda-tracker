@@ -141,8 +141,8 @@ async function load(force){
     const day=todayISO(),cut=plusDays(day,-365),warn=[];
     const settle=async(name,fn,fallback)=>{try{return await fn();}catch(e){warn.push(name);return fallback;}};
     const [profiles,assignments,followups,meetings,campaignActs,queue,recentActs,weeklyState,portfolio,tx,react]=await Promise.all([
-      settle('Realtor profiles',()=>pages('agent_profiles?select=agent_name,tier,powerbi_level,do_not_contact,relationship_status,relationship_type,strategic_partner_category,brokerage,lp_outreach_status,phone,email&order=agent_name.asc',1000),null),
-      settle('Ownership',()=>get('agent_assignments?select=agent_name,rm,lp&limit=5000'),null),
+      settle('Realtor profiles',()=>pages('agent_profiles?select=*&order=agent_name.asc',1000),null),
+      settle('Ownership',()=>pages('agent_assignments?select=*&order=agent_name.asc',1000),null),
       settle('Follow-ups',()=>get('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&follow_up_date=not.is.null&follow_up_date=lte.'+day+'&order=follow_up_date.asc&limit=3000'),null),
       settle('New Realtor meetings',()=>get('amanda_activities?select=agent_name,act_date,created_at,notes&act_type=eq.New%20Realtor%20Meeting&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=1500'),null),
       settle('Campaign touches',()=>get('amanda_activities?select=agent_name,act_date,act_type,outcome,notes,follow_up_date,created_at&act_type=in.(%22New%20Agent%20Follow-up%22,%224-Week%20Campaign%22)&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=5000'),null),

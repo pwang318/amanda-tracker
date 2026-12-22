@@ -14,7 +14,7 @@
  const fmt=d=>{if(!d)return '—';const x=new Date(String(d).slice(0,10)+'T12:00:00');return isNaN(x)?String(d):x.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});};
  const proper=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/(^|[\s\-'’.])([a-z])/g,(m,a,b)=>a+b.toUpperCase()).replace(/\bMc([a-z])/g,(m,a)=>'Mc'+a.toUpperCase());
  const api={
-  get:path=>sbFetch(path,{headers:{}}),
+  get:path=>sbFetch(path),
   post:(path,body)=>sbFetch(path+(path.includes('?')?'':'?select=*'),{method:'POST',prefer:'return=representation',body:JSON.stringify(body)}),
   patch:(path,body)=>sbFetch(path,{method:'PATCH',prefer:'return=representation',body:JSON.stringify(body)})
  };
@@ -34,12 +34,17 @@
    let assignments=[],profiles=[],acts=[],leads=[];
    if(ledger.length){
     const lookback=R.isoDay(new Date(Date.now()-400*86400000));
-    [assignments,profiles,acts,leads]=await Promise.all([
-     api.get('agent_assignments?select=agent_name,lp,rm,level,closed_past_year&lp=neq.__REMOVED__&limit=5000'),
-     api.get('agent_profiles?select=agent_name,lp_outreach_status,do_not_contact,relationship_status,email,phone,brokerage,personal_notes,powerbi_level,closes_past_year,total_leads_past_year,latest_lead_date,latest_close_date,last_meaningful_contact_date,next_growth_opportunity,high_potential_flag,satisfaction_rating&limit=5000'),
-     api.get('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&act_date=gte.'+lookback+'&order=act_date.desc&limit=10000'),
-     api.get('velocify_leads?select=referral_partner_name,status,date_added&date_added=gte.'+lookback+'&order=date_added.desc&limit=5000').catch(()=>[])
+    [assignments,profiles,leads]=await Promise.all([
+     api.get('agent_assignments?select=*&order=agent_name.asc&limit=1000&offset=0').then(rows=>(rows||[]).filter(a=>a.lp!=='__REMOVED__')),
+     rm470LoadAllProfiles(),
+     api.get('velocify_leads?select=referral_partner_name,status,date_added&date_added=gte.'+lookback+'&order=date_added.desc,id.desc&limit=5000').catch(()=>[])
     ]);
+    // Only these agents' history is needed: ask for every spelling on file instead of the whole team's activity.
+    const wanted=new Set(ledger.map(l=>R.canonicalKey(l.agent_name))),spell=new Set();
+    ledger.forEach(l=>[l.agent_name,proper(l.agent_name),String(l.agent_name||'').toUpperCase()].forEach(n=>n&&spell.add(n)));
+    [...assignments,...profiles].forEach(x=>{if(wanted.has(R.canonicalKey(x.agent_name)))[x.agent_name,proper(x.agent_name),x.agent_name.toUpperCase()].forEach(n=>spell.add(n));});
+    const names=[...spell],chunks=[];while(names.length)chunks.push(names.splice(0,80));
+    acts=(await Promise.all(chunks.map(c=>api.get('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&agent_name=in.('+c.map(n=>q('"'+n.replace(/"/g,'')+'"')).join(',')+')&act_date=gte.'+lookback+'&order=act_date.desc,id.desc&limit=5000')))).flat().sort((a,b)=>String(b.act_date).localeCompare(String(a.act_date)));
    }
    const by=(list,field)=>{const m=new Map();(Array.isArray(list)?list:[]).forEach(x=>{const k=R.canonicalKey(x[field]);if(!k)return;if(!m.has(k))m.set(k,[]);m.get(k).push(x);});return m;};
    const aBy=by(assignments,'agent_name'),pBy=by(profiles,'agent_name'),actBy=by(acts,'agent_name'),leadBy=by(leads,'referral_partner_name'),taskBy=by(tasks,'agent_name');
@@ -106,16 +111,16 @@
   s.textContent='#rmReactivationToday{grid-column:1/-1;border:1px solid #e8e8ed;border-radius:12px;background:#fff;padding:12px 14px;margin:2px 0 4px}'+
   '#rmReactivationToday .rx-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}#rmReactivationToday .rx-title{font-weight:800;font-size:13.5px;color:#2b2533}#rmReactivationToday .rx-sub{font-size:11.5px;color:#6e707a;margin-top:2px}'+
   '#rmReactivationToday .rx-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:10px}#rmReactivationToday .rx-tile{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid #e8e8ed;border-radius:10px;padding:8px 10px;background:#fafafb;display:flex;flex-direction:column;gap:2px;min-width:0}'+
-  '#rmReactivationToday .rx-tile:hover,#rmReactivationToday .rx-tile:focus-visible{border-color:#86749f;background:#f6f4f8;outline:2px solid #86749f;outline-offset:1px}#rmReactivationToday .rx-tile strong{font-size:19px;font-weight:800;color:#453956}#rmReactivationToday .rx-tile span{font-size:11px;font-weight:600;color:#5d5f6a;overflow-wrap:anywhere}#rmReactivationToday .rx-tile.warn strong{color:#b0452c}'+
+  '#rmReactivationToday .rx-tile:hover,#rmReactivationToday .rx-tile:focus-visible{border-color:#86749f;background:#f6f4f8;outline:2px solid #86749f;outline-offset:1px}#rmReactivationToday .rx-tile strong{font-size:19px;font-weight:800;color:#453956}#rmReactivationToday .rx-tile span{font-size:11.5px;font-weight:600;color:#5d5f6a;overflow-wrap:anywhere}#rmReactivationToday .rx-tile.warn strong{color:#b0452c}'+
   '#rmReactivationToday .rx-five{margin-top:10px;border-top:1px solid #efeff3;padding-top:8px}#rmReactivationToday .rx-five h4{margin:0 0 6px;font-size:12px;color:#3c3346;font-weight:800}#rmReactivationToday .rx-five ol{margin:0;padding:0;list-style:none;display:grid;gap:4px}'+
   '#rmReactivationToday .rx-five li button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr) auto;gap:8px;align-items:center;padding:7px 9px;border:1px solid #efeff3;border-radius:9px;font-size:12px;color:#383944}'+
-  '#rmReactivationToday .rx-five li button:hover,#rmReactivationToday .rx-five li button:focus-visible{background:#f6f4f8;border-color:#c9bfd5}#rmReactivationToday .rx-five b{font-weight:800;color:#252630}#rmReactivationToday .rx-five small{color:#6e707a;overflow-wrap:anywhere}#rmReactivationToday .rx-five em{font-style:normal;font-size:10.5px;font-weight:700;color:#66547e;white-space:nowrap}#rmReactivationToday .rx-five .done{opacity:.55}'+
+  '#rmReactivationToday .rx-five li button:hover,#rmReactivationToday .rx-five li button:focus-visible{background:#f6f4f8;border-color:#c9bfd5}#rmReactivationToday .rx-five b{font-weight:800;color:#252630}#rmReactivationToday .rx-five small{color:#6e707a;overflow-wrap:anywhere}#rmReactivationToday .rx-five em{font-style:normal;font-size:11.5px;font-weight:700;color:#66547e;white-space:nowrap}#rmReactivationToday .rx-five .done{opacity:.55}'+
   '#rmReactivationToday .rx-btn{border:1px solid #d9d3e2;background:#fff;color:#4b3f5c;border-radius:9px;padding:6px 10px;font-weight:700;font-size:11.5px;cursor:pointer;min-height:32px}'+
   '#rmReactDrawer{position:fixed;inset:0;z-index:9000;background:rgba(30,20,50,.38);display:flex;justify-content:flex-end}#rmReactDrawer .rx-panel{width:min(740px,100%);height:100%;overflow:auto;background:#fff;padding:18px 18px 40px;box-shadow:-10px 0 30px rgba(0,0,0,.15)}'+
   '#rmReactDrawer .rx-top{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:-18px;background:#fff;padding:8px 0 10px;z-index:1}#rmReactDrawer h2{font-size:17px;font-weight:800;color:#24144f;margin:0}#rmReactDrawer .rx-chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 12px}'+
-  '#rmReactDrawer .rx-chip{border:1px solid #ddd3ee;background:#fff;border-radius:999px;padding:6px 10px;font-weight:700;font-size:11px;color:#4b3a66;cursor:pointer}#rmReactDrawer .rx-chip.on{background:#66547e;color:#fff;border-color:#66547e}'+
+  '#rmReactDrawer .rx-chip{border:1px solid #ddd3ee;background:#fff;border-radius:999px;padding:6px 10px;font-weight:700;font-size:11.5px;color:#4b3a66;cursor:pointer}#rmReactDrawer .rx-chip.on{background:#66547e;color:#fff;border-color:#66547e}'+
   '#rmReactDrawer .rx-card{border:1px solid #e8e1f2;border-radius:12px;padding:12px 13px;margin-bottom:10px}#rmReactDrawer .rx-card h3{margin:0;font-size:15px;font-weight:800;color:#2b1a52;display:flex;gap:8px;align-items:center;flex-wrap:wrap}'+
-  '#rmReactDrawer .rx-badge{font-size:10px;font-weight:800;border-radius:999px;padding:3px 8px;background:#efe8fa;color:#57388c}#rmReactDrawer .rx-badge.stage{background:#e6f4f0;color:#1f5f52}'+
+  '#rmReactDrawer .rx-badge{font-size:11.5px;font-weight:800;border-radius:999px;padding:3px 8px;background:#efe8fa;color:#57388c}#rmReactDrawer .rx-badge.stage{background:#e6f4f0;color:#1f5f52}'+
   '#rmReactDrawer dl{display:grid;grid-template-columns:160px 1fr;gap:4px 10px;margin:9px 0;font-size:12px}#rmReactDrawer dt{color:#7a6d8d;font-weight:700}#rmReactDrawer dd{margin:0;color:#2e2440;overflow-wrap:anywhere}'+
   '#rmReactDrawer .rx-notes{border:1px solid #e3eee9;background:#fbfdfc;border-radius:10px;padding:9px 11px;margin:6px 0;font-size:12px;color:#2e2440}#rmReactDrawer .rx-notes p{margin:5px 0;line-height:1.45}#rmReactDrawer .rx-notes-h{font-weight:800;font-size:12px;color:#1f5f52;text-transform:uppercase;letter-spacing:.05em}'+
   '#rmReactDrawer .rx-next{background:#f4f1f8;border-radius:8px;padding:8px 10px;font-size:12.5px;color:#3a2d52;margin:6px 0}#rmReactDrawer .rx-hist{font-size:11.5px;color:#4a3f5b;margin:6px 0 0;padding-left:16px}#rmReactDrawer .rx-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}'+
@@ -177,7 +182,7 @@
   if(closes>=2||lv==='A'||lv==='B')pts.push('Ask directly whether another lender has been getting their buyers, and what would earn the next one back.');
   pts.push('Offer one concrete thing: fast pre-approval turnaround, a market update for their buyers, or co-marketing.');
   const note=String(p.personal_notes||'').trim();
-  const opener='"Hi '+first+', it\'s Amanda with the Daniel Sa Team at NFM Lending. '+(closes?'You\'ve worked with '+lp+' on some great deals and':'I')+' wanted to check in personally — how\'s business going for you right now?"';
+  const opener='"Hi '+first+', it\'s Amanda with the Daniel Sa Team at NFM Lending. '+(closes?'You\'ve worked with '+lp+' on some great deals and':'I')+' wanted to reach out personally — how\'s business going for you right now?"';
   const li=a=>'<li>'+esc(a)+'</li>';
   return '<div class="rx-notes"><div class="rx-notes-h">Outreach notes</div>'+
    '<p><b>Why you are calling:</b> '+esc(whyText)+'</p>'+
@@ -201,7 +206,7 @@
   '<dt>Conversations since move</dt><dd>'+r.stage.meaningful+' meaningful'+(r.stage.lastMeaningful?' · last '+fmt(r.stage.lastMeaningful):'')+(r.priorMeaningful?' · '+r.priorMeaningful+' before the move':'')+'</dd>'+
   '<dt>Follow-up date</dt><dd>'+fmt(r.followUp)+'</dd></dl>'+outreachNotes(r)+
   '<div class="rx-next"><b>Next required action:</b> '+esc(r.next)+'</div>'+
-  (hist?'<details><summary style="font-size:11.5px;cursor:pointer">Previous conversation history</summary><ul class="rx-hist">'+hist+'</ul></details>':'<div class="rx-sub" style="font-size:11px;color:#7a6d8d">No logged conversations with Amanda in the last year.</div>')+
+  (hist?'<details><summary style="font-size:11.5px;cursor:pointer">Previous conversation history</summary><ul class="rx-hist">'+hist+'</ul></details>':'<div class="rx-sub" style="font-size:11.5px;color:#7a6d8d">No logged conversations with Amanda in the last year.</div>')+
   '<div class="rx-actions">'+
    '<a href="'+(digits?'tel:'+esc(digits):'#')+'"'+(digits?'':' aria-disabled="true"')+'>Call</a>'+
    '<a href="'+(digits?'sms:'+esc(digits):'#')+'"'+(digits?'':' aria-disabled="true"')+'>Text</a>'+

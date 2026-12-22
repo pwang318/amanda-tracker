@@ -25,7 +25,7 @@ const rmV312DisplayName=value=>String(value||'').trim().replace(/\s+/g,' ').spli
 
 const meta=(s,k)=>{const m=String(s||'').match(new RegExp('\\['+k+':([^\\]]*)\\]','i'));return m?String(m[1]||'').trim():''};
 const tag=(k,v)=>{v=clean(v,220);return v?'['+k+':'+v+']':''};
-const weekStart=v=>{const d=new Date((v||new Date().toISOString().slice(0,10))+'T12:00:00');if(isNaN(d))return'';d.setDate(d.getDate()+(d.getDay()===0?-6:1-d.getDay()));return d.toISOString().slice(0,10)},weekEnd=v=>{const d=new Date(weekStart(v)+'T12:00:00');d.setDate(d.getDate()+6);return d.toISOString().slice(0,10)};
+const weekStart=v=>{const d=new Date((v||today())+'T12:00:00');if(isNaN(d))return'';d.setDate(d.getDate()+(d.getDay()===0?-6:1-d.getDay()));return d.toISOString().slice(0,10)},weekEnd=v=>{const d=new Date(weekStart(v)+'T12:00:00');d.setDate(d.getDate()+6);return d.toISOString().slice(0,10)};
 const placeholder=v=>{const s=norm(v).replace(/[^a-z0-9]+/g,' ');return !s||['na','n a','none','none none','null','unknown','tbd','0','00','000','0000','no agent','no listing agent','unrepresented','listing contact missing'].includes(s)};
 const usableAgent=v=>{const s=clean(v,160);return !placeholder(s)&&!/^fsbo\b/i.test(s)&&/[a-z]/i.test(s)};
 const noCall=c=>['FSBO','NEW_BUILD','NO_LISTING_AGENT','NOT_MOVING_FORWARD'].includes(c),classLabel=c=>({CALL_REQUIRED:'Call required',FSBO:'FSBO',NEW_BUILD:'New build / builder',NO_LISTING_AGENT:'No listing agent',CONTACT_ISSUE:'Contact issue',NOT_MOVING_FORWARD:'Not moving forward'})[c]||c||'';
@@ -93,6 +93,7 @@ function listingClass(r,S){
 function done(r,s){const tx=meta(r.notes,'TXN_KEY'),pk=meta(r.notes,'TUE_PLAN_KEY'),mk=rowMatchKey(r);return s.logs.some(a=>weekStart(a.act_date)===s.w&&((tx&&meta(a.notes,'TXN_KEY')===tx)||(pk&&meta(a.notes,'TUE_PLAN_KEY')===pk)||(mk&&rowMatchKey(a)===mk)))}
 
 const esc2=v=>String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const day=v=>{const d=new Date(String(v||'').slice(0,10)+'T12:00:00Z');return isNaN(d)?String(v||''):d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:d.getUTCFullYear()===new Date().getFullYear()?undefined:'numeric',timeZone:'UTC'});};
 const today=()=>typeof root.localDateStr==='function'?root.localDateStr(new Date()):new Date().toISOString().slice(0,10);
 const fetchJ=(p,o)=>root.sbFetch(p,o);
 function sbFetch(p,o){return root.sbFetch(p,o);}
@@ -172,7 +173,7 @@ function rowHtml(x){
   const k=esc2(x.key),opened=UI.open===x.key;
   const tel=x.phone?'<a href="tel:'+esc2(x.phone.replace(/[^\d+]/g,''))+'">'+esc2(x.phone)+'</a>':'';
   let h='<div class="tue-row'+(x.status==='Needs review'?' issue':'')+'" data-tuekey="'+k+'"><div class="tue-who"><b>'+esc2(x.display)+'</b>'+(tel?' · '+tel:'')+(x.email?' · <a href="mailto:'+esc2(x.email)+'">'+esc2(x.email)+'</a>':'')+
-    '<div class="muted sm">'+esc2([x.client,x.property,x.close?'close '+x.close:'',x.milestone,x.lp?'LP: '+x.lp:''].filter(Boolean).join(' · '))+'</div></div>'+
+    '<div class="muted sm">'+esc2([x.client,x.property,x.close?'close '+day(x.close):'',x.milestone,x.lp?'LP: '+x.lp:''].filter(Boolean).join(' · '))+'</div></div>'+
     '<div class="tue-act"><span class="chip'+(x.status==='Needs review'?' yellow':'')+'">'+esc2(x.status)+'</span>'+
     (x.needsContact?'<button class="btn ghost sm" type="button" data-tueaction="contact" data-key="'+k+'">'+(x.missingName?'+ Add listing agent':'+ Add contact info')+'</button>':'')+
     (x.missingName?'':'<button class="btn sm" type="button" data-tueaction="update" data-key="'+k+'">Log update</button>')+
@@ -185,9 +186,9 @@ function rowHtml(x){
 function cardBody(vm){
   if(!vm)return '<p class="muted">Loading Tuesday listing-agent calls…</p>';
   if(vm.error)return '<p class="err">Tuesday Updates could not load — '+esc2(vm.error)+'. <button class="lnk" type="button" data-tueaction="reload">Try again</button></p>';
-  if(!vm.batch)return '<p class="muted">No Tuesday call plan has been uploaded for the week of '+esc2(vm.week)+'.</p>';
+  if(!vm.batch)return '<p class="muted">No Tuesday call plan has been uploaded for the week of '+esc2(day(vm.week))+'.</p>';
   const person=rmCoveragePerson();
-  return '<div class="tue-head"><span class="muted sm">Week of '+esc2(vm.week)+' · '+vm.complete+' done · '+vm.cleared+' no call needed</span><span class="row">'+(typeof root.rmV318ExportCalls==='function'?'<button class="btn ghost sm" type="button" data-tueaction="export">Export RM calls</button>':'')+'<label class="sm">Working as <select data-tueperson><option'+(person==='Amanda'?' selected':'')+'>Amanda</option><option'+(person==='Nyny'?' selected':'')+'>Nyny</option></select></label></span></div>'+
+  return '<div class="tue-head"><span class="muted sm">Week of '+esc2(day(vm.week))+' · '+vm.complete+' done · '+vm.cleared+' no call needed</span><span class="row">'+(typeof root.rmV318ExportCalls==='function'?'<button class="btn ghost sm" type="button" data-tueaction="export">Export RM calls</button>':'')+(person==='Nyny'||root.RM2027&&root.RM2027.state.scope==='team'?'<label class="sm">Working as <select data-tueperson><option'+(person==='Amanda'?' selected':'')+'>Amanda</option><option'+(person==='Nyny'?' selected':'')+'>Nyny</option></select></label>':'')+'</span></div>'+
     (vm.open.length?vm.open.map(rowHtml).join(''):'<p class="muted">Every listing-agent update for this week is done ✓</p>');
 }
 function html(){
@@ -199,7 +200,7 @@ function html(){
 function syncBadge(){const badge=document.getElementById('rmV1TuesdayBadge');if(badge&&VM&&!VM.error){badge.textContent=String(VM.due);badge.title=VM.due+' outstanding listing-agent update'+(VM.due===1?'':'s')+' this week';try{root.dispatchEvent(new Event('rm-outstanding-changed'))}catch(e){}}}
 // Background refreshes never wipe an update or listing agent Amanda is typing.
 function drafting(){const f=document.querySelector('#rm27Tuesday .tue-form');return !!f&&([...f.querySelectorAll('input,textarea')].some(x=>String(x.value||'').trim()&&x.defaultValue!==x.value)||f.contains(document.activeElement));}
-function paint(force){syncBadge();const b=document.getElementById('rm27TuesdayBody');if(b&&(force||!drafting()))b.innerHTML=cardBody(VM);const c=document.querySelector('#rm27Tuesday summary .n');if(c)c.textContent=VM&&!VM.error?VM.open.length:'…';}
+function paint(force){syncBadge();try{root.dispatchEvent(new Event('rm-tuesday-count'))}catch(e){}const b=document.getElementById('rm27TuesdayBody');if(b&&(force||!drafting()))b.innerHTML=cardBody(VM);const c=document.querySelector('#rm27Tuesday summary .n');if(c)c.textContent=VM&&!VM.error?VM.open.length:'…';}
 async function refresh(force){try{await load(force);}catch(e){VM={error:e.message,open:[]};}paint(false);}
 document.addEventListener('click',async e=>{
   const b=e.target.closest&&e.target.closest('[data-tueaction]');if(!b||!b.closest('#rm27Tuesday'))return;e.preventDefault();
@@ -227,6 +228,8 @@ document.addEventListener('change',async e=>{
 function rmApplyCoverage(person,save){person=person==='Nyny'?'Nyny':'Amanda';const w=weekStart();if(save){try{localStorage.setItem(RM_COVERAGE_KEY,JSON.stringify({week:w,person}));localStorage.setItem('rm_activity_owner',person)}catch(e){}}return person;}
 root.rmV312RenderTuesday=()=>refresh(true);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>refresh(false),{once:true});else setTimeout(()=>refresh(false),0);
-root.RM27Tuesday={load,refresh,compute,saveUpdate,saveStatus,saveContact,html,
+// Listing-agent updates count toward the day from Tuesday on, until each one is done.
+function dueToday(){if(!VM||VM.error||!VM.open)return 0;const w=new Date(today()+'T12:00:00Z').getUTCDay();return w>=2&&w<=5&&weekStart(today())===VM.week?VM.due:0;}
+root.RM27Tuesday={load,dueToday,refresh,compute,saveUpdate,saveStatus,saveContact,html,
   _test:{drafting,paint,get VM(){return VM;}},rules:{state:()=>state(),compute,rowClassKey,rowMatchKey,listingClass,done,weekStart}};
 })(window);

@@ -59,7 +59,7 @@ async function read(){
  assert(src.includes("async function refresh(force){try{await load(force);}catch(e){VM={error:e.message,open:[]};}paint(false);}"),'refresh never forces over a draft');
  assert(/async function load\(force\)\{if\(loading\)return loading;/.test(src),'concurrent refreshes share one read');
  const refreshHtml=fs.readFileSync('index.html','utf8');
- assert(refreshHtml.includes('setInterval(()=>refresh(false),120000)'));
+ assert(refreshHtml.includes("new CustomEvent('rm-shared-data-changed')"),'saved changes are announced to open screens');
  console.log('PASS RM quiet refresh and Tuesday draft preservation');
 }
 require('./rm-operating-plan.test.cjs');

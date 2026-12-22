@@ -19,7 +19,7 @@ const PLAN={not_approached:['Not started',''],invited:['Not started · invited',
 const PLAN_PICK=['not_approached','scheduled','completed','not_interested'];
 const CASE_STATUS={action_needed:'Outreach needed',outreach_underway:'Awaiting response',relationship_improving:'Conversation completed',recovery_plan_active:'Recovery plan established',recovered:'Referral received',repeat_business_restored:'Repeat business restored',closed_nurture:'Long-term nurture (not lost)'};
 const BANDS=['early_warning','needs_attention','critical','emergency'];
-const S={scope:'mine',data:{},err:{},loaded:false,loading:null,month:null,goalScope:'team',goalMonth:null};
+const S={scope:'mine',data:{},err:{},loaded:false,loading:null,detail:false,detailLoading:null,month:null,goalScope:'team',goalMonth:null};
 
 /* ---------- utils ---------- */
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -28,7 +28,8 @@ const monthStart=iso=>iso.slice(0,7)+'-01';
 const fmtD=iso=>{if(!iso)return '—';const d=new Date(String(iso).slice(0,10)+'T12:00:00Z');return isNaN(d)?esc(iso):d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});};
 const fmtT=iso=>{if(!iso)return 'unknown';const d=new Date(iso);return isNaN(d)?'unknown':d.toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+' ET';};
 const nm=s=>{s=String(s||'');return s===s.toUpperCase()?s.toLowerCase().replace(/\b([a-z])/g,c=>c.toUpperCase()):s;};
-const key=s=>String(s||'').toLowerCase().replace(/\u00a0/g,' ').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const ALIAS=new Map(); // merges the Director confirmed: old spelling -> kept name
+const key=s=>{const k=String(s||'').toLowerCase().replace(/\u00a0/g,' ').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();return ALIAS.get(k)||k;};
 const uid=()=>'rm27-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 const toast_=(m,t)=>{try{if(typeof toast==='function')return toast(m,t);}catch(e){}alert(m);};
 async function api(path,opt={}){
@@ -50,20 +51,21 @@ const SOURCES={
   plans:()=>all('rm2027_business_planning?select=*'),
   meetings:()=>all('rm_business_plan_meetings?select=agent_key,meeting_date,plan_year'),
   outreach:()=>all('rm_outreach_log?select=*&order=created_at.desc'),
-  referrals:()=>all('rm2027_referrals?select=agent_key,referral_date,lead_key'),
+  referrals:()=>all('rm2027_referrals?select=agent_key,referral_date,lead_key&order=lead_key.asc,agent_key.asc'),
   config:()=>api('rm_retention_config?select=key,value'),
+  aliases:()=>api('rm_agent_aliases?select=alias_key,canonical_key&limit=1000'),
   availability:()=>all('rm_day_blocks?owner=eq.Amanda&block_type=in.(PTO,Out%20of%20office,Vacation,Time%20off,Partial%20workday,Availability%20cancelled)&select=id,owner,work_date,title,block_type,start_time,end_time,notes,updated_at&order=work_date.asc'),
   batches:()=>api('powerbi_import_batches?select=as_of,created_at,status,row_count,file_name&order=created_at.desc&limit=1'),
   importLog:()=>api('powerbi_import_log?select=imported_at,source_app,rows_processed&order=imported_at.desc&limit=400'),
   velocity:()=>api('velocify_leads?select=created_at&order=created_at.desc&limit=1'),
-  profiles:()=>all('agent_profiles?select=agent_name,display_name,phone,email,brokerage,address,closes_past_year,total_leads_past_year,latest_close_date,birthday,business_anniversary,last_meaningful_contact_date,partner_goals,communication_preference'),
+  profiles:()=>rm470LoadAllProfiles(), // same read the Today engine and portfolio use, so it is fetched once
   queue:()=>all('rm_work_queue?owner=eq.Amanda&status=eq.open&select=id,agent_name,activity_type,reason,source,work_date,week_start,carry_forward_reason,carry_forward_next_action&order=work_date.asc'),
   snapshots:()=>api('rm_monthly_snapshots?select=*&order=month.desc&limit=24'),
   tierMoves:()=>api('tier_migrations?select=*&order=migration_date.desc.nullslast&limit=200'),
   newRealtor:()=>all('amanda_activities?act_type=in.(New%20Realtor%20Meeting,Break%20Breads,Break%20Bread,Business%20Planning,Team%20Meeting,Strategic%20Partner%20Meeting,Partner%20Meeting,Co-hosted%20Event,Retention%20Meeting)&act_date=gte.2026-10-01&select=id,agent_name,act_type,act_date,outcome'),
   // Today's Work engine (ui/rm-today-engine-2027.js): computed from the shared records, independent of the old Today board.
   morning:async()=>{if(!window.RM27Today)throw new Error('Today engine not loaded');const r=await window.RM27Today.load(true);if(!r.exec.loaded)throw new Error('Today worklists did not load: '+r.exec.warnings.join(', '));return r;},
-  recentActs:()=>all('amanda_activities?act_date=gte.'+new Date(Date.now()-120*864e5).toISOString().slice(0,10)+'&act_type=neq.Cold%20Calls&select=agent_name,act_date,act_type'),
+  recentActs:()=>all('amanda_activities?act_date=gte.'+new Date(Date.now()-120*864e5).toISOString().slice(0,10)+'&act_type=not.in.(%22Cold%20Calls%22,%22Funded%20Unit%20Snapshot%22,%22Tuesday%20Call%20Plan%20Snapshot%22,%22Transaction%20Snapshot%22,%22LP%20Tuesday%20File%20Update%22,%22Tuesday%20Contact%20Classification%22,%22Transaction%20Contact%20Override%22,%22Relationship%20Ownership%20Confirmation%22,%22New%20Contract%22,%22Clear%20to%20Close%22)&select=agent_name,act_date,act_type&order=id.asc'),
   targets:()=>api('rm_tier_targets?select=*'),
   tierPortfolio:()=>all('rm2027_tier_portfolio?select=*'),
   tierGoals:()=>api('rm_tier_goals?select=*&order=month.asc'),
@@ -78,46 +80,41 @@ const SOURCES={
   prospecting:()=>api('rm_prospecting_time?select=*&day=gte.'+new Date(Date.now()-40*864e5).toISOString().slice(0,10)),
   monthMembers:()=>all('rm_tier_month_members?select=month,agent_key,tier,owner&month=gte.'+RM27Tiers.addMonths(monthStart(todayISO()),-13))
 };
-// Server upkeep (recovery cases, next actions, tier actuals, monthly snapshot) used to run in series before
-// every page load and every 5-minute refresh (~4 s). It now runs in the background, at most every 15 minutes
-// per browser (snapshot every 6 hours), and the page reloads cases/actions when it finishes.
-const MAINT=[['rm2027_sync_cases',15],['rm2027_phase_first_steps',15],['rm2027_advance_cases',15],['rm2027_capture_tier_actuals',60],['rm2027_capture_snapshot',360]];
-function maintDue(fn,mins){try{return Date.now()-Number(localStorage.getItem('rm27m:'+fn)||0)>mins*60000;}catch(e){return true;}}
-function maintMark(fn){try{localStorage.setItem('rm27m:'+fn,String(Date.now()));}catch(e){}}
-let maintRun=null;
-function maintenance(all){
-  if(maintRun)return maintRun;
-  const due=MAINT.filter(([fn,m])=>all||maintDue(fn,m));if(!due.length)return Promise.resolve(false);
-  maintRun=(async()=>{let ran=false;for(const [fn] of due){if(fn==='rm2027_capture_snapshot'&&!S.data.signals)continue;
-      try{const r=await rpc(fn,fn==='rm2027_capture_snapshot'?{}:undefined);maintMark(fn);ran=true;if(fn==='rm2027_sync_cases'){S.syncResult=r;S.err.sync=null;}if(fn==='rm2027_capture_snapshot')S.snap=r;}
-      catch(e){S.err[fn==='rm2027_sync_cases'?'sync':fn]=e.message;}}
-    if(ran){const names=['cases','closedCases','actions','snapshots','monthActuals'];const res=await Promise.allSettled(names.map(n=>SOURCES[n]()));
-      res.forEach((r,i)=>{if(r.status==='fulfilled'){S.data[names[i]]=r.value;S.err[names[i]]=null;}});derive();
-      if(!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus'))rerender();else updateBadge();}
-    return ran;})().finally(()=>{maintRun=null;});
-  return maintRun;
+// Today needs only these; everything else loads when a screen or profile that shows it is opened.
+const TODAY_SOURCES=['aliases','signals','cases','actions','outreach','config','availability','batches','velocity','profiles','queue','morning','recentActs','tierPortfolio','pipeline','coldToday','dailyActivities','prospecting'];
+const DETAIL_SOURCES=Object.keys(SOURCES).filter(n=>!TODAY_SOURCES.includes(n));
+// Recovery cases, first steps, tier actuals and monthly snapshots are kept current by the database's own schedule
+// (every 15 minutes on working days), so the page only reads the results.
+async function fetchSources(names){
+  const res=await Promise.allSettled(names.map(n=>SOURCES[n]()));
+  res.forEach((r,i)=>{const n=names[i];if(r.status==='fulfilled'){S.data[n]=r.value;S.err[n]=null;}else{S.err[n]=r.reason&&r.reason.message||'Could not load';if(!(n in S.data))S.data[n]=null;}});
 }
 async function load(force){
   if(S.loading&&!force)return S.loading;
-  const allMaint=S.forceMaint;S.forceMaint=false;
-  S.loading=(async()=>{
-    const names=Object.keys(SOURCES);
-    const res=await Promise.allSettled(names.map(n=>SOURCES[n]()));
-    res.forEach((r,i)=>{const n=names[i];if(r.status==='fulfilled'){S.data[n]=r.value;S.err[n]=null;}else{S.err[n]=r.reason&&r.reason.message||'Could not load';if(!(n in S.data))S.data[n]=null;}});
-    S.loadedAt=new Date().toISOString();S.loaded=true;derive();if(S.data.tierGoals&&S.data.tierGoals.length)window.RM27TierGoalRows=S.data.tierGoals;
-    setTimeout(()=>{maintenance(allMaint);},0);
-  })().finally(()=>{S.loading=null;});
-  return S.loading;
+  const run=S.loading=(async()=>{
+    S.loadStart=Date.now();
+    await fetchSources(S.detail?Object.keys(SOURCES):TODAY_SOURCES);
+    S.loadedAt=new Date().toISOString();S.loaded=true;derive();
+    if(S.data.tierGoals&&S.data.tierGoals.length)window.RM27TierGoalRows=S.data.tierGoals;
+  })().finally(()=>{if(S.loading===run)S.loading=null;});
+  return run;
+}
+function ensureDetail(){
+  if(S.detail)return S.detailLoading||Promise.resolve();
+  S.detail=true;
+  S.detailLoading=(async()=>{if(!S.loaded)await load();await fetchSources(DETAIL_SOURCES.filter(n=>!(n in S.data)||S.err[n]));derive();if(S.data.tierGoals&&S.data.tierGoals.length)window.RM27TierGoalRows=S.data.tierGoals;})().finally(()=>{S.detailLoading=null;});
+  return S.detailLoading;
 }
 function derive(){
   const D=S.data, sig=D.signals||[];
+  ALIAS.clear();(D.aliases||[]).forEach(a=>ALIAS.set(a.alias_key,a.canonical_key));
   S.byKey=new Map(sig.map(s=>[s.agent_key,s]));
   S.byName=new Map(sig.map(s=>[key(s.agent_name),s]));
   S.planBy=new Map((D.plans||[]).map(p=>[p.agent_key,p]));
   S.caseBy=new Map();(D.cases||[]).forEach(c=>S.caseBy.set(key(c.agent_name),c));
   S.openActions=(D.actions||[]).filter(a=>a.status==='open'||a.status==='in_progress');
   S.nextBy=new Map();S.openActions.forEach(a=>{if(!S.nextBy.has(a.agent_key))S.nextBy.set(a.agent_key,a);});
-  S.profBy=new Map((D.profiles||[]).map(p=>[key(p.agent_name),p]));
+  S.profBy=new Map();(D.profiles||[]).forEach(p=>{const k=key(p.agent_name),o=S.profBy.get(k),rank=q=>(q.display_name==='__HIDDEN__'?0:2)+(ALIAS.has(String(q.agent_name||'').toLowerCase().trim())?0:1);if(!o||rank(p)>rank(o))S.profBy.set(k,p);});
   S.feedbackBy=new Map();(D.outreach||[]).forEach(o=>{if(o.learned&&!S.feedbackBy.has(o.agent_key))S.feedbackBy.set(o.agent_key,o);});
   const refs=new Map();(D.referrals||[]).forEach(r=>{if(!refs.has(r.agent_key))refs.set(r.agent_key,[]);refs.get(r.agent_key).push(r.referral_date);});
   refs.forEach(v=>v.sort());S.refsBy=refs;
@@ -192,10 +189,12 @@ function syncNav(name){
   if(LEGACY_PARENT[name]){crumb.style.display='block';crumb.innerHTML='<button type="button" data-back>‹ '+esc(TABS.find(t=>t[0]===LEGACY_PARENT[name])[1])+'</button>/ '+esc(LEGACY_LABEL[name]||name);}
   else crumb.style.display='none';
 }
-function go(k){k=OLD_TAB[k]||k;window.switchTab(VIEW(k));render(k);try{history.replaceState(null,'','#'+k);}catch(e){}window.scrollTo(0,0);}
+function go(k){k=OLD_TAB[k]||k;window.switchTab(VIEW(k));const r=render(k);try{history.replaceState(null,'','#'+k);}catch(e){}window.scrollTo(0,0);return r;}
+window.addEventListener('rm-director-locked',()=>{if(current==='scorecard')rerender();});
 async function render(k){
   k=OLD_TAB[k]||k;const host=document.querySelector('#view-'+VIEW(k)+' .rm27');if(!host)return;
   if(!S.loaded&&!['transactions','activity','datahub'].includes(k)){host.innerHTML='<p class="muted">Loading the latest shared records…</p>';try{await load();}catch(e){host.innerHTML='<p class="err">Unable to load shared records. <button data-act="reload">Retry</button></p>';return;}}
+  if(['portfolio','scorecard'].includes(k)&&(!S.detail||S.detailLoading)){if(!S.data.referrals)host.innerHTML='<p class="muted">Loading the latest shared records…</p>';await ensureDetail();}
   const X=window.RM27Sections||{};
   const fn={today:vToday,scorecard:()=>vScorecard()+'<details class="card rm27-goals-in-score"'+(host.querySelector('.rm27-goals-in-score')?.open?' open':'')+'><summary>Monthly tier goals and growth</summary><div class="rm27-detail-body">'+vGoals()+'</div></details>',portfolio:vPortfolio,transactions:X.transactions,activity:X.activity,datahub:X.datahub}[k];
   if(!fn){host.innerHTML='<p class="err">This section did not load. Refresh the page.</p>';return;}
@@ -210,7 +209,9 @@ async function render(k){
   updateBadge();
 }
 function rerender(){if(TABS.some(t=>t[0]===current)&&document.getElementById('view-'+VIEW(current)).classList.contains('active'))render(current);updateBadge();}
-function tools(area){area={directory:'portfolio',reporting:'scorecard',retention:null,daily:'today',home:null}.hasOwnProperty(area)?{directory:'portfolio',reporting:'scorecard',retention:null,daily:'today',home:null}[area]:area;if(!area)return '';const items=Object.keys(LEGACY_PARENT).filter(k=>LEGACY_PARENT[k]===area&&document.getElementById('view-'+k));
+// Leadership reporting and goal administration appear only while the Director Hub is unlocked on this page.
+const directorOpen=()=>{try{return !!(window.rmDirectorSession&&window.rmDirectorSession());}catch(e){return false;}};
+function tools(area){area={directory:'portfolio',reporting:'scorecard',retention:null,daily:'today',home:null}.hasOwnProperty(area)?{directory:'portfolio',reporting:'scorecard',retention:null,daily:'today',home:null}[area]:area;if(!area)return '';const items=Object.keys(LEGACY_PARENT).filter(k=>LEGACY_PARENT[k]===area&&k!=='scorecard'&&document.getElementById('view-'+k));
   return items.length?'<details class="card noprint"><summary>More '+esc(TABS.find(t=>t[0]===area)[1])+' tools</summary><div class="row">'+items.map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k])+'</button>').join('')+'</div></details>':'';}
 function unavailable(n){return S.err[n]?'<span class="err">Unavailable — '+esc(S.err[n])+'</span>':'';}
 
@@ -302,7 +303,10 @@ function worklist(owner,through){
     if(keep.has(k)){const w=keep.get(k);if(i.g!=='weekly'){w.more=(w.more||0)+1;(w.related||(w.related=[])).push(i);}return;}keep.set(k,i);out.push(i);});
   return out;
 }
-function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=plannedToday(todayISO()).filter(i=>dailyDue(i,todayISO(),EMP)).length;el.hidden=!n;el.textContent=n;}
+const tuesdayDue=()=>window.RM27Tuesday&&window.RM27Tuesday.dueToday?window.RM27Tuesday.dueToday():0;
+function headline(n){return S.scope!=='team'&&availability(todayISO())===0?'Out of office · '+n+' coverage items':n?n+' thing'+(n===1?'':'s')+' need'+(n===1?'s':'')+' you today':'You\'re all caught up';}
+window.addEventListener('rm-tuesday-count',()=>{updateBadge();const h=document.getElementById('rm27Headline');if(h&&S.loaded&&S.scope!=='team')h.textContent=headline(Number(h.dataset.n)+tuesdayDue());});
+function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=plannedToday(todayISO()).filter(i=>dailyDue(i,todayISO(),EMP)).length+tuesdayDue();el.hidden=!n;el.textContent=n;}
 // Carry forward (from the old Today board's Manager review): an assigned item that can't be done yet gets a reason and a
 // concrete next action saved on the shared work queue. It never completes the item or changes its due date.
 const CARRY=new Map();
@@ -396,7 +400,7 @@ function vHome(){
   '<div class="card"><div class="cardhead"><h3>Relationships to recover and grow</h3>'+(rest.length>4?'<button class="lnk" data-go="daily">Open Daily Work</button>':'')+'</div>'+(rest.length?rest.slice(0,4).map(taskRow).join(''):'<p class="muted">Nothing due right now.</p>')+'</div>'+
   '<div class="grid4">'+tile('active',active,'Active partners','active',S.err.signals)+tile('leads',leads,'Referred leads this month','leads',S.err.referrals||S.err.signals)+tile('plans',planDone,'Business plans done','plans',S.err.plans)+tile('react',react,'Reactivated this month','react',S.err.referrals||S.err.signals)+'</div>'+
   '<div class="card" style="margin-top:14px"><div class="cardhead"><h3>Relationship health</h3><button class="info" style="position:static" data-info="risk" aria-label="How risk is calculated">i</button></div><div class="grid4">'+['early_warning','needs_attention','critical','emergency'].map(band).join('')+'</div></div>'+
-  (S.err.sync?'<p class="warn">Recovery cases could not be refreshed. <button class="lnk" data-act="reload">Try again</button></p>':'')+freshLine();
+  freshLine();
 }
 function scopeToggle(){return '<div class="row noprint"><select data-scope aria-label="Scope"><option value="mine"'+(S.scope==='mine'?' selected':'')+'>My portfolio</option><option value="team"'+(S.scope==='team'?' selected':'')+'>Whole team</option></select></div>';}
 
@@ -471,6 +475,7 @@ function contactCell(p){p=p||{};const ph=String(p.phone||'').trim(),em=String(p.
   return (ph?'<a href="tel:'+esc(ph.replace(/[^0-9+]/g,''))+'" data-stop>'+esc(ph)+'</a>':'')+(em?'<a href="mailto:'+esc(em)+'" data-stop>'+esc(em)+'</a>':'');}
 /* ---------- Agent profile ---------- */
 async function openProfile(name,openSection){
+  if(!S.detail||S.detailLoading)await ensureDetail();
   const s=S.byName.get(key(name))||(S.data.signals||[]).find(x=>x.agent_key===key(name));
   if(!s){toast_('Agent not found in the shared directory','error');return;}
   const v=openDrawer(nm(s.display_name),'<p class="muted" style="padding:14px">Loading profile…</p>','<div class="muted">'+esc([s.tier&&('Tier '+s.tier),s.owner&&('RM '+s.owner),s.lp&&('LP '+s.lp)].filter(Boolean).join(' · '))+'</div>');
@@ -923,6 +928,8 @@ function scopeLabel(){return S.goalScope==='team'?'CORE Team':S.goalScope+'’s 
 const AV=window.RM27Availability;
 function availabilityDates(){return AV.map(cfgVal('amanda_availability',{}),S.data.availability||[]);}
 function availability(day){return AV.available(day,availabilityDates(),cfgVal('holidays',[]));}
+// First working day after an absence, even when a weekend or company holiday sits in between.
+function backFromAbsence(t){const dates=availabilityDates();let d=AV.add(t,-1);for(let n=0;n<10;n++,d=AV.add(d,-1)){if(dates[d]===0)return true;if(AV.available(d,dates,cfgVal('holidays',[]))>0)return false;}return false;}
 function dailyDue(i,t,owner){
   if(i.due>t||i.g==='weekly'||i.g==='promotion')return false;
   if(owner===EMP&&availability(t)===0)return !AV.flexible(i);
@@ -944,10 +951,12 @@ function plannedToday(t){
   const {base,items}=planningInputs(t);
   return plannedWork(items,t).slice(0,base.length);
 }
+// The seven company holidays, named by month so observed dates keep the right name.
+function holidayName(d){const m=+d.slice(5,7),day=+d.slice(8);return m===1&&day<=3||m===12&&day===31?'New Year’s Day':m===1?'Martin Luther King Jr. Day':m===5?'Memorial Day':m===7?'Fourth of July':m===9?'Labor Day':m===11?'Thanksgiving Day':m===12?'Christmas Day':'Company holiday';}
 function availabilityDrawer(){
   const t=todayISO(),dates=availabilityDates(),hol=cfgVal('holidays',[])||[],up=Object.entries(dates).filter(([d,f])=>d>=t&&f<1&&!hol.includes(d)).sort(([a],[b])=>a.localeCompare(b));
   const list=up.length?up.map(([d,f])=>'<div class="availability-row"><span><b>'+esc(fmtD(d))+'</b><small>'+ (f===0?'PTO':Math.round(f*8*100)/100+' hours available')+'</small></span><button type="button" class="btn ghost sm" data-av-edit="'+d+'">Edit / cancel</button></div>').join(''):'<p class="muted">No upcoming absences.</p>';
-  const v=openDrawer('Manage availability','<section class="availability-section"><h3>Upcoming absences</h3>'+list+'</section><section class="availability-section"><h3>Add or change availability</h3><p class="muted">Enter approved time off only. Weekends and company holidays are excluded automatically.</p><form data-av-form><div class="availability-grid"><label>From<input type="date" name="from" required min="'+t+'" value="'+t+'"></label><label>Through<input type="date" name="to" required min="'+t+'" value="'+t+'"></label><label class="av-full">Availability<select name="mode"><option value="pto">Full day PTO</option><option value="partial">Partial workday</option><option value="working">Working day (cancel absence)</option></select></label><div class="availability-grid av-full" data-av-times hidden><label>Off from (ET)<input type="time" name="start" min="09:00" max="17:00" value="09:00"></label><label>Off until (ET)<input type="time" name="end" min="09:00" max="17:00" value="13:00"></label></div></div><div data-av-preview class="availability-preview" aria-live="polite"></div><div class="row"><button type="submit" class="btn">Save availability</button><span class="muted" data-av-msg role="status"></span></div></form></section><section class="availability-section"><h3>Company holidays</h3><div class="availability-holidays">'+hol.filter(d=>d>=t).map(d=>'<span>'+esc(fmtD(d))+'</span>').join('')+'</div>'+(!hol.length?'<p class="muted">Company holiday calendar unavailable.</p>':'')+'</section>');
+  const v=openDrawer('Manage availability','<section class="availability-section"><h3>Upcoming absences</h3>'+list+'</section><section class="availability-section"><h3>Add or change availability</h3><p class="muted">Enter approved time off only. Weekends and company holidays are excluded automatically.</p><form data-av-form><div class="availability-grid"><label>From<input type="date" name="from" required min="'+t+'" value="'+t+'"></label><label>Through<input type="date" name="to" required min="'+t+'" value="'+t+'"></label><label class="av-full">Availability<select name="mode"><option value="pto">Full day PTO</option><option value="partial">Partial workday</option><option value="working">Working day (cancel absence)</option></select></label><div class="availability-grid av-full" data-av-times hidden><label>Off from (ET)<input type="time" name="start" min="09:00" max="17:00" value="09:00"></label><label>Off until (ET)<input type="time" name="end" min="09:00" max="17:00" value="13:00"></label></div></div><div data-av-preview class="availability-preview" aria-live="polite"></div><div class="row"><button type="submit" class="btn">Save availability</button><span class="muted" data-av-msg role="status"></span></div></form></section><section class="availability-section"><h3>Company holidays</h3><div class="availability-holidays">'+hol.filter(d=>d>=t).map(d=>'<span>'+esc(fmtD(d))+' · '+esc(holidayName(d))+'</span>').join('')+'</div>'+(!hol.length?'<p class="muted">Company holiday calendar unavailable.</p>':'')+'</section>');
   const form=v.querySelector('[data-av-form]'),msg=form.querySelector('[data-av-msg]'),preview=form.querySelector('[data-av-preview]'),save=form.querySelector('[type=submit]');
   function values(){const f=Object.fromEntries(new FormData(form)),mode=f.mode;
     if(f.from<t||f.to<t)throw Error('Choose today or a future date.');
@@ -975,23 +984,23 @@ function vToday(){
     return '<details class="grp tsec t-'+x.id+'"><summary>'+esc(x.label)+'<span class="n">'+items.length+'</span></summary>'+(items.length?items.map(taskRow).join(''):'<p class="muted">Nothing due.</p>')+'</details>';};
   const body=TODAY_SECTIONS.map(sec).join('');
   const upcomingBody=(weekly.length?'<details class="grp"><summary>This week’s Realtor calls <span class="n">'+weekly.length+'</span></summary>'+weekly.map(taskRow).join('')+'</details>':'')+(upcoming.length?'<details class="grp"><summary>Upcoming / deferred work <span class="n">'+upcoming.length+'</span></summary>'+upcoming.map(taskRow).join('')+'</details>':'')+(opportunities.length?'<details class="grp"><summary>Growth opportunities <span class="n">'+opportunities.length+'</span></summary>'+opportunities.map(taskRow).join('')+'</details>':'');
-  return '<section class="hero"><div><p class="hello">Today’s Work</p><h2>'+(S.scope!=='team'&&availability(t)===0?'Out of office · '+dueNow+' coverage items':dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div><div class="row">'+scopeToggle()+'<button type="button" class="btn ghost sm" data-availability>Manage availability</button></div></section>'+(S.scope!=='team'&&availability(t)===0?'<p class="muted">Out of office. Time-sensitive commitments remain visible for coverage.</p>':S.scope!=='team'&&availability(t)>0&&availabilityDates()[AV.add(t,-1)]===0?'<p class="muted">Welcome back. Flexible work from your absence is spread across available working days.</p>':'')+
+  return '<section class="hero"><div><p class="hello">Today’s Work</p><h2 id="rm27Headline" data-n="'+dueNow+'">'+headline(dueNow+(S.scope==='team'?0:tuesdayDue()))+'</h2></div><div class="row">'+scopeToggle()+'<button type="button" class="btn ghost sm" data-availability>Manage availability</button></div></section>'+(S.scope!=='team'&&availability(t)===0?'<p class="muted">Out of office. Time-sensitive commitments remain visible for coverage.</p>':S.scope!=='team'&&availability(t)>0&&backFromAbsence(t)?'<p class="muted">Welcome back. Flexible work from your absence is spread across available working days.</p>':'')+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
    '<div class="rm27-today-layout"><div class="rm27-today-main"><div class="card daily-focus"><h3 class="sec">Today’s priorities</h3>'+(S.scope==='team'?'':coreStatus(all.filter(i=>i.due<=t)))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+(upcomingBody?'<div class="card upcoming-focus"><h3 class="sec">Coming up</h3>'+upcomingBody+'</div>':'')+'</div><aside class="rm27-today-side">'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">'+(availability(t)===0?'No daily requirement today':availability(t)===1?'60 min a day · 25+ cold-call attempts':Math.round(60*availability(t))+' min · '+Math.ceil(25*availability(t))+' attempts')+(cold==null?'':' · '+cold+' logged today')+(live==null?'':' · '+live+' live relationship calls')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
    '</aside></div>'+(window.RM27Prospecting?window.RM27Prospecting.html():'')+
    (window.RM27MoreLists&&S.scope!=='team'?'<details class="card"><summary>Calendar and additional worklists</summary>'+window.RM27MoreLists.calHtml()+window.RM27MoreLists.html()+'</details>':'')+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>'+
-   (S.err.sync?'<p class="warn">Recovery cases could not be refreshed. <button class="lnk" data-act="reload">Try again</button></p>':'')+freshLine();
+   freshLine();
 }
 
 /* --- Scorecard --- */
 function scoreInputs(){
-  const t=todayISO(),ms=monthStart(t),rows=S.data.tierPortfolio||[],keys=new Set((S.data.signals||[]).filter(r=>r.active_partner).map(r=>r.agent_key));
+  const t=todayISO(),ms=monthStart(t),rows=S.data.tierPortfolio||[],keys=new Set(rows.map(r=>r.agent_key)); // the Power BI roster; manual tracker changes never alter the score
   const leads=S.data.referrals?(S.data.referrals||[]).filter(r=>r.referral_date>=ms&&r.referral_date<=t&&keys.has(r.agent_key)).length:null;
   const d=new Date(t+'T12:00:00Z'),dim=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
   const c=RM27Tiers.counts(rows);let goal=S.data.tierGoals?.length?RM27Tiers.goalFor(t,S.data.tierGoals):null;
-  return {tiers:S.data.tierPortfolio?{Channel:c.Channel,A:c.A,B:c.B}:null,goal,leadsMTD:S.data.signals?leads:null,activeAgents:S.data.signals?S.data.signals.filter(s=>s.active_partner).length:null,dayOfMonth:d.getUTCDate(),daysInMonth:dim};
+  return {tiers:S.data.tierPortfolio?{Channel:c.Channel,A:c.A,B:c.B}:null,goal,leadsMTD:S.data.tierPortfolio?leads:null,activeAgents:S.data.tierPortfolio?rows.length:null,dayOfMonth:d.getUTCDate(),daysInMonth:dim};
 }
 function vScorecard(){
   const inp=scoreInputs(),sc=RM27Tiers.scorecard(inp),t=todayISO(),ms=monthStart(t);
@@ -1027,13 +1036,12 @@ function vScorecard(){
     st('New relationships: 2027 plans completed',plansMonth,null,'Business planning meetings completed this month.')+
     st('New relationships: first referrals',firstRefs,null,'New partners (met in the last 180 days) whose first referral came this month.');
   const band=b=>{const n=S.data.signals?scoped().filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
-  const rep=vReporting(),repBody=rep.slice(rep.indexOf('</section>')+10);
   return '<section class="hero slim"><div><h2>Scorecard</h2><p class="sub">Official team scorecard · approved weights · '+esc(goalNote)+'</p></div>'+scopeToggle()+'</section>'+
-   '<div class="card"><p class="muted">Active partner count uses the same verified relationship signals as Realtor Relationships. Tier roster: '+(S.data.tierPortfolio?S.data.tierPortfolio.length:'Unavailable')+' · Active partners: '+(inp.activeAgents??'Unavailable')+'</p><div class="scorehead"><div class="scorebig">'+score+'</div><p class="muted">Tier growth 50 (Channel 15 · A/Channel 15 · B 20) · active agent-to-lead ratio 30 · active agent count 20.</p></div>'+
+   '<div class="card"><div class="scorehead"><div class="scorebig">'+score+'</div><p class="muted">Tier growth 50 (Channel 15 · A/Channel 15 · B 20) · active agent-to-lead ratio 30 · active agent count 20.</p></div>'+
    '<div class="tw"><table class="score"><thead><tr><th>Category</th><th>Actual</th><th>Goal</th><th>Remaining</th><th>Achieved</th><th>Weight</th><th>Points</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+(S.err.tierPortfolio?unavailable('tierPortfolio'):'')+'</div>'+
    '<details class="card"><summary>Standards · '+(S.scope==='team'?'whole team':EMP+'’s portfolio')+'</summary><div class="tw"><table class="score"><thead><tr><th>Standard</th><th>Actual</th><th>Goal</th><th>Remaining</th><th>Achieved</th></tr></thead><tbody>'+standards+'</tbody></table></div></details>'+
    '<div class="card"><div class="cardhead"><h3>Relationship health</h3><button class="info" style="position:static" data-info="risk" aria-label="How risk is calculated">i</button></div><div class="grid4">'+['needs_attention','critical','emergency','early_warning'].map(band).join('')+'</div></div>'+
-   '<details class="card"><summary>Leadership report (five questions)</summary>'+repBody+'</details>'+tools('scorecard');
+   (directorOpen()?(rep=>'<details class="card" id="rm27LeadershipReport"><summary>Leadership report (five questions)</summary>'+rep.slice(rep.indexOf('</section>')+10)+'</details>')(vReporting()):'')+tools('scorecard');
 }
 
 /* --- Monthly Goals --- */
@@ -1071,7 +1079,7 @@ function vGoals(){
    '<div class="gfacts"><span>Net tier growth <b>'+(growthPrev==null?'—':(growthNow-growthPrev>=0?'+':'')+(growthNow-growthPrev))+'</b>'+(prev?' <span class="muted">vs '+esc(prev.src)+'</span>':'')+'</span><span><a href="#" data-gdrill="move:up">Promotions <b>'+up+'</b></a></span><span><a href="#" data-gdrill="move:down">Demotions <b>'+down+'</b></a></span><span><a href="#" data-gdrill="move:removed">Removed <b>'+removed+'</b></a></span><span><a href="#" data-gdrill="move:added">Added <b>'+added+'</b></a></span>'+(()=>{const om=ownMoves(ms);if(!om)return '';return S.goalScope==='team'?'<span><a href="#" data-gdrill="own:changed">Ownership changes <b>'+om.changed.length+'</b></a></span>':'<span><a href="#" data-gdrill="own:in">Moved in <b>'+om.in.length+'</b></a></span><span><a href="#" data-gdrill="own:out">Moved out <b>'+om.out.length+'</b></a></span>';})()+'<span><a href="#" data-gdrill="risk:x">At risk of dropping a tier <b>'+atRisk+'</b></a></span>'+((S.data.tierPortfolio||[]).some(x=>x.level_mismatch)?'<span><a href="#" data-gdrill="mismatch:x" class="err">Power BI level mismatches <b>'+(S.data.tierPortfolio||[]).filter(x=>x.level_mismatch).length+'</b></a></span>':'<span class="muted">Power BI levels match closings ✓</span>')+'</div>'+
    '<details><summary>Goal schedule and revisions</summary><div class="tw"><table><thead><tr><th>Month</th><th>Channel</th><th>A excl. Channel</th><th>B</th><th>Source</th></tr></thead><tbody>'+(goalsRows()||RM27Tiers.DEFAULT_GOALS).map(r=>'<tr'+(String(r.month).slice(0,10)===ms?' class="sel"':'')+'><td>'+esc(mName(String(r.month).slice(0,10)))+'</td><td>'+r.channel+'</td><td>'+r.a_ex_channel+'</td><td>'+r.b+'</td><td>'+esc(r.source||'')+'</td></tr>').join('')+'</tbody></table></div>'+
      (revs.length?'<p class="muted">Revisions for '+esc(mName(ms))+': '+revs.map(r=>esc(fmtD(String(r.revised_at).slice(0,10))+' by '+r.revised_by+' — '+r.reason)).join(' · ')+'</p>':'')+
-     '<p><button class="btn ghost sm" data-goaledit="'+ms+'">Change '+esc(mName(ms))+' goals (Director)</button></p></details></div>'+
+     (directorOpen()?'<p><button class="btn ghost sm" data-goaledit="'+ms+'">Change '+esc(mName(ms))+' goals</button></p>':'')+'</details></div>'+
    '<div class="card"><div class="cardhead"><h3>Tier growth opportunities</h3><span class="muted">'+opps.length+' · most actionable first</span></div>'+(opps.length?'<div class="tw"><table><thead><tr><th>Realtor</th><th>Tier</th><th>Funded closings</th><th>Closings needed</th><th>Active pipeline</th><th>LP</th><th>Next action</th><th>Due</th></tr></thead><tbody>'+oppRows+'</tbody></table></div>'+(opps.length>40?'<p class="muted">Showing the top 40.</p>':''):'<p class="muted">No opportunities in this scope.</p>')+
      (S.err.pipeline?'<p class="warn">Pipeline signals unavailable — '+esc(S.err.pipeline)+'</p>':'')+'</div>'+
    (q1?'<div class="card"><h3>CORE Team Q1 2027 goals</h3><div class="tw"><table><thead><tr><th>Goal</th><th>Actual</th><th>Q1 target</th></tr></thead><tbody>'+core.map(([l,a,g])=>'<tr><td>'+esc(l)+'</td><td>'+a+'</td><td>'+esc(g)+'</td></tr>').join('')+'</tbody></table></div></div>':'')+
@@ -1133,7 +1141,7 @@ async function onClick(e){
   if(el.dataset.legacy){closeDrawer();return window.switchTab(el.dataset.legacy);}
   if(el.dataset.go)return go(el.dataset.go);
   if(el.dataset.daily!==undefined){dailyFilter='';go('today');if(el.dataset.daily==='prospecting')setTimeout(()=>{const p=document.getElementById('rm27Prospecting');if(p)p.scrollIntoView();},50);return;}
-  if(el.dataset.act==='reload'){S.loaded=false;S.forceMaint=true;return render(current);}
+  if(el.dataset.act==='reload'){S.loaded=false;try{rmInvalidateReads();}catch(err){}return render(current);}
   if(el.dataset.export!==undefined)return exportCsv();
   if(el.dataset.print!==undefined)return window.print();
   if(el.dataset.dirplan!==undefined){F.plan='';F.active='current';go('directory');return;}
@@ -1172,16 +1180,26 @@ document.addEventListener('submit',async e=>{
 /* ---------- boot ---------- */
 function boot(){
   if(!Risk||!Act)return console.warn('RM 2027 modules missing');
-  if(typeof directorMode==='function'&&directorMode())return; // Director route keeps its own view
   if(!document.getElementById('view-scorecard')||typeof window.switchTab!=='function')return setTimeout(boot,300);
   buildShell();
   const h=(location.hash||'').slice(1), start=TABS.some(t=>t[0]===h)?h:'home';
   go(start);
   load().then(()=>{updateBadge();});
+  // Saved #director links open the PIN-protected Director Hub.
+  if(h==='director'||new URLSearchParams(location.search).get('director')==='1'){let n=0;const o=setInterval(()=>{const d=document.getElementById('directorHubNav');if(d){clearInterval(o);d.click();}else if(++n>40)clearInterval(o);},150);}
   setInterval(()=>{if(document.visibilityState==='visible'&&!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus')&&!(window.RM27Prospecting&&window.RM27Prospecting.busy())){load(true).then(rerender);}},5*60*1000);
 }
 // Today's Work refreshes from its own engine; a save anywhere reloads it.
 let execTimer=0;['rm-transaction-saved','rm-exec-open-work'].forEach(ev=>window.addEventListener(ev,()=>{clearTimeout(execTimer);execTimer=setTimeout(async()=>{if(!S.loaded||!window.RM27Today)return;try{S.data.morning=await window.RM27Today.load(true);S.err.morning=null;}catch(e){}if(['today','home','daily'].includes(current))rerender();else updateBadge();},600);}));
+// Someone (or another device) saved a shared record: refresh quietly unless Amanda is in the middle of something.
+let liveTimer=0;window.addEventListener('rm-shared-data-changed',function live(e){clearTimeout(liveTimer);const idle=S.loaded&&!S.loading&&document.visibilityState==='visible'&&!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus')&&!(window.RM27Prospecting&&window.RM27Prospecting.busy());
+  if(!idle){liveTimer=setTimeout(()=>live(e),15000);return;}if(Date.now()-S.loadStart<6000){liveTimer=setTimeout(()=>live(e),6000);return;}load(true).then(rerender);});
+// Coming back to a page that has been in the background refreshes anything older than five minutes.
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.loaded&&Date.now()-S.loadStart>5*60*1000)window.dispatchEvent(new CustomEvent('rm-shared-data-changed'));});
+// A save made on this page shows up right away: refresh in the background, and again when the section is opened.
+let ownTimer=0,ownDirty=false;
+async function ownRefresh(){clearTimeout(ownTimer);if(!ownDirty||!S.loaded)return;if(S.loading){ownTimer=setTimeout(ownRefresh,800);return;}ownDirty=false;await load(true).catch(()=>{ownDirty=true;});if(['today','portfolio','scorecard'].includes(current)&&!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus')&&!(window.RM27Prospecting&&window.RM27Prospecting.busy()))rerender();else updateBadge();}
+['rm-own-write','rm-transaction-saved'].forEach(ev=>window.addEventListener(ev,()=>{ownDirty=true;clearTimeout(ownTimer);ownTimer=setTimeout(ownRefresh,1500);}));
 window.RM2027={load,state:S,go,openProfile,openOutreach,worklist,riskTable,availability:day=>S.data.config&&S.data.availability&&!S.err.config&&!S.err.availability?availability(day):null,icon:g=>ICON[g]||ICON.other};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,0));else setTimeout(boot,0);
 })();

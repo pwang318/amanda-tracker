@@ -13,10 +13,10 @@ const css=document.createElement('style');css.textContent=[
 '#rmBusinessOutcomes .rmMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}',
 '#rmBusinessOutcomes .rmMetric{padding:10px;background:#faf8fc;border:1px solid #ebe5f1;border-radius:8px}',
 '#rmBusinessOutcomes .rmMetric b{display:block;font-size:22px;color:#533482}',
-'#rmBusinessOutcomes .rmMetric span{font-size:11px;color:#695d78}',
+'#rmBusinessOutcomes .rmMetric span{font-size:11.5px;color:#695d78}',
 '#rmProspectDailyStrip{padding:10px 13px;background:#fff;border:1px solid #e9e2f0;border-radius:9px;margin:8px 0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}',
 '#rmProspectDailyStrip b{font-size:13px;color:#3e2b61}',
-'#rmProspectDailyStrip span{font-size:11px;color:#675977}',
+'#rmProspectDailyStrip span{font-size:11.5px;color:#675977}',
 '#rmProspectDailyStrip button{background:white;border:1px solid #dbd1e6;border-radius:7px;padding:7px 10px;color:#543684;cursor:pointer}',
 '#rmBusinessOutcomes{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}',
 '#rmBusinessOutcomes .rmMetrics{min-width:0}',
@@ -24,7 +24,7 @@ const css=document.createElement('style');css.textContent=[
 '#rmBusinessOutcomes .rmMetric b{font-size:clamp(17px,3vw,22px);line-height:1.2}',
 '#rmBusinessOutcomes p{max-width:100%;line-height:1.55}',
 '@media(max-width:750px){#rmBusinessOutcomes .rmMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}',
-'@media(max-width:480px){#rmBusinessOutcomes{padding:12px;margin:10px 0}#rmBusinessOutcomes .rmMetrics{grid-template-columns:1fr 1fr;gap:7px}#rmBusinessOutcomes .rmMetric{padding:9px}#rmBusinessOutcomes .rmMetric span{font-size:11px}}'
+'@media(max-width:480px){#rmBusinessOutcomes{padding:12px;margin:10px 0}#rmBusinessOutcomes .rmMetrics{grid-template-columns:1fr 1fr;gap:7px}#rmBusinessOutcomes .rmMetric{padding:9px}#rmBusinessOutcomes .rmMetric span{font-size:11.5px}}'
 ].join('\n');document.head.append(css);
 const nameKey=s=>String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'');
 const iso=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -41,7 +41,7 @@ async function load(force=false){
  if(inFlight)return inFlight;
  inFlight=(async()=>{
   if(typeof sbFetch!=='function')throw Error('Shared activity connection unavailable');
-  const month=iso(new Date(new Date().getFullYear(),new Date().getMonth(),1));
+  const month=$('rmBusinessOutcomes')?iso(new Date(new Date().getFullYear(),new Date().getMonth(),1)):iso();
   const rows=await sbFetch('amanda_activities?select=id,agent_name,act_type,act_date,outcome,follow_up_date,created_at&act_date=gte.'+month+'&order=created_at.desc&limit=10000');
   if(!Array.isArray(rows))throw Error('Live activity returned an invalid response');
   cached=[...new Map(rows.filter(x=>x.id!=null).map(x=>[x.id,x])).values()];
@@ -89,7 +89,7 @@ function mount(){
   '<div id="rmFastStatus" class="rmFastStatus" role="status">Log each attempt and its result.</div><div id="rmFastMetrics"></div>';
   log.insertBefore(e,log.querySelector('.card')||log.firstChild);
   e.querySelectorAll('[data-fast]').forEach(b=>b.onclick=()=>quickSave(b.dataset.fast));
-  loadNames();
+  let named=false;const input=$('rmFastAgent');input.addEventListener('focus',()=>{if(!named){named=true;loadNames();}});
  }
  if($('rmBusinessOutcomes')&&$('rm358Pace')&&!$('rm358Pace').contains($('rmBusinessOutcomes')))$('rm358Pace').append($('rmBusinessOutcomes'));
  if(board&&!$('rmBusinessOutcomes')){
@@ -100,7 +100,7 @@ function mount(){
 }
 async function loadNames(){
  try{
-  const agents=await sbFetch('agent_profiles?select=agent_name,display_name,do_not_contact,relationship_status&limit=2000');
+  const agents=await rm470LoadAllProfiles();
   const dl=$('rmFastNames');if(!dl||!Array.isArray(agents))return;
   for(const value of [...new Set(agents.filter(a=>!a.do_not_contact&&!/deleted|inactive|archived|removed/i.test(a.relationship_status||'')).map(a=>a.display_name||a.agent_name).filter(Boolean))].sort()){
    const opt=document.createElement('option');opt.value=value;dl.append(opt);
@@ -187,7 +187,7 @@ window.rmDailyActivityBrief=async()=>{
  return {date:iso(),...d,connection_rate:d.attempts?d.connections/d.attempts:null,booking_per_connection:d.connections?d.booked/d.connections:null,linked_booked_to_held:j.linked,unlinked_held:j.unmatched};
 };
 function start(){
- mount();refresh(true);
+ mount();setTimeout(()=>refresh(true),5000);
  let pending=false;new MutationObserver(()=>{if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;mount()})}).observe(document.body,{subtree:true,childList:true});
  window.addEventListener('focus',()=>refresh(false));
  // No fixed-interval polling: refresh on saved activity, explicit refresh, or focus.

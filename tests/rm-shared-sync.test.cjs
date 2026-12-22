@@ -1,29 +1,15 @@
 'use strict';
+// One live channel tells every open screen that saved records changed; bursts are combined and caches cleared first.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync('index.html','utf8');
-const script=html.match(/<script id="rm-v503-shared-data-health">([\s\S]*?)<\/script>/)[1];
-const stamp='2026-12-07T12:00:00Z';
-let now=Date.now();class TestDate extends Date {static now(){return now;}}
-let active='rm27today',interval,indicator=null,fail=false,missing=false,calls=[],pending=[];
-const document={visibilityState:'visible',readyState:'complete',activeElement:null,getElementById:id=>id==='rm-v503-sync-indicator'?indicator:id.startsWith('view-')?{classList:{contains:()=>id==='view-'+active}}:null,createElement:()=>({style:{},setAttribute(){}}),body:{appendChild:x=>indicator=x},addEventListener(){}};
-const window={addEventListener(){},rmV453RefreshPowerBi:async()=>calls.push('powerbi'),rmV428RenderOfficialScorecard:async()=>calls.push('score'),rmV494RefreshLeads:async()=>calls.push('leads'),v23LoadAmandaSnapshot:async()=>calls.push('snapshot'),rmV495RefreshOutstanding:async()=>calls.push('outstanding'),rmRefreshExecutionCoaching:async()=>calls.push('today'),rmRefreshOpenDirectorHub:async()=>calls.push('director')};
-const context={window,document,rmInvalidateReads(){},console:{warn(){}},Date:TestDate,setTimeout:f=>pending.push(f),setInterval:(f,ms)=>{assert.equal(ms,120000);interval=f;},sbFetch:async path=>{
- if(fail)throw Error('Synthetic network failure');
- if(path.startsWith('agent_profiles'))return [{agent_name:'Fixture',powerbi_last_seen_at:stamp,powerbi_level:'C'}];
- if(path.startsWith('powerbi_import_log'))return [{imported_at:stamp,source_app:missing?'core-team-tracker;raw=3;blank=1;A=0;B=0;C=2':'core-team-tracker;raw=2;blank=1;A=0;B=0;C=1',rows_processed:missing?3:2}];
- return [];
-}};
-vm.createContext(context);vm.runInContext(script,context);
-(async()=>{
- await window.rmV503RefreshAll();
- assert.deepEqual(calls,['today','powerbi','leads','director']);
- assert.match(indicator.textContent,/1 unclassified/);assert.match(indicator.textContent,/synced/);
- calls=[];now+=60000;await interval();assert.equal(calls.length,0,'Unchanged data must not repaint workspaces');
- now+=240000;await interval();assert(calls.includes('today')&&calls.includes('director'),'Safety refresh includes both actual workspaces');
- active='scorecard';calls=[];await window.rmV503RefreshAll();assert(calls.includes('score')&&!calls.includes('today'));
- missing=true;now+=60000;await interval();assert.match(indicator.textContent,/1 unmatched/);missing=false;
- fail=true;await window.rmV503RefreshAll();assert.match(indicator.textContent,/retrying automatically/);
- fail=false;now+=60000;await interval();assert.match(indicator.textContent,/synced/);
- document.activeElement={matches:()=>true};calls=[];await interval();assert.equal(calls.length,0,'Polling does not interrupt active edits');
- console.log('RM shared sync PASS: 120-second change check and 300-second safety refresh, all affected workspace hooks, classification, visible failure, recovery and edit protection.');
-})().catch(e=>{console.error(e);process.exitCode=1});
+const script=html.match(/<script id="rm-shared-live-watch">([\s\S]*?)<\/script>/)[1];
+let timers=new Map(),n=0,events=[],invalidated=0,tables=[],handler;
+const channel={on(_,f,h){tables.push(f.table);handler=h;return channel},subscribe(){return channel}};
+const window={supabase:{createClient:()=>({channel:()=>channel})},addEventListener(){},dispatchEvent:e=>{assert(invalidated>0,'cached reads are cleared before screens reload');events.push(e.type)}};
+vm.runInNewContext(script,{window,document:{readyState:'complete'},console,SB_URL:'x',SB_KEY:'y',rmInvalidateReads:()=>invalidated++,CustomEvent:class{constructor(t){this.type=t}},setTimeout:f=>(timers.set(++n,f),n),clearTimeout:i=>timers.delete(i)});
+for(const t of ['agent_profiles','agent_assignments','amanda_activities','rm_day_blocks','powerbi_import_log'])assert(tables.includes(t),t+' is watched');
+for(let i=0;i<200;i++)handler();
+assert.equal(timers.size,1,'an upload of many rows causes one refresh');[...timers.values()].forEach(f=>f());
+assert.deepEqual(events,['rm-shared-data-changed']);
+assert.equal((html.match(/createClient\(/g)||[]).length,1,'one live connection only');
+console.log('RM shared sync PASS');

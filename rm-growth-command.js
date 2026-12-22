@@ -13,7 +13,7 @@ const STYLE = `
 .rmGrowNotice{background:#fff3dc;border-left:4px solid #b78021;border-radius:8px;padding:10px 12px;font-size:12px;margin:10px 0}
 .rmGrowStatGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
 .rmGrowStat{background:#fff;border:1px solid #e7dcef;border-radius:10px;padding:13px;cursor:pointer}.rmGrowStat:hover,.rmGrowStat:focus{outline:2px solid #7855a3;outline-offset:2px}
-.rmGrowStat strong{display:block;font-size:23px;color:#533078}.rmGrowStat span{font-size:11px;color:#63536f}
+.rmGrowStat strong{display:block;font-size:23px;color:#533078}.rmGrowStat span{font-size:11.5px;color:#63536f}
 .rmGrowNav{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
 .rmGrowNav button{background:#fff;border:1px solid #cbbbdc;padding:10px 13px;border-radius:9px;cursor:pointer;font-family:inherit}
 .rmGrowNav button.active{background:#573281;color:#fff}
@@ -25,10 +25,10 @@ const STYLE = `
 .rmGrowTable th{color:#533878;background:#f5effa}
 .rmGrowTable tr:last-child td{border:0}
 .rmGrowAgentLink{background:none;border:0;padding:0;color:#52318a;font:inherit;font-weight:750;text-align:left;text-decoration:underline;text-decoration-color:#c7b0df;text-underline-offset:3px;cursor:pointer}.rmGrowAgentLink:hover{color:#301757;text-decoration-color:#301757}.rmGrowAgentLink:focus-visible{outline:2px solid #7855a3;outline-offset:3px;border-radius:3px}
-.rmGrowSmall{font-size:11px;color:#6b597b}
+.rmGrowSmall{font-size:11.5px;color:#6b597b}
 .rmGrowFilters{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .rmGrowFilters input,.rmGrowFilters select{font-size:12px;padding:9px;border:1px solid #d2c6dc;border-radius:8px;background:white}
-.rmGrowFilters input{flex:1;min-width:150px}.rmGrowHelp{font-size:12px;line-height:1.6;color:#5b4971;margin:10px 0}.rmGrowHelp strong{color:#36224e}#rmGrowAdminAudit{margin:8px 0}#rmGrowAdminAudit summary{cursor:pointer;font-size:11px;color:#675578}#rmGrowMeta{padding:9px 12px;font-size:11px;margin-top:7px}
+.rmGrowFilters input{flex:1;min-width:150px}.rmGrowHelp{font-size:12px;line-height:1.6;color:#5b4971;margin:10px 0}.rmGrowHelp strong{color:#36224e}#rmGrowAdminAudit{margin:8px 0}#rmGrowAdminAudit summary{cursor:pointer;font-size:11.5px;color:#675578}#rmGrowMeta{padding:9px 12px;font-size:11.5px;margin-top:7px}
 .rmGrowSteps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 .rmGrowSteps>div{background:#f5f0fa;border-radius:10px;padding:12px;font-size:12px;line-height:1.5}
 @media(max-width:720px){.rmGrowStatGrid{grid-template-columns:repeat(2,1fr)}.rmGrowSteps{grid-template-columns:1fr}}
@@ -586,19 +586,19 @@ function rmActivityCardCreate(){
  #rmActivityTodayCard{background:#fff;border:1px solid #e7e7eb;border-radius:12px;margin:9px 0;padding:11px 13px;color:#24252e;box-shadow:none}
  #rmActivityTodayCard .rmActHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
  #rmActivityTodayCard h2{font-size:14px;margin:0;font-weight:700;letter-spacing:-.02em}
- #rmActivityTodayCard .rmActMeta{font-size:11px;color:#747780}
+ #rmActivityTodayCard .rmActMeta{font-size:11.5px;color:#747780}
  #rmActivityTodayCard .rmActActions{display:flex;gap:6px;flex-wrap:wrap}
- #rmActivityTodayCard .rmActRefresh{border:1px solid #e3e1e9;border-radius:8px;padding:6px 9px;color:#57466e;background:white;cursor:pointer;font-size:11px;font-weight:600}
+ #rmActivityTodayCard .rmActRefresh{border:1px solid #e3e1e9;border-radius:8px;padding:6px 9px;color:#57466e;background:white;cursor:pointer;font-size:11.5px;font-weight:600}
  #rmActivityTodayCard .rmActStats{display:flex;align-items:center;gap:5px 13px;flex-wrap:wrap;margin:9px 0 2px}
  #rmActivityTodayCard .rmActStat{display:inline-flex;align-items:baseline;gap:4px;padding:0;border:0;background:none}
  #rmActivityTodayCard .rmActStat strong{font-size:16px;color:#383042}
- #rmActivityTodayCard .rmActStat span{font-size:11px;color:#70717c}
+ #rmActivityTodayCard .rmActStat span{font-size:11.5px;color:#70717c}
  #rmActivityTodayCard .rmActDetails{border-top:1px solid #eeeef1;margin-top:9px;padding-top:2px}
- #rmActivityTodayCard .rmActDetails summary{cursor:pointer;font-size:11px;font-weight:650;padding:7px 1px;color:#66537b}
+ #rmActivityTodayCard .rmActDetails summary{cursor:pointer;font-size:11.5px;font-weight:650;padding:7px 1px;color:#66537b}
  #rmActivityTodayCard .rmActItems{margin:0;padding:0;list-style:none;max-height:none;overflow:visible}
  #rmActivityTodayCard .rmActItems>li:not(.rmActDetailRow){display:flex;gap:12px;align-items:baseline;justify-content:space-between;border-top:1px solid #f0f0f2;padding:9px 3px;font-size:12px;line-height:1.4}
- #rmActivityTodayCard .rmActItems time{white-space:nowrap;color:#777984;font-size:11px;font-variant-numeric:tabular-nums}
- #rmActivityTodayCard .rmActItems small{color:#747580;font-size:11px}
+ #rmActivityTodayCard .rmActItems time{white-space:nowrap;color:#777984;font-size:11.5px;font-variant-numeric:tabular-nums}
+ #rmActivityTodayCard .rmActItems small{color:#747580;font-size:11.5px}
  #rmActivityTodayCard .rmActAgent{font:inherit;font-size:12px;font-weight:700;color:#554270;background:none;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:#d5ccdf;text-underline-offset:3px}
  #rmActivityTodayCard .rmActAgent:hover{color:#382d49;text-decoration-color:currentColor}
  #rmActivityTodayCard .rmActAgent:focus-visible{outline:2px solid #816a9a;outline-offset:3px;border-radius:3px}
@@ -606,10 +606,10 @@ function rmActivityCardCreate(){
  #rmActivityTodayCard .rmActDetailPanel[hidden]{display:none!important}
  #rmActivityTodayCard .rmActDetailTitle{font-size:14px;font-weight:700;color:#282833;margin:0 0 8px}
  #rmActivityTodayCard .rmActDetailGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
- #rmActivityTodayCard .rmActDetailGrid strong{display:block;color:#666875;font-size:10px;margin-bottom:3px}
+ #rmActivityTodayCard .rmActDetailGrid strong{display:block;color:#666875;font-size:11.5px;margin-bottom:3px}
  #rmActivityTodayCard .rmActDetailGrid span{display:block;overflow-wrap:anywhere;color:#292b34}
- #rmActivityTodayCard .rmActDetailNotes{border-top:1px solid #e7e7ec;margin-top:11px;padding-top:10px;overflow-wrap:anywhere;color:#292b34;line-height:1.55}#rmActivityTodayCard .rmActDetailNotes div{margin-top:5px;white-space:pre-wrap;line-height:1.6;font-size:12px}#rmActivityTodayCard .rmActDetailNotes strong{color:#555968;font-size:11px}#rmActivityTodayCard .rmActDetailRow{list-style:none;padding:0!important;border:0!important;display:block!important}#rmActivityTodayCard .rmActItems>li.rmActSelected{background:#faf9fc;border-radius:7px}
- #rmActivityTodayCard .rmActDetailClose{border:1px solid #dedee6;border-radius:7px;background:#fff;font-size:11px;color:#534568;padding:5px 9px;cursor:pointer;float:right}
+ #rmActivityTodayCard .rmActDetailNotes{border-top:1px solid #e7e7ec;margin-top:11px;padding-top:10px;overflow-wrap:anywhere;color:#292b34;line-height:1.55}#rmActivityTodayCard .rmActDetailNotes div{margin-top:5px;white-space:pre-wrap;line-height:1.6;font-size:12px}#rmActivityTodayCard .rmActDetailNotes strong{color:#555968;font-size:11.5px}#rmActivityTodayCard .rmActDetailRow{list-style:none;padding:0!important;border:0!important;display:block!important}#rmActivityTodayCard .rmActItems>li.rmActSelected{background:#faf9fc;border-radius:7px}
+ #rmActivityTodayCard .rmActDetailClose{border:1px solid #dedee6;border-radius:7px;background:#fff;font-size:11.5px;color:#534568;padding:5px 9px;cursor:pointer;float:right}
  @media(max-width:620px){#rmActivityTodayCard .rmActDetailGrid{grid-template-columns:1fr}}
 
  #rmActivityTodayCard #rmActUpdated{padding:8px 0 2px}
@@ -755,7 +755,8 @@ document.querySelectorAll('.rmGrowNav button').forEach(b=>b.addEventListener('cl
 document.getElementById('rmGrowSearch').addEventListener('input',e=>{state.search=e.target.value;render()});document.getElementById('rmGrowSort').addEventListener('change',e=>{state.sort=e.target.value;render()});
 
 document.getElementById('rmGrowExport').addEventListener('click',()=>{const rows=[['Agent','Tier','Owner','Leads past year','Closings past year','Closings to B','Days since last lead','Suggested action','Source'],...filtered().map(p=>[p.name,p.tier,p.rm,p.leads??'',p.closings??'',p.closings===1?1:p.closings===0?2:'verify',p.daysNoLead??'',p.action,'Shared agent profile'])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='rm-growth-work-order.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
-setTimeout(()=>{if(!state.loaded&&!state.loading)refresh()},3500);
+// Loads when the Protect & grow screen is opened, not on every page load.
+window.addEventListener('rm-workspace-changed',()=>{if(document.body.dataset.rmTab==='growth-command'&&!state.loaded&&!state.loading)refresh()});
 }
 function open(){document.getElementById('view-growth-command')?.partnerMode?.(false);if(typeof switchTab==='function'){switchTab('growth-command');if(!state.loaded)refresh();}else location.href='./c-to-b-opportunities.html'}
 function openFaceTime(){
@@ -814,13 +815,12 @@ async function checkSharedPowerBi(){
  if(document.hidden||state.loading||importCheckBusy||Date.now()-lastImportCheck<60000)return;
  importCheckBusy=true;lastImportCheck=Date.now();
  try{
-  if(!state.loaded){await refresh();return}
+  if(!state.loaded)return;
   const logs=await sbFetch('powerbi_import_log?select=imported_at,source_app,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');
   const newest=logs?.[0];if(newest&&String(newest.errors||'0')==='0'&&Date.parse(newest.imported_at)>Date.parse(state.lastSeen||0))await refresh();
  }catch(e){/* Keep the last verified portfolio visible while the database reconnects. */}
  finally{importCheckBusy=false}
 }
-setInterval(checkSharedPowerBi,90000);
 window.addEventListener('focus',()=>{if(state.loaded){void checkSharedPowerBi();if(document.getElementById('view-growth-command')?.classList.contains('active'))refreshWeekly()}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkSharedPowerBi()});window.addEventListener('rm-work-queue-changed',()=>{if(state.loaded)refreshWeekly()});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',create);else create();
+window.addEventListener('rm-shared-data-changed',()=>void checkSharedPowerBi());window.addEventListener('rm-work-queue-changed',()=>{if(state.loaded)refreshWeekly()});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',create);else create();
 })();

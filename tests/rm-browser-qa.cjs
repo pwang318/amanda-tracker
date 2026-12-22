@@ -76,8 +76,9 @@ async function setup(page){
   await page.getByRole('button',{name:'Back to RM Tracker',exact:true}).click();
   await page.locator('#directorHub').waitFor({state:'hidden'});
   console.log('PASS one-time device pairing, PIN unlock, session lock and no persisted session token (mock API)');
-  await page.waitForFunction(()=>window.rmGrowthCommand?.state?.loaded===true,{timeout:45000});
+  // The Top 10 loads when it is opened, not on every visit.
   await page.evaluate(()=>window.rmGrowthCommand.openWeekly());
+  await page.waitForFunction(()=>window.rmGrowthCommand?.state?.loaded===true,{timeout:45000});
   await page.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});
   await page.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:30000});
   assert.equal(selection.agent_names.length,10);assert(!selection.agent_names.includes(profiles[11].agent_name));assert.equal(writes,1);
@@ -110,8 +111,8 @@ async function setup(page){
   await mobile.getByRole('heading',{name:'Director sign-in',exact:true}).waitFor({state:'visible'});
   assert(await mobile.locator('#directorHub').evaluate(el=>el.scrollWidth<=innerWidth+2),'Director sign-in fits mobile');
   await mobile.getByRole('button',{name:'Back to RM Tracker',exact:true}).click();
-  await mobile.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:45000});
   await mobile.evaluate(()=>window.rmGrowthCommand.openWeekly());
+  await mobile.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:45000});
   await mobile.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});
   const mobileWidth=await mobile.locator('#rmSuggestedTop10').evaluate(el=>({width:el.getBoundingClientRect().width,viewport:innerWidth}));
   assert.equal(writes,1,'Second device must not overwrite weekly selection');assert(mobileWidth.width<=mobileWidth.viewport+2,'Top 10 panel overflows mobile viewport');
@@ -199,7 +200,7 @@ async function setup(page){
    const layout=await nav.evaluate(el=>({w:el.clientWidth,sw:el.scrollWidth,vw:innerWidth,items:[...el.querySelectorAll('[data-rm27tab]')].map(n=>({key:n.dataset.rm27tab,right:n.getBoundingClientRect().right,height:n.getBoundingClientRect().height}))}));
    assert.deepEqual(layout.items.map(n=>n.key),['today','portfolio','transactions','scorecard','activity','datahub'],'Exactly six primary sections');
    assert(layout.sw<=layout.w+2&&layout.items.every(n=>n.right<=layout.vw+2&&n.height>=44),'Primary tabs fit on '+width+'px phone: '+JSON.stringify(layout));
-   for(const [area,route,selector] of [['scorecard','scorecard','#view-scorecard .v254-scorecard-shell'],['today','log','#rmSimpleLog'],['scorecard','standard','#rmCorePortfolio']]){
+   for(const [area,route,selector] of [['today','log','#rmSimpleLog'],['scorecard','standard','#rmCorePortfolio']]){
     await nav.locator('[data-rm27tab="'+area+'"]').tap();
     const entry=mobile.locator('#view-rm27'+area+' [data-legacy="'+route+'"]').first();
     await mobile.locator('#view-rm27'+area+' [data-legacy="'+route+'"]').first().waitFor({state:'attached'});

@@ -24,9 +24,9 @@ async function buildPortfolio(){
  cache.promise=(async()=>{
   const [agents,acts,lpCalls,assignments]=await Promise.all([
    rm470LoadAllProfiles().catch(()=>null),
-   sbFetch('amanda_activities?select=agent_name,act_date,outcome,act_type,follow_up_date,created_at&order=act_date.desc&limit=3000').catch(()=>null),
+   sbFetch('amanda_activities?select=agent_name,act_date,outcome,act_type,follow_up_date,created_at&act_type=not.in.(%22Funded%20Unit%20Snapshot%22,%22Tuesday%20Call%20Plan%20Snapshot%22,%22Transaction%20Snapshot%22,%22LP%20Tuesday%20File%20Update%22,%22Tuesday%20Contact%20Classification%22,%22Transaction%20Contact%20Override%22,%22Relationship%20Ownership%20Confirmation%22)&order=act_date.desc&limit=20000').catch(()=>null),
    sbFetch('call_logs?select=agent_name,call_date,outcome&order=call_date.desc&limit=3000').catch(()=>null),
-   sbFetch('agent_assignments?select=agent_name,rm&limit=5000').catch(()=>null)
+   sbFetch('agent_assignments?select=*&order=agent_name.asc&limit=1000&offset=0').catch(()=>null)
   ]);
   const lastRM={},lastLP={},lastMeeting={},lastAttempt={},latestOpenFollowUp={};
   (acts||[]).forEach(a=>{const k=norm(a.agent_name);if(!k)return;if(!lastRM[k]&&isMeaningfulRM(a))lastRM[k]=a.act_date;if(!lastMeeting[k]&&meetingType(a))lastMeeting[k]=a.act_date;if(!lastAttempt[k]&&isRMAttempt(a))lastAttempt[k]=a.act_date||a.created_at});

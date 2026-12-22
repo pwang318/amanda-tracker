@@ -39,16 +39,17 @@
   window.rmV267LatestOwnerConfirmation=latestOwnerConfirmation;
   window.rmV267ShouldShowOwnershipReview=shouldShowOwnershipReview;
   function weekStart(value){const ny=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),d=new Date((value||ny)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10)}
-  async function allRows(query){const rows=[];for(let offset=0;;offset+=500){const page=await sbFetch(query+'&limit=500&offset='+offset);if(!Array.isArray(page))throw new Error('Could not read the complete call list');rows.push(...page);if(page.length<500)return rows}}
+  async function allRows(query){const rows=[];for(let offset=0;;offset+=1000){const page=await sbFetch(query+'&limit=1000&offset='+offset);if(!Array.isArray(page))throw new Error('Could not read the complete call list');rows.push(...page);if(page.length<1000)return rows}}
   async function fetchState(){
     const todayStr=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()), currentDay=typeof today==='function'?today():todayStr,week=weekStart(currentDay);
     const [profiles,owners,acts,tx,ownershipConfirmations]=await Promise.all([
       allRows('agent_profiles?select=*&order=agent_name.asc'),
       allRows('agent_assignments?select=*&order=agent_name.asc'),
-      allRows('amanda_activities?select=*&act_date=gte.'+week+'&act_date=lte.'+currentDay+'&order=created_at.desc'),
-      allRows('amanda_activities?act_type=eq.Tuesday%20Call%20Plan%20Snapshot&select=*&order=created_at.desc'),
-      allRows('amanda_activities?act_type=eq.Relationship%20Ownership%20Confirmation&select=*&order=created_at.desc')
+      allRows('amanda_activities?select=*&act_date=gte.'+week+'&act_date=lte.'+currentDay+'&order=created_at.desc,id.desc'),
+      allRows('amanda_activities?act_type=eq.Tuesday%20Call%20Plan%20Snapshot&select=agent_name,notes,created_at&order=created_at.desc,id.desc'),
+      allRows('amanda_activities?act_type=eq.Relationship%20Ownership%20Confirmation&select=*&order=created_at.desc,id.desc')
     ]);
+    if(typeof rmRefreshActiveContractBuyerAgents==='function')await rmRefreshActiveContractBuyerAgents().catch(()=>null);
     const contracts=new Set();
     // Use the latest published transaction snapshot until a newer snapshot replaces it.
     ['LP_HEADER','RM_HEADER'].forEach(lane=>{

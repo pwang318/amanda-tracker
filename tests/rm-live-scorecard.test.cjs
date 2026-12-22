@@ -11,7 +11,7 @@ const old={rmV429ScoreData:{counts:{Channel:2,A:15,B:18},target:{Channel:2,A:14,
 const score=get(old);
 assert(Math.abs(score.total-77.1152)<.001,'100-point formula must match historical 77.12 checkpoint');
 assert.equal(get({}),null,'must not fabricate a score if live data is missing');
-assert(src.includes('setInterval('),'visible score must periodically refresh');
+assert(!src.includes('setInterval('),'score refreshes on data change, not by polling');
 assert(src.includes('window.addEventListener(\'focus\''),'focus must trigger live refresh');
 assert(!src.includes('scorecard_history?'),'current score must not depend on monthly checkpoint');
 console.log('RM live scorecard formula and refresh contract PASS');

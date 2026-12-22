@@ -37,7 +37,7 @@ const style=document.createElement('style');style.id='rmGroupedWorkspaceCss';sty
 '#view-portfolio .pf390-card{min-height:0!important;align-self:start!important}#view-portfolio .pf390-card-head{margin-bottom:8px!important}'+
 '#view-portfolio .pf390-head-actions,#view-portfolio .pf390-action-banner{gap:8px!important}'+
 '#view-portfolio .pf390-action-banner{padding:9px 12px!important}'+
-'@media(max-width:600px){.rmGroupSubnav{gap:3px;margin-bottom:10px}.rmGroupSubnav button{font-size:11px;padding:7px 8px}}';
+'@media(max-width:600px){.rmGroupSubnav{gap:3px;margin-bottom:10px}.rmGroupSubnav button{font-size:11.5px;padding:7px 8px}}';
 document.head.append(style);
 const navFor=k=>document.querySelector(k==='face'?'.tabs .rmFaceTimeNav':k==='txnimports'?'.tabs .rm-txnimport-nav':'.tabs .tab[data-tab="'+k+'"]');
 function go(k){
@@ -80,7 +80,7 @@ document.addEventListener('click',()=>setTimeout(mount,50),true);
 /* Outstanding badges: reuse authoritative visible worklist statuses; never infer zero from missing data. */
 (function(){
 'use strict';
-const css=document.createElement('style');css.textContent='.rmOutstandingBadge{display:inline-flex!important;align-items:center;justify-content:center;min-width:20px;padding:2px 6px;margin-left:auto;border-radius:12px;background:#fff0cc;color:#754400;font-size:11px;font-weight:750;line-height:1.4;white-space:nowrap}.rmOutstandingBadge[data-tone="overdue"]{background:#fee2e2;color:#991b1b}.rmOutstandingBadge[data-tone="unknown"]{background:#e9e8ec;color:#55515d}.rmOutstandingBadge[data-tone="done"]{background:#e0f3e6;color:#21633b}.rmGroupSubnav button .rmOutstandingBadge{margin-left:6px}.tabs.rmGroupedNav #rmV1TuesdayBadge{display:none!important}#rmDeskAssignmentDetails>summary .rmOutstandingBadge{margin-left:8px}';document.head.append(css);
+const css=document.createElement('style');css.textContent='.rmOutstandingBadge{display:inline-flex!important;align-items:center;justify-content:center;min-width:20px;padding:2px 6px;margin-left:auto;border-radius:12px;background:#fff0cc;color:#754400;font-size:11.5px;font-weight:750;line-height:1.4;white-space:nowrap}.rmOutstandingBadge[data-tone="overdue"]{background:#fee2e2;color:#991b1b}.rmOutstandingBadge[data-tone="unknown"]{background:#e9e8ec;color:#55515d}.rmOutstandingBadge[data-tone="done"]{background:#e0f3e6;color:#21633b}.rmGroupSubnav button .rmOutstandingBadge{margin-left:6px}.tabs.rmGroupedNav #rmV1TuesdayBadge{display:none!important}#rmDeskAssignmentDetails>summary .rmOutstandingBadge{margin-left:8px}';document.head.append(css);
 const number=raw=>/^\d+$/.test(String(raw??'').trim())?Number(raw):null;
 const statusFor=label=>{const b=[...document.querySelectorAll('#execCategoryGrid button, #execOtherWorklists [data-category]')].find(x=>x.querySelector('span')?.textContent.trim()===label);const t=b?.querySelector('strong')?.textContent.trim()||'';const m=t.match(/^(\d+)\s+(?:calls outstanding|outstanding|open)/i);return m?Number(m[1]):/^(?:✓\s*)?Complete$/i.test(t)?0:null};
 function badge(el,value,tone='open',label='',showDone=false){

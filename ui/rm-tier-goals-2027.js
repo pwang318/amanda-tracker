@@ -96,7 +96,7 @@
     }
     if (activeAgents != null) {
       const p = Math.min(1, activeAgents / W.countGoal);
-      rows.push({ category: 'Active agent count', label: 'Active Realtor partners (verified relationship signals)', actual: activeAgents, goal: W.countGoal, remaining: Math.max(0, W.countGoal - activeAgents), pct: Math.round(p * 100), weight: W.count, raw: p * W.count, points: Math.round(p * W.count * 10) / 10,
+      rows.push({ category: 'Active agent count', label: 'Agents in the latest Power BI report', actual: activeAgents, goal: W.countGoal, remaining: Math.max(0, W.countGoal - activeAgents), pct: Math.round(p * 100), weight: W.count, raw: p * W.count, points: Math.round(p * W.count * 10) / 10,
         how: activeAgents + ' of ' + W.countGoal + ' active agents = ' + Math.round(p * 100) + '% of 20 points.' });
     }
     const complete = rows.length === 5, total = Math.round(rows.reduce((a, r) => a + r.raw, 0) * 10) / 10;

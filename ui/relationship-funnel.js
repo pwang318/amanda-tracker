@@ -7,14 +7,14 @@ const STYLE=[
 '#rmOutcomeFunnel .rmFunnelGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}',
 '#rmOutcomeFunnel .rmMetric{border:1px solid #e9e4f0;border-radius:9px;padding:11px;background:#fff}',
 '#rmOutcomeFunnel .rmMetric strong{display:block;font-size:23px;color:#50317f;font-weight:750}',
-'#rmOutcomeFunnel .rmMetric span{display:block;font-size:11px;color:#695d77;margin-top:4px}',
+'#rmOutcomeFunnel .rmMetric span{display:block;font-size:11.5px;color:#695d77;margin-top:4px}',
 '#rmOutcomeFunnel .rmFunnelRates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:10px}',
-'#rmOutcomeFunnel .rmRate{padding:10px;border-radius:8px;background:#f8f5fc;font-size:11px;line-height:1.5}',
+'#rmOutcomeFunnel .rmRate{padding:10px;border-radius:8px;background:#f8f5fc;font-size:11.5px;line-height:1.5}',
 '#rmOutcomeFunnel .rmRate b{display:block;font-size:17px;color:#50317f}',
 '#rmOutcomeFunnel .rmFunnelActions{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}',
 '#rmOutcomeFunnel button{border:1px solid #d8cce8;background:#fff;color:#50317f;padding:7px 12px;border-radius:7px;font-size:12px;cursor:pointer}',
-'#rmOutcomeFunnel .rmFunnelNotes{font-size:11px;color:#665c72;line-height:1.55;margin-top:11px}',
-'#rmOutcomeFunnel .rmDataIssue{padding:8px 10px;border-radius:8px;background:#f7f4fb;color:#675273;font-size:11px;margin:10px 0}',
+'#rmOutcomeFunnel .rmFunnelNotes{font-size:11.5px;color:#665c72;line-height:1.55;margin-top:11px}',
+'#rmOutcomeFunnel .rmDataIssue{padding:8px 10px;border-radius:8px;background:#f7f4fb;color:#675273;font-size:11.5px;margin:10px 0}',
 '@media(max-width:800px){#rmOutcomeFunnel .rmFunnelGrid{grid-template-columns:repeat(2,minmax(0,1fr))}#rmOutcomeFunnel .rmFunnelRates{grid-template-columns:1fr}}'
 ].join('\n');
 const style=document.createElement('style');style.textContent=STYLE;document.head.append(style);
@@ -55,7 +55,7 @@ function root(){
  return match?.closest('.view,section,main')||null;
 }
 function mount(){
- const host=root();if(!host||host.querySelector('#rmOutcomeFunnel'))return;
+ const host=root();if(host&&!host.classList.contains('active'))return;if(!host||host.querySelector('#rmOutcomeFunnel'))return;
  const section=document.createElement('section');section.id='rmOutcomeFunnel';
  section.innerHTML='<h3>Activity this month</h3><div id="rmFunnelBody" role="status">Checking shared activity records…</div><div class="rmFunnelActions"><small id="rmFunnelUpdated"></small><button type="button" id="rmFunnelRefresh">Refresh performance</button></div>';
  const heading=host.querySelector('h1,h2,h3');

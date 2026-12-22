@@ -39,7 +39,10 @@ function rerenderSelf(k){try{if(window.RM2027&&typeof window.RM2027.go==='functi
 /* ================= Transactions ================= */
 const OUTCOMES=['Pending','Connected','Left voicemail','Texted','No answer','Other'];
 const TRIG={nc:'New Contract',ctc:'Clear to Close'},CALL={nc:'Under Contract Call',ctc:'CTC Call'};
-const T={groups:null,err:null,loadedAt:null,filter:'open',type:'all',q:'',open:new Set(),chain:{},timers:{},status:{}};
+const T={groups:null,err:null,loadedAt:null,filter:'open',type:'all',q:'',open:new Set(),chain:{},timers:{},status:{},removed:[],adding:false};
+const MANUAL_DAYS=21; // a hand-added file stays in open outreach this long if no upload has picked it up
+const PLACEHOLDER=['none','nonenone','null','nullnull','unknown','unknownunknown','na','nana','tbd','noagent','unassigned','undefined','fsbo'];
+const isPlaceholder=v=>{const k=norm(v).replace(/ /g,'');return !k||/^(fsbo|forsalebyowner)+$/.test(k)||PLACEHOLDER.includes(k);};
 const tag=(n,name)=>{const m=String(n||'').match(new RegExp('\\[TXN_'+name+':([^\\]]*)\\]','i'));return m?clean(m[1]):'';};
 const plain=(n,label)=>{const m=String(n||'').replace(ZW,'').match(new RegExp('(?:^|\\|)\\s*'+label+'\\s*:\\s*([^|\\n]*)','i'));return m?clean(m[1]):'';};
 const roleOf=n=>{const r=tag(n,'ROLE').toLowerCase();return r.startsWith('buy')?'Buyer':r.startsWith('list')||r.startsWith('sell')?'Listing':'';};
@@ -53,23 +56,30 @@ const LIVE=o=>outcomeLabel(o)==='Connected';
 async function loadTxn(){
   const since=addDays(todayISO(),-200);
   const [rows,snaps]=await Promise.all([
-    all('amanda_activities?act_type=in.(New%20Contract,Clear%20to%20Close,Under%20Contract%20Call,CTC%20Call)&act_date=gte.'+since+'&select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at,edited_at&order=created_at.asc'),
-    all('amanda_activities?act_type=eq.Transaction%20Snapshot&act_date=gte.'+addDays(todayISO(),-120)+'&select=notes')]);
+    all('amanda_activities?act_type=in.(New%20Contract,Clear%20to%20Close,Under%20Contract%20Call,CTC%20Call)&act_date=gte.'+since+'&select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at,edited_at&order=created_at.asc,id.asc'),
+    all('amanda_activities?act_type=eq.Transaction%20Snapshot&act_date=gte.'+addDays(todayISO(),-120)+'&select=notes&order=id.asc')]);
   // Same rule as the Today board: required outreach is what is on the latest uploaded report of each kind.
   const latestIds={nc:new Set(),ctc:new Set()};
   [['ctc','RM-CTC-','RM Excel Import · CTC'],['nc','RM-CONTRACT-','RM Excel Import · New Contract']].forEach(([ms,pre,src])=>{
     const list=snaps.map(r=>({id:tag(r.notes,'ID'),b:tag(r.notes,'BATCH'),src:tag(r.notes,'SOURCE')})).filter(x=>x.id&&x.b.startsWith(pre)&&/^RM-(CTC|CONTRACT)-\d{14}$/.test(x.b)&&x.src===src);
     const latestB=list.reduce((m,x)=>x.b>m?x.b:m,'');list.forEach(x=>{if(x.b===latestB)latestIds[ms].add(x.id);});T.latestBatch=T.latestBatch||{};T.latestBatch[ms]=latestB;});
+  // Older uploads could stamp a file's Clear to Close ID onto its New Contract records. Read each one under its own stage.
+  const own={nc:new Map(),ctc:new Map()},loanId=/^loan-(.+)-(ctc|new-contract)-(\d+|undated)$/;
+  const note=(ms,id)=>{const m=loanId.exec(id);if(m&&(m[2]==='ctc')===(ms==='ctc')&&(own[ms].get(m[1])||'')<id)own[ms].set(m[1],id);};
+  snaps.forEach(r=>{const id=tag(r.notes,'ID');note(/-ctc-/.test(id)?'ctc':'nc',id);});
+  const ownId=(ms,id)=>{const m=loanId.exec(id);return m&&(m[2]==='ctc')!==(ms==='ctc')&&own[ms].get(m[1])||id;};
   const G=new Map();
-  const grp=(ms,id)=>{const k=ms+'|'+id;if(!G.has(k))G.set(k,{key:k,ms,id,client:'',property:'',close:'',lp:'',date:'',removed:false,sides:{Buyer:{role:'Buyer',name:'',phone:'',trigger:null,calls:[]},Listing:{role:'Listing',name:'',phone:'',trigger:null,calls:[]}}});return G.get(k);};
+  const grp=(ms,id)=>{const k=ms+'|'+id;if(!G.has(k))G.set(k,{key:k,ms,id,client:'',property:'',close:'',lp:'',date:'',removed:false,manual:false,triggers:[],sides:{Buyer:{role:'Buyer',name:'',phone:'',trigger:null,calls:[]},Listing:{role:'Listing',name:'',phone:'',trigger:null,calls:[]}}});return G.get(k);};
   const fill=(g,n)=>{g.client=g.client||tag(n,'CLIENT')||plain(n,'Client')||plain(n,'Buyer');g.property=g.property||tag(n,'PROPERTY')||plain(n,'Property');
     const fc=plain(n,'File note').match(/(\d{4}-\d{2}-\d{2})/);g.close=tag(n,'CLOSE_DATE')||g.close||(fc?fc[1]:'');g.lp=g.lp||tag(n,'LP');
     const b=g.sides.Buyer,l=g.sides.Listing;b.name=b.name||tag(n,'BUYER_AGENT');b.phone=b.phone||tag(n,'BUYER_PHONE');l.name=l.name||tag(n,'LISTING_AGENT');l.phone=l.phone||tag(n,'LISTING_PHONE');};
-  rows.forEach(r=>{const n=r.notes||'',id=tag(n,'ID');if(!id)return;
-    const ms=(r.act_type==='Clear to Close'||r.act_type==='CTC Call')?'ctc':'nc',g=grp(ms,id);
+  rows.forEach(r=>{const n=r.notes||'',raw=tag(n,'ID');if(!raw)return;
+    const ms=(r.act_type==='Clear to Close'||r.act_type==='CTC Call')?'ctc':'nc',g=grp(ms,ownId(ms,raw));
     if(r.act_type===TRIG[ms]){
+      g.triggers.push(r);
+      fill(g,n);g.date=g.date&&g.date<r.act_date?g.date:r.act_date;
       if(/\[TXN_STATUS:(REMOVED|WITHDRAWN|CANCELLED)\]/i.test(n)){g.removed=true;return;}
-      fill(g,n);const role=roleOf(n);g.date=g.date&&g.date<r.act_date?g.date:r.act_date;
+      if(/^RM Manual/i.test(tag(n,'SOURCE')))g.manual=true;const role=roleOf(n);
       if(role){const s=g.sides[role];s.trigger=r;s.name=s.name||clean(r.agent_name);}
     }else{
       fill(g,n);let role=roleOf(n);
@@ -90,8 +100,8 @@ async function loadTxn(){
     for(const role of ['Buyer','Listing']){
       const side=g.sides[role],agent=tag(notes,role+'_AGENT');
       if(!agent)continue;
-      const key=norm(agent).replace(/ /g,'');
-      if(['none','nonenone','null','nullnull','unknown','unknownunknown','na','nana','tbd','noagent','unassigned','undefined'].includes(key)){
+      if(isPlaceholder(agent)){
+        if(side.trigger&&/^RM Added/i.test(tag(side.trigger.notes,'SOURCE')))continue; // added by hand for this file
         side.name='';side.phone='';side.calls=[];continue;
       }
       if(norm(side.name)!==norm(agent))side.phone='';
@@ -101,7 +111,8 @@ async function loadTxn(){
     }
   }
   const out=[...G.values()].filter(g=>!g.removed&&(g.sides.Buyer.name||g.sides.Listing.name)&&(g.snapshot||g.sides.Buyer.trigger||g.sides.Listing.trigger||g.sides.Buyer.calls.length||g.sides.Listing.calls.length));
-  out.forEach(g=>{g.inLatest=latestIds[g.ms].has(g.id);['Buyer','Listing'].forEach(k=>{const s=g.sides[k];s.calls.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));});});
+  T.removed=[...G.values()].filter(g=>g.removed&&g.date>=addDays(todayISO(),-60));
+  out.forEach(g=>{g.inLatest=latestIds[g.ms].has(g.id)||(g.manual&&g.date>=addDays(todayISO(),-MANUAL_DAYS));['Buyer','Listing'].forEach(k=>{const s=g.sides[k];s.calls.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));});});
   T.groups=out;T.loadedAt=new Date().toISOString();T.err=null;return out;
 }
 function latest(s){return s.calls.length?s.calls[s.calls.length-1]:null;}
@@ -138,7 +149,7 @@ function filtered(){
     return true;}).sort((a,b)=>{const sa=txnState(a),sb=txnState(b);if(sa.open!==sb.open)return sa.open?-1:1;return String(b.date).localeCompare(String(a.date));});
 }
 function sideHtml(g,k){
-  const s=g.sides[k],st=sideState(s);if(!s.name)return '<div class="tx-side empty"><b>'+(k==='Buyer'?'Buyer agent':'Listing agent')+'</b><p class="muted">Not on the report (FSBO or unrepresented).</p></div>';
+  const s=g.sides[k],st=sideState(s);if(!s.name)return '<div class="tx-side empty"><b>'+(k==='Buyer'?'Buyer agent':'Listing agent')+'</b><p class="muted">Not on the report (FSBO or unrepresented).</p><details class="tx-hist"><summary>Add '+(k==='Buyer'?'buyer':'listing')+' agent</summary><form class="tx-fields" data-txaddside="'+esc(g.key+'|'+k)+'"><label>Name<input name="name" required autocomplete="off"></label><label>Phone<input name="phone" type="tel" autocomplete="off"></label><button class="btn sm" type="submit">Add to this file</button></form></details></div>';
   const sg=sig(s.name),id=g.key+'|'+k;
   const lp=sg&&sg.lp?sg.lp:(k==='Buyer'&&g.lp?g.lp:'');
   const meta=[lp?'LP: '+esc(lp):(k==='Buyer'?'No LP assigned':''),sg&&sg.tier?'Tier '+esc(sg.tier):(k==='Buyer'?'No tier':''),sg&&sg.owner&&sg.owner!=='Unassigned'?'RM: '+esc(sg.owner):''].filter(Boolean).join(' · ');
@@ -163,10 +174,14 @@ function cardHtml(g){
     '<span class="tx-meta"><span class="muted sm">'+(g.close?'Est close '+esc(fmtD(g.close)):'No est. close')+'</span>'+pill+'</span></button>';
   if(!open)return '<article class="tx-card" data-txcard="'+esc(g.key)+'">'+head+'</article>';
   return '<article class="tx-card open" data-txcard="'+esc(g.key)+'">'+head+'<div class="tx-body"><div class="tx-sides">'+sideHtml(g,'Buyer')+sideHtml(g,'Listing')+'</div>'+
-    '<div class="tx-wa"><div class="row"><b>WhatsApp update</b><button type="button" class="btn sm" data-txcopy="'+esc(g.key)+'">Copy for WhatsApp</button></div><pre data-txwa="'+esc(g.key)+'">'+esc(waText(g,formVals(g)))+'</pre></div></div></article>';
+    '<div class="tx-wa"><div class="row"><b>WhatsApp update</b><button type="button" class="btn sm" data-txcopy="'+esc(g.key)+'">Copy for WhatsApp</button></div><pre data-txwa="'+esc(g.key)+'">'+esc(waText(g,formVals(g)))+'</pre></div><p class="tx-foot"><button type="button" class="lnk" data-txremove="'+esc(g.key)+'">Remove withdrawn or duplicate file</button></p></div></article>';
 }
+const DROPPED_DAYS=21;
+function dropped(){const since=addDays(todayISO(),-DROPPED_DAYS);return (T.groups||[]).filter(g=>g.date>=since&&txnState(g).stale);}
+function droppedHtml(){const n=dropped().length;return n?'<p class="tx-dropped">'+n+' recent file'+(n===1?'':'s')+' left the latest report before both agents were reached. <button type="button" class="lnk" data-txfilter="stale|all">Review</button></p>':'';}
 function listHtml(){
   if(T.err)return '<p class="err">Transactions could not load — '+esc(T.err)+'. <button class="lnk" data-txreload>Try again</button></p>';
+  if(T.filter==='removed')return T.removed.length?T.removed.map(g=>'<article class="tx-card"><div class="tx-head"><span class="tx-type tx-'+g.ms+'">'+(g.ms==='ctc'?'CTC':'New Contract')+'</span><span class="tx-main"><b>'+esc(proper(g.client)||'Client not on report')+'</b><span class="muted">'+esc(g.property||'')+'</span></span><button type="button" class="btn ghost sm" data-txrestore="'+esc(g.key)+'">Put back</button></div></article>').join(''):'<p class="muted">No files removed in the last 60 days.</p>';
   const rows=filtered();
   if(!rows.length)return '<p class="muted">'+(T.filter==='open'?'No open transaction outreach. Upload a New Contract or CTC report above when new files come in.':'No transactions match.')+'</p>';
   const shown=rows.slice(0,T.limit||40);
@@ -176,7 +191,7 @@ function countsHtml(){
   const gs=T.groups||[];const c={open:0,follow:0,nc:0,ctc:0};gs.forEach(g=>{const s=txnState(g);if(s.open){c.open++;c[g.ms]++;}if(s.follow)c.follow++;});
   return '<div class="tx-counts"><button type="button" class="tile" data-txfilter="open|all"><b>'+c.open+'</b><span>Open outreach</span></button><button type="button" class="tile" data-txfilter="open|nc"><b>'+c.nc+'</b><span>Open New Contracts</span></button><button type="button" class="tile" data-txfilter="open|ctc"><b>'+c.ctc+'</b><span>Open CTCs</span></button><button type="button" class="tile" data-txfilter="follow|all"><b>'+c.follow+'</b><span>Follow-ups open</span></button></div>';
 }
-function renderList(){const h=document.getElementById('rm27TxList');if(h)h.innerHTML=listHtml();const c=document.getElementById('rm27TxCounts');if(c)c.innerHTML=countsHtml();}
+function renderList(){const h=document.getElementById('rm27TxList');if(h)h.innerHTML=listHtml();const d=document.getElementById('rm27TxDropped');if(d)d.innerHTML=droppedHtml();const c=document.getElementById('rm27TxCounts');if(c)c.innerHTML=countsHtml();}
 
 let importNode=null;
 function mountImporter(){
@@ -207,13 +222,50 @@ async function vTransactions(){
   setTimeout(mountImporter,0);
   if(T.autoOpen){T.autoOpen=false;const m=filtered();if(m.length)T.open.add(m[0].key);}
   return '<section class="hero slim"><div><h2>Transactions</h2><p class="sub">Record agent outreach and copy your WhatsApp update.</p></div></section>'+
-    '<div id="rm27TxCounts">'+countsHtml()+'</div>'+
-    '<div class="card tx-upload"><h3 class="sec">Upload a report</h3><div id="rm27TxUpload"></div></div>'+
+    '<div id="rm27TxCounts">'+countsHtml()+'</div><div id="rm27TxDropped">'+droppedHtml()+'</div>'+
+    '<div class="card tx-upload"><h3 class="sec">Upload a report</h3><div id="rm27TxUpload"></div><details class="tx-hist" id="rm27TxManual"><summary>Add a file that is not on the report</summary>'+manualForm()+'</details></div>'+
     '<div class="card"><div class="filters tx-filters"><input type="search" data-txq placeholder="Search client, property or agent" value="'+esc(T.q)+'" aria-label="Search transactions">'+
-    '<select data-txsel="filter" aria-label="Status">'+[['open','Open outreach'],['follow','Follow-ups open'],['done','Completed'],['stale','Not reached · no longer on latest report'],['all','All (last 200 days)']].map(([v,l])=>'<option value="'+v+'"'+(T.filter===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'+
+    '<select data-txsel="filter" aria-label="Status">'+[['open','Open outreach'],['follow','Follow-ups open'],['done','Completed'],['stale','Not reached · no longer on latest report'],['all','All (last 200 days)'],['removed','Removed files']].map(([v,l])=>'<option value="'+v+'"'+(T.filter===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'+
     '<select data-txsel="type" aria-label="Type">'+[['all','New Contracts and CTCs'],['nc','New Contracts'],['ctc','Clear to Close']].map(([v,l])=>'<option value="'+v+'"'+(T.type===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
     '<div id="rm27TxList">'+listHtml()+'</div></div>'+
     '<p class="fresh">Transactions loaded '+esc(fmtT(T.loadedAt))+' <button class="btn ghost sm" data-txreload>Refresh</button></p>';
+}
+function manualForm(){
+  const i=(n,l,x)=>'<label>'+l+'<input name="'+n+'" autocomplete="off"'+(x||'')+'></label>';
+  return '<form data-txmanual><div class="tx-fields"><label>Type<select name="ms"><option value="nc">New Contract</option><option value="ctc">Clear to Close</option></select></label>'+i('client','Client')+i('property','Property')+i('close','Est. close',' type="date"')+i('buyer','Buyer agent')+i('buyerPhone','Buyer agent phone',' type="tel"')+i('listing','Listing agent')+i('listingPhone','Listing agent phone',' type="tel"')+'</div><p class="row"><button class="btn sm" type="submit">Add file</button><span class="err sm" data-txmsg role="status"></span></p></form>';
+}
+const tagSafe=v=>clean(v).replace(/[\[\]\r\n]/g,' ').trim();
+function withMeta(n){try{if(typeof appendRmMeta==='function')return appendRmMeta(n,EMP,'Current Relationship');}catch(e){}return n;}
+const fileTags=g=>[['ID',g.id],['CLIENT',g.client],['PROPERTY',g.property],['BUYER_AGENT',g.sides.Buyer.name],['BUYER_PHONE',g.sides.Buyer.phone],['LISTING_AGENT',g.sides.Listing.name],['LISTING_PHONE',g.sides.Listing.phone],['LP',g.lp],['CLOSE_DATE',g.close]].map(([k,v])=>v?'[TXN_'+k+':'+tagSafe(v)+']':'').join('');
+async function insertRows(rows){const r=await api('amanda_activities',{method:'POST',headers:{Prefer:'return=representation'},body:rows});if(!Array.isArray(r)||r.length!==rows.length||r.some(x=>!x.id))throw new Error('Save was not confirmed');return r;}
+function afterFileChange(key){T.groups=null;try{if(typeof rmInvalidateReads==='function')rmInvalidateReads();}catch(e){}return loadTxn().then(()=>{if(key)T.open.add(key);const s=document.querySelector('[data-txsel="filter"]');if(s)s.value=T.filter;const y=document.querySelector('[data-txsel="type"]');if(y)y.value=T.type;renderList();window.dispatchEvent(new CustomEvent('rm-transaction-saved',{detail:{}}));});}
+async function addManual(v){
+  const client=tagSafe(v.client),property=tagSafe(v.property),ms=v.ms==='ctc'?'ctc':'nc',side={Buyer:[tagSafe(v.buyer),tagSafe(v.buyerPhone)],Listing:[tagSafe(v.listing),tagSafe(v.listingPhone)]};
+  if(!client||!property)throw new Error('Enter the client and the property so the file can be matched to a later upload.');
+  if(isPlaceholder(side.Buyer[0])&&isPlaceholder(side.Listing[0]))throw new Error('Enter at least one agent.');
+  await loadTxn();
+  const same=g=>g.ms===ms&&norm(g.client)===norm(client)&&norm(g.property)===norm(property),dup=(T.groups||[]).find(same)||T.removed.find(same);
+  if(dup){T.filter=dup.removed?'removed':'all';T.type='all';T.q='';if(!dup.removed)T.open.add(dup.key);renderList();throw new Error('This file is already in the tracker. It is shown below.');}
+  const id=(ms==='ctc'?'clear-to-close-':'new-contract-')+norm(client+' '+property).replace(/ /g,'-').slice(0,110)+'-'+todayISO().replace(/-/g,'');
+  const g={id,client,property,lp:'',close:v.close||'',sides:{Buyer:{name:isPlaceholder(side.Buyer[0])?'':side.Buyer[0],phone:side.Buyer[1]},Listing:{name:isPlaceholder(side.Listing[0])?'':side.Listing[0],phone:side.Listing[1]}}};
+  const rows=['Buyer','Listing'].filter(k=>g.sides[k].name).map(k=>({agent_name:proper(g.sides[k].name),act_type:TRIG[ms],act_date:todayISO(),outcome:'Pending',follow_up_date:null,notes:withMeta('[TXN_TRIGGER][TXN_STATUS:PENDING][TXN_ROLE:'+k+']'+fileTags(g)+'[TXN_SOURCE:RM Manual '+(ms==='ctc'?'CTC':'New Contract')+' Task]')}));
+  await insertRows(rows);
+  T.filter='open';T.type='all';T.q='';await afterFileChange(ms+'|'+id);
+}
+async function addSide(id,name,phone){
+  const f=findSide(id);if(!f)throw new Error('Refresh and try again.');const {g,k}=f;name=tagSafe(name);phone=tagSafe(phone);
+  if(isPlaceholder(name))throw new Error('Enter the agent’s name.');
+  await loadTxn();const now=findSide(id);if(now&&now.s.name)throw new Error('An agent was already added to this file.');
+  const file={...g,sides:{...g.sides,[k]:{name,phone}}};
+  await insertRows([{agent_name:proper(name),act_type:TRIG[g.ms],act_date:g.date||todayISO(),outcome:'Pending',follow_up_date:null,notes:withMeta('[TXN_TRIGGER][TXN_STATUS:PENDING][TXN_ROLE:'+k+']'+fileTags(file)+'[TXN_SOURCE:RM Added Missing '+k+' Agent]')}]);
+  await afterFileChange(g.key);
+}
+async function setRemoved(g,removed){
+  const status='[TXN_STATUS:'+(removed?'REMOVED':'PENDING')+']';
+  if(!g.triggers.length){if(!removed)return;const n=g.sides.Buyer.name||g.sides.Listing.name;await insertRows([{agent_name:proper(n),act_type:TRIG[g.ms],act_date:g.date||todayISO(),outcome:'Pending',follow_up_date:null,notes:'[TXN_TRIGGER]'+status+'[TXN_ROLE:'+(g.sides.Buyer.name?'Buyer':'Listing')+']'+fileTags(g)}]);}
+  for(const r of g.triggers){const n=String(r.notes||''),notes=/\[TXN_STATUS:[^\]]*\]/i.test(n)?n.replace(/\[TXN_STATUS:[^\]]*\]/i,status):status+n;
+    const s=await api('amanda_activities?id=eq.'+encodeURIComponent(r.id),{method:'PATCH',headers:{Prefer:'return=representation'},body:{notes}});if(!Array.isArray(s)||!s[0])throw new Error('Change was not confirmed');}
+  if(!removed)T.filter='all';await afterFileChange(removed?null:g.key);
 }
 function findSide(id){const i=id.lastIndexOf('|');const gk=id.slice(0,i),k=id.slice(i+1);const g=(T.groups||[]).find(x=>x.key===gk);return g?{g,k,s:g.sides[k]}:null;}
 function formVals(g){const o={};['Buyer','Listing'].forEach(k=>{const id=g.key+'|'+k;const el=f=>document.querySelector('[data-txid="'+CSS.escape(id)+'"][data-txf="'+f+'"]');const oe=el('outcome');if(oe)o[k]={outcome:oe.value,feedback:(el('feedback')||{}).value||'',follow:(el('follow')||{}).value||''};});return o;}
@@ -287,7 +339,7 @@ function workKind(r){const t=r.act_type,o=clean(r.outcome).toLowerCase();
   return 'other';}
 async function loadActivity(){
   const k=A.from+'|'+A.to;if(A.rows&&A.key===k)return;
-  A.rows=await all('amanda_activities?act_date=gte.'+A.from+'&act_date=lte.'+A.to+'&select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&order=act_date.desc,created_at.desc');
+  A.rows=await all('amanda_activities?act_date=gte.'+A.from+'&act_date=lte.'+A.to+'&select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&order=act_date.desc,created_at.desc,id.desc');
   A.rows=A.rows.filter(r=>!SYSTEM_TYPE.test(r.act_type||'')&&!/\[TXN_TRIGGER\]/.test(r.notes||'')&&!(r.act_type==='New Contract'||r.act_type==='Clear to Close'));
   const ex={};
   try{ex.prosp=await api('rm_prospecting_time?select=day,minutes,rm&day=gte.'+A.from+'&day=lte.'+A.to);}catch(e){ex.prosp=null;}
@@ -325,7 +377,7 @@ async function vActivity(){
 async function vDataHub(){
   const [pbi,batches]=await Promise.allSettled([
     api('powerbi_import_log?select=imported_at,source_app,rows_processed,errors&order=imported_at.desc&limit=5'),
-    all('amanda_activities?act_type=eq.Transaction%20Snapshot&act_date=gte.'+addDays(todayISO(),-120)+'&select=notes,created_at')
+    all('amanda_activities?act_type=eq.Transaction%20Snapshot&act_date=gte.'+addDays(todayISO(),-120)+'&select=notes,created_at&order=id.asc')
   ]);
   let pbiHtml;
   if(pbi.status==='fulfilled'){const r=pbi.value||[];pbiHtml=r.length?'<div class="tw"><table><thead><tr><th>Uploaded</th><th>Source</th><th>Records</th><th>Errors</th></tr></thead><tbody>'+r.map(x=>'<tr><td>'+esc(fmtT(x.imported_at))+'</td><td>'+esc(String(x.source_app||'').split(';')[0])+'</td><td>'+esc(x.rows_processed??'—')+'</td><td>'+(x.errors&&String(x.errors)!=='0'&&String(x.errors)!=='[]'?'<span class="err">'+esc(String(x.errors).slice(0,120))+'</span>':'None')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="muted">No Power BI upload on record.</p>';}
@@ -346,13 +398,22 @@ document.addEventListener('click',async e=>{
   const tg=t.closest('[data-txtoggle]');if(tg){const k=tg.dataset.txtoggle;T.open.has(k)?T.open.delete(k):T.open.add(k);const g=(T.groups||[]).find(x=>x.key===k);const card=tg.closest('[data-txcard]');if(g&&card)card.outerHTML=cardHtml(g);return;}
   const cp=t.closest('[data-txcopy]');if(cp){const g=(T.groups||[]).find(x=>x.key===cp.dataset.txcopy);if(!g)return;const ok=await copyText(waText(g,formVals(g)));const old=cp.textContent;cp.textContent=ok?'Copied ✓':'Copy failed — select the text';setTimeout(()=>{cp.textContent=old;},1800);if(ok)toast_('WhatsApp update copied','success');return;}
   const pf=t.closest('[data-txprofile]');if(pf){e.preventDefault();if(window.RM2027&&window.RM2027.openProfile)window.RM2027.openProfile(pf.dataset.txprofile);return;}
-  const fl=t.closest('[data-txfilter]');if(fl){const [f,ty]=fl.dataset.txfilter.split('|');T.filter=f;T.type=ty;document.querySelectorAll('[data-txsel="filter"]').forEach(s=>s.value=f);document.querySelectorAll('[data-txsel="type"]').forEach(s=>s.value=ty);T.limit=40;renderList();return;}
+  const fl=t.closest('[data-txfilter]');if(fl){const [f,ty]=fl.dataset.txfilter.split('|');T.filter=f;T.type=ty;T.q='';document.querySelectorAll('[data-txq]').forEach(i=>i.value='');document.querySelectorAll('[data-txsel="filter"]').forEach(s=>s.value=f);document.querySelectorAll('[data-txsel="type"]').forEach(s=>s.value=ty);T.limit=40;renderList();return;}
+  const rm=t.closest('[data-txremove]');if(rm){const g=(T.groups||[]).find(x=>x.key===rm.dataset.txremove);if(!g||!window.confirm('Remove '+(proper(g.client)||'this file')+' from transaction outreach? Calls already logged are kept, and you can put it back from “Removed files”.'))return;rm.disabled=true;try{await setRemoved(g,true);toast_('File removed from outreach','success');}catch(e){rm.disabled=false;toast_('Not removed: '+e.message,'error');}return;}
+  const rs=t.closest('[data-txrestore]');if(rs){const g=T.removed.find(x=>x.key===rs.dataset.txrestore);if(!g)return;rs.disabled=true;try{await setRemoved(g,false);toast_('File is back in Transactions','success');}catch(e){rs.disabled=false;toast_('Not restored: '+e.message,'error');}return;}
   if(t.closest('[data-txmore]')){T.limit=(T.limit||40)+40;renderList();return;}
   if(t.closest('[data-txreload]')){T.groups=null;rerenderSelf('transactions');return;}
   if(t.closest('[data-actreload]')){A.rows=null;rerenderSelf('activity');return;}
   const ad=t.closest('[data-actday]');if(ad){const n=+ad.dataset.actday,today=todayISO();if(n===0){A.from=A.to=today;}else{const d=addDays(A.from,n);if(d>today)return;A.from=A.to=d;}A.rows=null;rerenderSelf('activity');return;}
   const g27=t.closest('[data-go27]');if(g27){window.RM2027.go(g27.dataset.go27);return;}
   const hu=t.closest('[data-hubup]');if(hu){const k=hu.dataset.hubup;T.type=k==='ctc'?'ctc':'nc';T.filter='open';window.RM2027.go('transactions');return;}
+},true);
+document.addEventListener('submit',async e=>{
+  const f=e.target;if(!f.matches||!f.matches('[data-txmanual],[data-txaddside]'))return;
+  e.preventDefault();e.stopPropagation();const b=f.querySelector('[type=submit]'),msg=f.querySelector('[data-txmsg]'),v=Object.fromEntries(new FormData(f));
+  if(b.disabled)return;b.disabled=true;if(msg)msg.textContent='';
+  try{if(f.dataset.txaddside)await addSide(f.dataset.txaddside,v.name,v.phone);else{await addManual(v);f.reset();f.closest('details').open=false;}toast_('Added','success');}
+  catch(err){if(msg)msg.textContent=err.message;else toast_('Not added: '+err.message,'error');}finally{b.disabled=false;}
 },true);
 document.addEventListener('change',e=>{
   const t=e.target;if(!t.closest||!t.closest('.rm27'))return;
@@ -368,7 +429,7 @@ document.addEventListener('input',e=>{
   if(t.matches('[data-actq]')){clearTimeout(qt);qt=setTimeout(()=>{A.q=t.value;const pos=t.selectionStart;rerenderSelf('activity');setTimeout(()=>{const i=document.querySelector('[data-actq]');if(i){i.focus();try{i.setSelectionRange(pos,pos);}catch(_){}}},30);},300);}
 });
 // Unsaved typing is flushed before the page is hidden.
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')Object.keys(T.timers).forEach(id=>{clearTimeout(T.timers[id]);saveSide(id);});});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')Object.keys(T.timers).forEach(id=>queueSave(id,0));});
 
 // The importer keeps its own duplicate checks; afterwards the cards reload from the saved records.
 (function wrapImport(){let n=0;const t=setInterval(()=>{const f=window.rmTxnDoImport;if(typeof f==='function'&&!f.__rm27){const w=async function(){const r=await f.apply(this,arguments);try{await loadTxn();renderList();}catch(e){}return r;};w.__rm27=true;window.rmTxnDoImport=w;clearInterval(t);}else if(++n>80)clearInterval(t);},250);})();
@@ -384,6 +445,8 @@ async function openTransactionCalls(){
 window.RM27Sections={transactions:vTransactions,activity:vActivity,datahub:vDataHub,
   openTransactionCalls,
   filterType:k=>{T.q='';T.type=k;T.filter='open';T.limit=40;},
+  // The one place transaction calls are logged: older links and the Log form's CTC / Under Contract choices land here.
+  log:(type,agent)=>{T.q=clean(agent||'');T.filter=agent?'all':'open';T.type=/ctc/i.test(type||'')?'ctc':/contract/i.test(type||'')?'nc':'all';T.limit=40;T.autoOpen=!!agent;return window.RM2027.go('transactions');},
   focus:q=>{T.q=clean(q);T.filter='all';T.type='all';T.limit=40;T.autoOpen=true;},
   _test:{mountImporter,saveSide,waText,txnState,outcomeLabel,phoneFmt,loadTxn,contactKind,workKind,state:T,act:A,buildNotes}};
 })();

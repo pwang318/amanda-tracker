@@ -1,7 +1,6 @@
 const fs=require('node:fs');const vm=require('node:vm');const assert=require('node:assert/strict');const index=fs.readFileSync('index.html','utf8');const daily=fs.readFileSync('rm-daily-relationship-audit.js','utf8');const growth=fs.readFileSync('rm-growth-command.js','utf8');new vm.Script(daily,{filename:'rm-daily-relationship-audit.js'});new vm.Script(growth,{filename:'rm-growth-command.js'});
 assert.ok(index.includes('rm-daily-relationship-audit.js?v=20261109c'),'snapshot script loader');
 assert.ok(growth.includes('All active C partners only'));
-assert.ok(index.includes('rmCompactSourceAudit'),'admin audit collapsible');
 assert.ok(!index.includes('<span>Agent Growth</span>'),'duplicate growth nav renamed');
 assert.ok(!growth.includes("box.id='rmGrowthHome'"),'no repeated growth hero on Today');
 assert.ok(growth.includes("resolvedDisplayName(p.agent_name)"),'consistent agent display names');

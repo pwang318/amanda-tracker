@@ -51,10 +51,13 @@
     if(opens>0)out=out.replace(/[;,.\s]*$/,'')+')'.repeat(opens)+'.';
     return out.trim()?(/^\s/.test(s)?' ':'')+out.trim()+(/\s$/.test(s)?' ':''):'';
   }
+  /* Stored dates read as people write them: 2026-11-23 shows as Nov 23, 2026. */
+  const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function dates(s){return s&&s.indexOf('20')>=0?s.replace(/(^|[^\w\-\/])(20\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?![\w\-])/g,(m,b,y,mo,d)=>b+MONTHS[mo-1]+' '+(+d)+', '+y):s;}
   const SKIP={SCRIPT:1,STYLE:1,TEXTAREA:1,INPUT:1,NOSCRIPT:1,CODE:1,PRE:1};
   const ATTRS=['title','placeholder','aria-label','data-label'];
   function fixNode(n){
-    if(n.nodeType===3){const p=n.parentNode;if(p&&!SKIP[p.nodeName]&&!(p.isContentEditable)){const v=clean(relabel(n.nodeValue));if(v!==n.nodeValue)n.nodeValue=v;}return;}
+    if(n.nodeType===3){const p=n.parentNode;if(p&&!SKIP[p.nodeName]&&!(p.isContentEditable)){const v=dates(clean(relabel(n.nodeValue)));if(v!==n.nodeValue)n.nodeValue=v;}return;}
     if(n.nodeType!==1||SKIP[n.nodeName]&&n.nodeName!=='INPUT')return;
     for(const a of ATTRS){if(n.hasAttribute&&n.hasAttribute(a)){const v=n.getAttribute(a),r=relabel(v);if(r!==v)n.setAttribute(a,r);}}
     if(n.nodeName==='INPUT'&&/^(button|submit)$/i.test(n.type)){const r=relabel(n.value);if(r!==n.value)n.value=r;}
@@ -73,7 +76,7 @@
       if(!timer)timer=(root.requestAnimationFrame||setTimeout)(flush);})
       .observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});
   }
-  root.RMLanguage2027=Object.freeze({relabel,clean,RULES,DISCLAIMER});
+  root.RMLanguage2027=Object.freeze({relabel,clean,dates,RULES,DISCLAIMER});
   if(typeof module!=='undefined'&&module.exports)module.exports=root.RMLanguage2027;
   else if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();}
 })(typeof globalThis==='object'?globalThis:window);

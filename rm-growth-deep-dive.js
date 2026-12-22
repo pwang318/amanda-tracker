@@ -53,7 +53,7 @@ for(const [id,label,type] of fields){const node=document.createElement('label');
 el('gdRefresh').onclick=()=>reload();el('gdDuplicates').onclick=()=>{el('gdStatus').textContent=duplicateKeys.map(d=>d.key+' ('+d.arr.length+' records; LPs '+[...new Set(d.arr.map(r=>r.lp_user||'unknown'))].join('/')+')').join(' | ')||'No duplicate lead keys';};
 el('gdTop').onclick=()=>{const x=ctl()?.state?.rows.filter(x=>x.rm==='Amanda').sort((a,b)=>b.score-a.score)[0];if(x)edit(x.sourceName)};
 el('gdClose').onclick=()=>{el('gdDialog').hidden=true;selected=''};el('gdSave').onclick=save;
-let attempts=0;function wait(){if(ctl()?.state?.loaded)reload();else if(attempts++<18)setTimeout(wait,700);else el('gdStatus').textContent='Open the Grow + Protect work order and refresh shared profiles first.'}wait();
+window.addEventListener('rm-growth-updated',()=>{if(!ready&&ctl()?.state?.loaded)reload()});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();

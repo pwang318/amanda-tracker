@@ -38,21 +38,21 @@ css.textContent=[
 '#rmActualScorecard .rmActualGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}',
 '#rmActualScorecard .rmActualTile{padding:8px 10px;border:1px solid #eee7f3;border-radius:9px;background:#faf9fc;text-align:left;width:100%;cursor:pointer}',
 '#rmActualScorecard .rmActualTile strong{display:block;color:#523286;font-size:19px;line-height:1.3}',
-'#rmActualScorecard .rmActualTile span{font-size:11px;color:#665b76}',
-'#rmActualScorecard .rmActualFooter{font-size:11px;color:#6e647d;margin:12px 0 0}',
+'#rmActualScorecard .rmActualTile span{font-size:11.5px;color:#665b76}',
+'#rmActualScorecard .rmActualFooter{font-size:11.5px;color:#6e647d;margin:12px 0 0}',
 '#rmActualScorecard .rmCurrentWeighted{padding:12px 14px;margin:8px 0;background:#f7f2fb;border:1px solid #e7ddee;border-radius:10px;font-size:15px;font-weight:650;color:#402465}',
  '#rmTodayWeighted{padding:14px 16px;margin:12px 0;background:#f7f2fb;border:1px solid #e7ddee;border-radius:10px;font-size:15px;font-weight:650;color:#402465}',
  '#rmTodayWeighted strong{display:block;font-size:30px;color:#462776;margin:4px 0}',
  '#rmTodayWeighted small{display:block;font-size:12px;color:#665777;line-height:1.4}',
 '#rmActualScorecard .rmCurrentWeighted strong{font-size:30px;display:block;margin:3px 0}',
-'#rmActualScorecard button{border:1px solid #d8cbe8;border-radius:7px;background:white;color:#50317f;padding:7px 12px;cursor:pointer;font-size:11px}',
+'#rmActualScorecard button{border:1px solid #d8cbe8;border-radius:7px;background:white;color:#50317f;padding:7px 12px;cursor:pointer;font-size:11.5px}',
 '#rmActualScorecard .rmActualHead{display:flex;justify-content:space-between;gap:10px;align-items:center}',
 '.rm85Roadmap{margin:14px 0;padding:15px 0;border-top:1px solid #e4dfea;color:#2c2143}',
 '.rm85Roadmap{margin:8px 0;padding:0;border:1px solid #e5dced;border-radius:10px;background:#fcfafe;overflow:hidden}',
 '.rm85Disclosure summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer;padding:13px 15px;font-size:13px;font-weight:750;color:#50377a;list-style-position:inside}',
 '.rm85Disclosure summary:focus-visible{outline:2px solid #7953a8;outline-offset:-2px}',
 '.rm85SummaryText{flex:1 1 190px}',
-'.rm85SummaryHint{font-weight:600;font-size:11px;color:#766289}',
+'.rm85SummaryHint{font-weight:600;font-size:11.5px;color:#766289}',
 '.rm85DetailBody{padding:0 15px 15px;border-top:1px solid #ece4f3}',
 '.rm85Disclosure[open] .rm85SummaryHint{display:none}',
 '.rm85Roadmap h3{font-size:17px;margin:0 0 5px;color:#2c2143}',
@@ -68,7 +68,7 @@ css.textContent=[
 '#rm490Score .rm490-scoregrid button{padding:12px!important;border:1px solid #e5dfee!important;border-radius:9px!important;box-shadow:none!important;text-align:left!important;min-height:90px!important}',
 '#rm490Score .rm490-scoregrid button strong{font-size:23px!important;line-height:1.3!important}',
 '#rm490Score .rm490-scoregrid progress{display:none!important}',
-'#rm490Score .rm490-scoregrid small{font-size:11px!important;line-height:1.35!important;display:block!important}',
+'#rm490Score .rm490-scoregrid small{font-size:11.5px!important;line-height:1.35!important;display:block!important}',
 '#rm490Score:has(#rmTodayWeighted) #rmTodayWeighted{margin:7px 0!important;padding:12px 14px!important;min-height:0!important;font-size:13px!important}',
 '#rm490Score:has(#rmTodayWeighted) #rmTodayWeighted strong{font-size:20px!important;line-height:1.35!important}',
 '#rm490Score #rm85Roadmap{margin:8px 0!important}',
@@ -273,17 +273,13 @@ async function load(force){
 }
 function init(){
  mount();
- refreshTodayImportedCounts(true);
- [1200,3800,8000].forEach(ms=>setTimeout(()=>{mountTodayScore();renderLiveScore();refreshTodayImportedCounts(true)},ms));
  const root=document.getElementById('view-scorecard');
  if(root){let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;mount()})}).observe(root,{childList:true,subtree:true})}
  window.addEventListener('rm-scorecard-updated',renderLiveScore);
- const refreshVisible=()=>{if(document.hidden)return;if(root?.classList.contains('active')){if(Date.now()-lastFetch>15000)load(false)}else if(document.getElementById('view-week')?.classList.contains('active'))refreshTodayImportedCounts(false)};
+ const refreshVisible=()=>{if(document.hidden)return;if(root?.classList.contains('active')){if(Date.now()-lastFetch>15000)load(false)}};
  if(root)new MutationObserver(refreshVisible).observe(root,{attributes:true,attributeFilter:['class']});
  window.addEventListener('focus',refreshVisible);
  document.addEventListener('visibilitychange',refreshVisible);
- // Refresh only the visible workspace; manual refresh still bypasses this timer.
- setInterval(refreshVisible,120000);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
