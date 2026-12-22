@@ -27,7 +27,7 @@
     { id: 7, name: 'Communication standards agreement', when: 'Service complaints or slowed referrals after a recent file',
       steps: 'Agree how and when the agent hears about shared files (Tuesday updates, milestone texts, closing confirmation).',
       measure: 'Standards recorded on the profile and followed on the next file' },
-    { id: 8, name: 'Call from Daniel or Mackenzie', when: 'Channel, A or B partner gone cold, or any cold partner after a file or service issue',
+    { id: 8, name: 'Call from Daniel or Mackenzie', when: 'Channel, A or B partner with no referral in 60+ days, or any partner after a file or service issue',
       steps: 'Daniel calls to reaffirm the partnership; Mackenzie calls when the issue was operational (file, closing or communication). Owner briefs them first.',
       measure: 'Leadership call held and logged; agent responds or books a meeting' },
     { id: 9, name: 'Market & financing briefing', when: 'Relationship active but referrals flat',
@@ -77,8 +77,10 @@
     var ids = [], add = function (id) { if (ids.indexOf(id) < 0) ids.push(id); };
     var top = TOP[s.tier], touch = age(lastTouch || p.last_meaningful_contact_date, today), close = age(s.latest_close, today);
     var sat = +p.satisfaction_rating || 0, slow = s.slowdown || (s.days_since_referral != null && s.days_since_referral >= 30);
+    // Leadership calls are saved for top partners past 60 days without a referral; a service problem always gets one.
+    var lead = top && s.days_since_referral != null && s.days_since_referral > 60;
     if (p.competitor_risk_flag || (sat && sat <= 3)) { add(6); add(8); }
-    if (touch === null || touch > 60) { if (top) { add(8); add(2); add(11); } else { add(1); add(19); add(11); } }
+    if (touch === null || touch > 60) { if (top) { add(2); if (lead) add(8); add(11); } else { add(1); add(19); add(11); } }
     else if (touch > 30) { add(1); add(19); }
     if (slow) {
       if (close !== null && close <= 90) add(18);
