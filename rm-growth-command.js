@@ -213,9 +213,16 @@ async function rmInviteSave(){
 }
 
 
+// Five a week, rotating to whoever has waited longest for a real conversation (shared rule: ui/rm-b-path-2027.js).
 function prioritySuggestions(rows){
+ const lanes=window.RM27Lanes;
+ if(lanes){
+  const last=new Map();(rotationHistory||[]).filter(isLiveRelationship).forEach(a=>{const k=key(a.agent_name),d=date(a.act_date);if(d&&(!last.has(k)||d>last.get(k)))last.set(k,d)});
+  const cards=rows.filter(r=>r.rm==='Amanda'&&r.tier==='C'&&Number.isFinite(r.closings)).map(r=>({agent_key:key(r.sourceName),agent_name:r.sourceName,owner:'Amanda',closes:r.closings,total_leads_past_year:r.leads,row:r}));
+  return lanes.picks(lanes.growth(cards),k=>last.get(k),easternToday()).map(x=>x.row);
+ }
  return rows.filter(r=>r.rm==='Amanda'&&r.tier==='C'&&Number.isFinite(r.closings))
- .sort((a,b)=>Math.max(0,2-a.closings)-Math.max(0,2-b.closings)||(b.leads??-1)-(a.leads??-1)||a.name.localeCompare(b.name)).slice(0,10);
+ .sort((a,b)=>Math.max(0,2-a.closings)-Math.max(0,2-b.closings)||(b.leads??-1)-(a.leads??-1)||a.name.localeCompare(b.name)).slice(0,5);
 }
 
 const weekMonday=d=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10)};
@@ -311,7 +318,7 @@ function renderPrioritySuggestions(){
  if(!section){section=node('details');section.id='rmSuggestedTop10';section.className='rmGrowList';anchor.after(section)}
  section.replaceChildren();
  const result=weeklyResult(),names=weeklyState.draft||weeklyState.record?.agent_names||[];
- const summary=node('summary',result.ready?'Top 10 · '+result.names.length+'/10 selected · '+result.plans.length+'/10 plans · '+(result.contact===null?'Unavailable':result.contact.length+'/5 live agents'):'Top 10 · shared weekly selection');section.append(summary);
+ const summary=node('summary',result.ready?'This week’s C-to-B focus · '+result.names.length+' selected · '+result.plans.length+' with a plan · '+(result.contact===null?'conversations unavailable':result.contact.length+' talked with'):'This week’s C-to-B focus');section.append(summary);
  const controls=node('div');controls.className='rmGrowFilters';
  const weekInput=node('input');weekInput.type='date';weekInput.value=weeklyState.week;weekInput.setAttribute('aria-label','Week starting Monday');weekInput.onchange=()=>selectWeek(weekInput.value);
  controls.append(weekInput,actionBtn('Refresh week',()=>refreshWeekly()));section.append(controls);

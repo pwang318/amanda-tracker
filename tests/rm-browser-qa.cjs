@@ -76,13 +76,13 @@ async function setup(page){
   await page.getByRole('button',{name:'Back to RM Tracker',exact:true}).click();
   await page.locator('#directorHub').waitFor({state:'hidden'});
   console.log('PASS one-time device pairing, PIN unlock, session lock and no persisted session token (mock API)');
-  // The Top 10 loads when it is opened, not on every visit.
+  // The weekly focus loads when it is opened, not on every visit.
   await page.evaluate(()=>window.rmGrowthCommand.openWeekly());
   await page.waitForFunction(()=>window.rmGrowthCommand?.state?.loaded===true,{timeout:45000});
   await page.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});
-  await page.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:30000});
-  assert.equal(selection.agent_names.length,10);assert(!selection.agent_names.includes(profiles[11].agent_name));assert.equal(writes,1);
-  console.log('PASS automatic current-week Top 10 initialization without manual selection');
+  await page.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===5,{timeout:30000});
+  assert.equal(selection.agent_names.length,5);assert(!selection.agent_names.includes(profiles[11].agent_name));assert.equal(writes,1);
+  console.log('PASS automatic current-week weekly focus initialization without manual selection');
   // Header search must show results while typing and open the exact saved profile.
   await page.evaluate(()=>switchTab('contacts'));
   await page.waitForFunction(()=>window.rmContactLoadState==='ready');
@@ -112,11 +112,11 @@ async function setup(page){
   assert(await mobile.locator('#directorHub').evaluate(el=>el.scrollWidth<=innerWidth+2),'Director sign-in fits mobile');
   await mobile.getByRole('button',{name:'Back to RM Tracker',exact:true}).click();
   await mobile.evaluate(()=>window.rmGrowthCommand.openWeekly());
-  await mobile.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===10,{timeout:45000});
+  await mobile.waitForFunction(()=>window.rmGrowthCommand?.weeklyResult()?.names?.length===5,{timeout:45000});
   await mobile.locator('#rmSuggestedTop10').waitFor({state:'visible',timeout:20000});
   const mobileWidth=await mobile.locator('#rmSuggestedTop10').evaluate(el=>({width:el.getBoundingClientRect().width,viewport:innerWidth}));
-  assert.equal(writes,1,'Second device must not overwrite weekly selection');assert(mobileWidth.width<=mobileWidth.viewport+2,'Top 10 panel overflows mobile viewport');
-  console.log('PASS second browser context loads saved Top 10 and mobile panel fits');
+  assert.equal(writes,1,'Second device must not overwrite weekly selection');assert(mobileWidth.width<=mobileWidth.viewport+2,'weekly focus panel overflows mobile viewport');
+  console.log('PASS second browser context loads saved weekly focus and mobile panel fits');
   await page.evaluate(()=>window.switchTab('week'));
   await page.locator('#view-rm27today').waitFor({state:'visible'});
   assert.equal(await page.locator('#view-week,#rm350Workboard').count(),0);
