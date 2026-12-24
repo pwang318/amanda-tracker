@@ -44,3 +44,19 @@ console.log('PASS Today engine: campaign rule identical to original on 400 gener
   assert.ok(c&&c.work_date==='2026-11-30'&&/Week 2/.test(c['Next Action']),'Week 2 (due Nov 30, before the Dec 7 outreach launch) is still listed');
   console.log('PASS Today engine: 4-Week Campaign touches count and missed weeks before Dec 7 stay listed');
 }
+
+// Dec 23 fix: an unanswered attempt never hides an unfinished week, a real conversation completes it, and new agents show before Week 1 is due.
+{
+  const run=(touches,meet='2026-11-16',d='2026-12-23')=>R.compute(d,{profiles:[{agent_name:'Pat Sample',phone:'1',email:'e'}],assignments:[{agent_name:'Pat Sample',rm:'Amanda'}],meetings:[{agent_name:'Pat Sample',act_date:meet}],campaignActs:[],touches,followups:[],queue:[],recentActs:[]});
+  const T=(act_date,outcome,follow_up_date,act_type='Agent Talk-to')=>({agent_name:'Pat Sample',act_type,act_date,outcome,follow_up_date});
+  let c=run([T('2026-12-22','No answer','2026-12-29')]).campaigns[0];
+  assert.ok(/Week 1/.test(c['Next Action'])&&c.next_attempt==='2026-12-29','no answer keeps Week 1 open, back on the promised date');
+  c=run([T('2026-12-01','Talked')]).campaigns[0];
+  assert.ok(/Week 2/.test(c['Next Action'])&&!c.next_attempt,'one conversation completes one week');
+  assert.ok(/Week 1/.test(run([T('2026-12-11','Positive',null,'Holiday Outreach')]).campaigns[0]['Next Action']),'mass email does not count');
+  assert.ok(/Week 1/.test(run([T('2026-12-11','Connected',null,'CTC Call')]).campaigns[0]['Next Action']),'transaction call does not count');
+  const fresh=run([],'2026-12-21');assert.strictEqual(fresh.campaigns.length,0);assert.strictEqual(fresh.campaignsComing[0].work_date,'2026-12-28','a new agent shows as coming up right after the meeting');
+  const app=fs.readFileSync(__dirname+'/../ui/rm-2027-app.js','utf8');
+  assert.ok(app.includes("if(i.g==='campaign')return !i.nextAttempt&&i.due<=t&&lastTouch.get(i.key)===t;"),'an attempt clears a campaign week only for that day');
+  console.log('PASS Today engine: campaign weeks stay visible until the relationship touch is complete');
+}

@@ -84,6 +84,25 @@ function completedWeeks(acts,name,meet){
   return done;
 }
 
+// A logged conversation counts as that week's relationship touch whatever it was logged as. Mass emails, transaction
+// calls and system rows never count, and an unanswered attempt never completes a week.
+const NOT_A_TOUCH=/^(holiday outreach|birthday outreach|market update|listing agent update|clear to close|new contract|under contract call|ctc call|transaction call|new realtor meeting|new agent follow-up|4-?week campaign|missing contact info|missing growth plan)$/i;
+const TALKED=/talked|connected|reached|positive|meeting held/i,NOT_TALKED=/unable|not reached|no answer|voicemail/i;
+const personalTouch=a=>!!a&&!systemActivity(a)&&!/snapshot|classification|override|confirmation|tuesday file update/i.test(String(a.act_type||''))&&!NOT_A_TOUCH.test(String(a.act_type||'').trim());
+function campaignProgress(acts,touches,name,meet){
+  const done=completedWeeks(acts,name,meet),k=key(name);
+  (touches||[]).filter(a=>key(a.agent_name)===k&&dateOnly(a.act_date)>meet&&personalTouch(a)&&TALKED.test(String(a.outcome||''))&&!NOT_TALKED.test(String(a.outcome||'')))
+    .map(a=>dateOnly(a.act_date)).sort().filter((d,i,l)=>d!==l[i-1])
+    .forEach(d=>{for(let w=1;w<=4;w++){if(!done[w-1]&&d>=plusDays(meet,(w-1)*7+1)){done[w-1]=true;break;}}});
+  return done;
+}
+// The next attempt already promised on the latest personal touch: the week stays open and comes back on that date.
+function nextAttempt(acts,touches,name,meet,day){
+  const k=key(name),rows=(acts||[]).concat((touches||[]).filter(personalTouch)).filter(a=>key(a.agent_name)===k&&dateOnly(a.act_date)>=meet&&dateOnly(a.act_date)<=day)
+    .sort((a,b)=>dateOnly(b.act_date).localeCompare(dateOnly(a.act_date))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  const f=rows.map(a=>dateOnly(a.follow_up_date)).find(Boolean);return f&&f>day?f:'';
+}
+
 /* ---- pure computation: data in, work out (testable without a browser) ---- */
 function compute(day,D){
   const owners=ownerMap(D.assignments),pmap=profileMap(D.profiles),rows=[];
@@ -95,12 +114,14 @@ function compute(day,D){
     const nx=nextStepOwner(f.notes);if(nx&&nx!=='Amanda')return;
     rows.push(row('Follow-up',f.agent_name,dateOnly(f.follow_up_date),'Complete the promised follow-up and log the outcome.',cleanNote(f.notes),f.follow_up_date<day?'Overdue':'Due today'));
   });
-  const newest={};(D.meetings||[]).forEach(m=>{const k=key(m.agent_name);if(k&&!newest[k])newest[k]=m;});
+  const nextBy={},coming=[];const newest={};(D.meetings||[]).forEach(m=>{const k=key(m.agent_name);if(k&&!newest[k])newest[k]=m;});
   Object.values(newest).forEach(m=>{
     const name=m.agent_name,meet=dateOnly(m.act_date);if(!amandaAllowed(name,pmap[key(name)]||{},owners))return;
     if(Math.floor((new Date(day+'T12:00:00')-new Date(meet+'T12:00:00'))/86400000)<0)return;
-    const w=completedWeeks(D.campaignActs,name,meet).findIndex(x=>!x)+1;if(w<1||w>4)return;
-    const due=plusDays(meet,w*7);if(due>day||due<FOLLOWUP_START)return;
+    const w=campaignProgress(D.campaignActs,D.touches,name,meet).findIndex(x=>!x)+1;if(w<1||w>4)return;
+    const due=plusDays(meet,w*7);if(due<FOLLOWUP_START)return;
+    const next=nextAttempt(D.campaignActs,D.touches,name,meet,day);if(next)nextBy[key(name)]=next;
+    if(due>day){coming.push({agent_name:name,activity_type:'4-Week Campaign',Category:'4-Week Campaign',work_date:due,reason:'New Realtor Meeting '+meet,source:'Amanda-owned portfolio worklist','Next Action':'Complete Week '+w+' required relationship touch.',next_attempt:next>due?next:''});return;}
     rows.push(row('4-Week Campaign',name,due,'Complete Week '+w+' required relationship touch.','New Realtor Meeting '+meet,due<day?'Overdue':'Due today'));
   });
   (D.profiles||[]).forEach(p=>{if(!amandaAllowed(p.agent_name,p,owners))return;const miss=[];if(!String(p.phone||'').trim())miss.push('phone');if(!String(p.email||'').trim())miss.push('email');
@@ -127,8 +148,9 @@ function compute(day,D){
   const savedLate=late.filter(q=>q.id),reconnect=new Map(savedLate.filter(q=>/reconnect/i.test(q.activity_type)).map(q=>[nameKey(q.agent_name),q]));
   const review=late.filter(q=>{if(q.id)return false;const s=reconnect.get(nameKey(q.agent_name));if(!s||!String(q.reason).startsWith('RM assignment: Reconnect Outreach.'))return true;s.reason+=' | Previous follow-up '+q.work_date+' · '+q.reason;return false;});
   const weekly=all.filter(q=>/weekly realtor|weekly.*call/i.test(q.Category||q.activity_type||''));
-  const campaigns=all.filter(q=>/4.week|campaign|conversion/i.test(q.Category||q.activity_type||'')&&!/\bCatch-up from\b/i.test(String(q.reason||'')));
-  return {date:day,overdue:savedLate,review,dueToday:need,weekly,campaigns,all};
+  const campaigns=all.filter(q=>/4.week|campaign|conversion/i.test(q.Category||q.activity_type||'')&&!/\bCatch-up from\b/i.test(String(q.reason||''))).map(q=>nextBy[key(q.agent_name)]?{...q,next_attempt:nextBy[key(q.agent_name)]}:q);
+  const campaignsComing=coming.filter(q=>validAgent(q.agent_name)&&!paused.has(nameKey(q.agent_name)));
+  return {date:day,overdue:savedLate,review,dueToday:need,weekly,campaigns,campaignsComing,all};
 }
 
 /* ---- data ---- */
@@ -140,7 +162,7 @@ async function load(force){
   inflight=(async()=>{
     const day=todayISO(),cut=plusDays(day,-365),warn=[];
     const settle=async(name,fn,fallback)=>{try{return await fn();}catch(e){warn.push(name);return fallback;}};
-    const [profiles,assignments,followups,meetings,campaignActs,queue,recentActs,weeklyState,portfolio,tx,react]=await Promise.all([
+    const [profiles,assignments,followups,meetings,campaignActs,queue,recentActs,touches,weeklyState,portfolio,tx,react]=await Promise.all([
       settle('Realtor profiles',()=>pages('agent_profiles?select=*&order=agent_name.asc',1000),null),
       settle('Ownership',()=>pages('agent_assignments?select=*&order=agent_name.asc',1000),null),
       settle('Follow-ups',()=>get('amanda_activities?select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&follow_up_date=not.is.null&follow_up_date=lte.'+day+'&order=follow_up_date.asc&limit=3000'),null),
@@ -148,6 +170,7 @@ async function load(force){
       settle('Campaign touches',()=>get('amanda_activities?select=agent_name,act_date,act_type,outcome,notes,follow_up_date,created_at&act_type=in.(%22New%20Agent%20Follow-up%22,%224-Week%20Campaign%22)&act_date=gte.'+cut+'&order=act_date.desc,created_at.desc&limit=5000'),null),
       settle('Saved assignments',()=>get('rm_work_queue?select=id,work_date,agent_name,activity_type,reason,status,owner,source,carry_forward_reason,carry_forward_next_action&owner=eq.Amanda&status=eq.open&limit=2500'),null),
       settle('Logged activity',()=>get('amanda_activities?select=notes&act_date=gte.2026-11-09&notes=like.*RM_SUPPLEMENT_KEY*&limit=5000'),[]),
+      settle('Campaign conversations',()=>pages('amanda_activities?select=id,agent_name,act_type,act_date,outcome,follow_up_date,created_at&act_date=gte.'+plusDays(day,-120)+'&act_date=lte.'+day+'&or=(outcome.not.is.null,follow_up_date.not.is.null)&act_type=not.in.(%22Listing%20Agent%20Update%22,%22LP%20Tuesday%20File%20Update%22,%22Holiday%20Outreach%22,%22New%20Contract%22,%22Clear%20to%20Close%22,%22Funded%20Unit%20Snapshot%22,%22Tuesday%20Call%20Plan%20Snapshot%22,%22Transaction%20Snapshot%22)&order=id.asc',1000),[]),
       settle('Weekly Realtor calls',async()=>typeof root.rmV267GetWeeklyCallState==='function'?await root.rmV267GetWeeklyCallState():null,null),
       settle('Portfolio touches',async()=>typeof root.rmV440GetPortfolioData==='function'?await root.rmV440GetPortfolioData():null,null),
       settle('Transaction calls',async()=>root.RM27Sections&&root.RM27Sections.openTransactionCalls?await root.RM27Sections.openTransactionCalls():null,null),
@@ -165,7 +188,7 @@ async function load(force){
       add((portfolio.rows||[]).filter(r=>!String(r.next_growth_opportunity||'').trim()),'Missing Growth Plan','Document the next growth opportunity and a follow-up commitment.');
     }
     const core=profiles&&assignments&&queue;
-    const exec={...compute(day,{profiles:profiles||[],assignments:assignments||[],followups:followups||[],meetings:meetings||[],campaignActs:campaignActs||[],queue:queue||[],recentActs,weekly,week:weeklyState&&weeklyState.week,portfolio:port}),
+    const exec={...compute(day,{profiles:profiles||[],assignments:assignments||[],followups:followups||[],meetings:meetings||[],campaignActs:campaignActs||[],queue:queue||[],recentActs,touches,weekly,week:weeklyState&&weeklyState.week,portfolio:port}),
       loaded:!!core,complete:warn.length===0,warnings:warn,source:'RM27Today'};
     const value={exec,tx:tx?{calls:tx}:null,react};
     last={at:Date.now(),value};try{root.dispatchEvent&&root.dispatchEvent(new CustomEvent('rm27-today-loaded'));}catch(e){}
@@ -173,6 +196,6 @@ async function load(force){
   })().finally(()=>{inflight=null;});
   return inflight;
 }
-root.RM27Today={load,rules:{amandaAllowed,systemActivity,completedWeeks,taggedWeek,compute,nextStepOwner,strategic}};
+root.RM27Today={load,rules:{amandaAllowed,systemActivity,completedWeeks,campaignProgress,taggedWeek,compute,nextStepOwner,strategic}};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.RM27Today;
 })(typeof window!=='undefined'?window:globalThis);

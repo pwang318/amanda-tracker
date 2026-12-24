@@ -272,7 +272,7 @@ function worklist(owner,through){
         if(g==='weekly')obj='Weekly sales topic call';
         if(g==='followup')obj='Promised follow-up';
         const sk=S.byName&&S.byName.get(key(name));
-        items.push({g,agent:name,key:key(name),tier:sk&&sk.tier,objective:obj,reason:String(q.reason||'').split(' | ')[0],owner:EMP,due:q.work_date||t0,status:'open',legacy:true,queue:q.id?q:null});};
+        items.push({g,agent:name,key:key(name),tier:sk&&sk.tier,objective:obj,reason:String(q.reason||'').split(' | ')[0],owner:EMP,due:g==='campaign'&&q.next_attempt>(q.work_date||t0)?q.next_attempt:q.work_date||t0,nextAttempt:g==='campaign'&&!!q.next_attempt,status:'open',legacy:true,queue:q.id?q:null});};
       const reactLive=Array.isArray(M.react);
       E.overdue.concat(E.dueToday,E.review).filter(q=>!(reactLive&&/reactivation/i.test(String(q.source||'')+' '+String(q.activity_type||'')))).forEach(q=>put(q));
       // Reactivation outreach: same rule as the Today board's Reactivation panel (live accounts with outreach due today or overdue)
@@ -281,7 +281,11 @@ function worklist(owner,through){
         const sk=S.byName&&S.byName.get(key(x.name));
         items.push({g:'development',agent:x.name,key:key(x.name),tier:sk&&sk.tier,objective:'Reactivation outreach',reason:clean(String(x.next||'')),owner:EMP,due:x.open[0].work_date,status:'open',legacy:true,react:true,queue:(()=>{const o=(x.open||[]).find(t=>t.id&&t.work_date&&t.work_date<=t0);return o?(qById.get(String(o.id))||{id:o.id,work_date:o.work_date}):null;})()});});
       E.weekly.forEach(q=>put(q,'weekly'));
-      (E.campaigns||[]).filter(q=>!q.work_date||q.work_date<=t0).forEach(q=>put(q,'campaign'));
+      const nextFor=new Map((E.campaigns||[]).filter(q=>q.next_attempt).map(q=>[key(q.agent_name),q.next_attempt]));
+      items.forEach(i=>{const n=i.g==='campaign'&&nextFor.get(i.key);if(n&&n>i.due){i.due=n;i.nextAttempt=true;}});
+      const listed=new Set(items.filter(i=>i.g==='campaign').map(i=>i.key));
+      (E.campaigns||[]).filter(q=>(!q.work_date||q.work_date<=t0)&&!listed.has(key(q.agent_name))).forEach(q=>put(q,'campaign'));
+      (E.campaignsComing||[]).forEach(q=>put(q,'campaign'));
     }
   }
   // Channel/A/B partners who are slowing down get a next step before they become a recovery case.
@@ -299,11 +303,12 @@ function worklist(owner,through){
   }
   // Completed work: anything logged for the agent on or after the day an item was due (or after a task was created) means it was worked.
   const lastLog=new Map();(S.data.recentActs||[]).forEach(a=>{const k=key(a.agent_name);if(a.act_date&&(!lastLog.has(k)||a.act_date>lastLog.get(k)))lastLog.set(k,a.act_date);});
-  // A 4-week campaign week is only cleared by a real relationship touch: mass emails (holiday, birthday, market update),
-  // transaction calls and system entries don't count, so a holiday email doesn't hide a missed campaign week.
+  // The Today engine decides when a 4-week campaign week is complete. Here an attempt only clears it for the day it was made,
+  // so a voicemail or an older touch never hides an unfinished week. Mass emails and transaction calls don't count at all.
   const NOT_A_TOUCH=/^(holiday outreach|birthday outreach|market update|tuesday call plan snapshot|transaction snapshot|listing agent update|clear to close|new contract|under contract call|ctc call)$/i;
   const lastTouch=new Map();(S.data.recentActs||[]).forEach(a=>{if(NOT_A_TOUCH.test(String(a.act_type||'').trim()))return;const k=key(a.agent_name);if(a.act_date&&(!lastTouch.has(k)||a.act_date>lastTouch.get(k)))lastTouch.set(k,a.act_date);});
-  const worked=i=>{if(i.g==='transaction'||i.react||(i.action&&i.action.kind==='director_request'))return false;const l=(i.g==='campaign'?lastTouch:lastLog).get(i.key);if(!l)return false;
+  const worked=i=>{if(i.g==='transaction'||i.react||(i.action&&i.action.kind==='director_request'))return false;if(i.g==='campaign')return !i.nextAttempt&&i.due<=t&&lastTouch.get(i.key)===t;
+    const l=lastLog.get(i.key);if(!l)return false;
     const from=i.action?String(i.action.created_at||'').slice(0,10)||i.due:i.due;return !!from&&l>=from;};
   const badName=i=>!String(i.agent||'').trim()||/^(none|null|undefined)(\s+(none|null|undefined))?$/i.test(String(i.agent).trim());
   // One row per agent (transaction calls stay per file); the highest-priority item wins and the rest are counted on it.
@@ -1120,7 +1125,7 @@ async function onClick(e){
   const ge=t.closest('[data-goaledit]');if(ge&&ge.closest('.rm27')){e.preventDefault();return editGoal(ge.dataset.goaledit);}
   const gf=t.closest('[data-goalf]');if(gf&&gf.closest('.rm27')){e.preventDefault();const [tr,m]=gf.dataset.goalf.split(':');Object.assign(F,{q:'',tier:tr,risk:'',plan:'',lp:'',owner:S.scope==='team'?'':EMP,active:'current',cat:'',goal:m});return go('directory');}
   const av=t.closest('[data-availability]');if(av&&av.closest('.rm27')){e.preventDefault();return availabilityDrawer();}
-  const cadence=t.closest('[data-cadence]');if(cadence&&cadence.closest('.rm27')){e.preventDefault();const k=cadence.dataset.cadence;if(k==='nc'||k==='ctc'){window.RM27Sections?.filterType(k);return go('transactions');}const items=plannedToday(todayISO()).filter(i=>i.g===k&&i.due<=todayISO());return openDrawer(k==='campaign'?'4-week campaigns':'Follow-ups',items.length?items.map(taskRow).join(''):'<p class="muted">No outstanding tasks due today.</p>');}
+  const cadence=t.closest('[data-cadence]');if(cadence&&cadence.closest('.rm27')){e.preventDefault();const k=cadence.dataset.cadence;if(k==='nc'||k==='ctc'){window.RM27Sections?.filterType(k);return go('transactions');}const items=plannedToday(todayISO()).filter(i=>i.g===k&&(k==='campaign'||i.due<=todayISO())).sort((a,b)=>String(a.due).localeCompare(String(b.due)));return openDrawer(k==='campaign'?'4-week campaigns':'Follow-ups',items.length?items.map(taskRow).join(''):'<p class="muted">No outstanding tasks due today.</p>');}
   const txo=t.closest('[data-txopen]');if(txo&&txo.closest('.rm27')){e.preventDefault();if(window.RM27Sections&&window.RM27Sections.focus)window.RM27Sections.focus(txo.dataset.txopen);return go('transactions');}
   if(t.closest('#rm27Contacts'))return;
   const cfb=t.closest('[data-carry]');if(cfb&&cfb.closest('.rm27')){e.preventDefault();const q=CARRY.get(cfb.dataset.carry),box=cfb.closest('.task')&&cfb.closest('.task').querySelector('[data-carry-box="'+CSS.escape(cfb.dataset.carry)+'"]');if(q&&box)carryEditor(box,q);return;}
