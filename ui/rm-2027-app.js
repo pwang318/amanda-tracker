@@ -210,6 +210,7 @@ async function render(k){
   if(k==='today'&&window.RM27Prospecting)window.RM27Prospecting.attach();
   if(k==='today'&&window.RM27MoreLists)window.RM27MoreLists.attach();
   if(k==='today'&&window.RM27Recap){window.RM27Recap.isOff=d=>availability(d)===0;window.RM27Recap.attach();}
+  if(k==='today'&&window.RM27Reasons)window.RM27Reasons.attach({who:EMP,call:rpc,changed:()=>window.dispatchEvent(new Event('rm-tuesday-count'))});
   if(k==='portfolio'&&window.RM27Contacts){if(window.__rm27OpenContacts)window.RM27Contacts.finishOpen();else window.RM27Contacts.bind();}
   if(k==='portfolio'&&window.RM27Reconnect&&window.__rm27OpenReconnect){window.__rm27OpenReconnect=false;window.RM27Reconnect.refresh();setTimeout(()=>{const r=document.getElementById('rm27Reconnect');if(r)r.scrollIntoView({block:'start',behavior:'smooth'});},300);}
   else if(k==='portfolio'&&window.RM27Reconnect&&window.RM27Reconnect.state.loaded)window.RM27Reconnect.paint(true);
@@ -323,7 +324,7 @@ function worklist(owner,through){
   return out;
 }
 // Counts kept by their own sections: Tuesday updates and required daily recaps.
-const tuesdayDue=()=>(window.RM27Tuesday&&window.RM27Tuesday.dueToday?window.RM27Tuesday.dueToday():0)+(window.RM27Recap&&window.RM27Recap.due?window.RM27Recap.due():0);
+const tuesdayDue=()=>(window.RM27Tuesday&&window.RM27Tuesday.dueToday?window.RM27Tuesday.dueToday():0)+(window.RM27Recap&&window.RM27Recap.due?window.RM27Recap.due():0)+(window.RM27Reasons?window.RM27Reasons.due():0);
 function headline(n){return S.scope!=='team'&&availability(todayISO())===0?'Out of office · '+n+' coverage items':n?n+' thing'+(n===1?'':'s')+' need'+(n===1?'s':'')+' you today':'You\'re all caught up';}
 window.addEventListener('rm-tuesday-count',()=>{updateBadge();const h=document.getElementById('rm27Headline');if(h&&S.loaded&&S.scope!=='team')h.textContent=headline(Number(h.dataset.n)+tuesdayDue());});
 function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=plannedToday(todayISO()).filter(i=>dailyDue(i,todayISO(),EMP)).length+tuesdayDue();el.hidden=!n;el.textContent=n;}
@@ -558,6 +559,10 @@ function prefForm(s,p){
 }
 
 /* ---------- guided outreach ---------- */
+// Quiet = no lead or closing in 60 days and nothing in process. A conversation with a quiet agent needs a reason; slower but active agents don't.
+function quietDays(s){const last=[s.last_referral,s.latest_close].filter(Boolean).map(d=>String(d).slice(0,10)).sort().pop(),p=pipeMap().get(s.agent_key)||{};if(!s.eligible||!last||Number(p.active_contracts)||Number(p.preapproved))return 0;const n=Math.round((Date.parse(todayISO())-Date.parse(last))/864e5);return n>=60?n:0;}
+const REASON_FROM={'Working with another lender':'Working with another lender','Working exclusively with another lender':'Working with another lender','Personal circumstances':'Personal circumstances','Reduced production or part-time':'Reduced production or part-time status','Retired or left industry':'Retirement or career change'};
+const needsReason=(s,st)=>!!quietDays(s)&&st.group!=='Unable to connect'&&!/^(Requested no further outreach|Relationship re-established)$/.test(st.outcome||'');
 function openOutreach(name,opts={}){
   const s=S.byName.get(key(name))||(S.data.signals||[]).find(x=>x.agent_key===key(name));
   if(!s){toast_('Agent not found','error');return;}
@@ -575,7 +580,7 @@ function openOutreach(name,opts={}){
         (st.group==='Connected'||st.group==='Unable to connect'?'<label>Activity type <select data-k="act_type">'+['Agent Talk-to','Reconnect Outreach','New Agent Follow-up','Retention Meeting','Holiday Outreach','Birthday Outreach','Market Update','Realtor Buddy Referral Ask','Agent Appreciation'].map(t=>opt(t,L.relabel(t==='Agent Talk-to'?'Partnership conversation':t),st.act_type||(s.category==='excluded'&&/inactive/i.test(s.exclusion||'')?'Reconnect Outreach':'Agent Talk-to'))).join('')+'</select></label>':'')+
         '<span class="chip '+(meaningful?'green':'')+'">'+(meaningful?'Conversation':'Attempt')+'</span></div>';
       h+='<p class="q">2. What did we learn?</p><textarea data-k="learned" placeholder="What did they share?">'+esc(st.learned||'')+'</textarea>';
-      if(st.group!=='Unable to connect'){h+='<label>Reason for reduced activity<br><select data-k="reason"><option value="">Not discussed</option>'+Act.REASONS.map(r=>opt(r,r,st.reason||'')).join('')+'</select></label>';}
+      if(st.group!=='Unable to connect'){const must=needsReason(s,st);h+='<label>'+(must?'<b>Why did they go quiet? (required)</b> <span class="muted">No lead or closing in '+quietDays(s)+' days</span>':'Reason for reduced activity')+'<br><select data-k="reason"><option value="">'+(must?'Pick a reason':'Not discussed')+'</option>'+(must&&window.RM27Reasons?window.RM27Reasons.CHOICES.map(c=>opt(c[0],c[1],st.reason||'')):Act.REASONS.map(r=>opt(r,r,st.reason||''))).join('')+'</select></label>';}
       if(st.outcome==='Business planning completed'){h+='<div class="grid4" style="grid-template-columns:1fr 1fr">'+['participants:Participants','goals:Realtor business goals','growth:Growth opportunities','commitments:Agreed commitments'].map(x=>{const [k,l]=x.split(':');return '<label>'+l+'<br><textarea data-k="'+k+'">'+esc(st[k]||'')+'</textarea></label>';}).join('')+'</div>';}
       if(c&&meaningful){h+='<label style="display:block;margin-top:6px">Recovery strategy for this '+esc(c.severity)+' case<br><textarea data-k="strategy" placeholder="What we will do to restore the partnership">'+esc(st.strategy||c.strategy||'')+'</textarea></label>';}
       h+='<p class="q">3. What are we doing next?</p><p class="muted">Recommended for "'+esc(st.outcome)+'". Keep the ones that fit; each becomes a real task.</p>'+
@@ -588,7 +593,7 @@ function openOutreach(name,opts={}){
   pad.addEventListener('click',e=>{
     const g=e.target.closest('[data-g]'),o=e.target.closest('[data-o]');
     if(g){st.group=g.dataset.g;st.outcome=null;st.actions=[];draw();}
-    else if(o){st.outcome=o.dataset.o;st.actions=Act.recommend({outcome:st.outcome,risk:s.category,employee:EMP,today:todayISO()}).map((a,i)=>({...a,on:i===0}));draw();}
+    else if(o){st.outcome=o.dataset.o;st.reason=REASON_FROM[st.outcome]||'';st.actions=Act.recommend({outcome:st.outcome,risk:s.category,employee:EMP,today:todayISO()}).map((a,i)=>({...a,on:i===0}));draw();}
     else if(e.target.closest('[data-addcustom]')){st.actions.push({key:'custom'+st.actions.length,type:'custom',strategy:'',title:'',detail:'',owner:EMP,due:Act.addBusinessDays(todayISO(),3),effect:Act.ACTION_TYPES.custom.effect,on:true});draw();}
     else if(e.target.closest('[data-save]'))save(e.target.closest('[data-save]'));
   });
@@ -597,7 +602,7 @@ function openOutreach(name,opts={}){
   async function save(btn){
     const msg=pad.querySelector('[data-msg]');
     const p=Act.payload({...st,agent_name:s.agent_name,employee:EMP,risk:s.category,days:s.days_since_referral,completes_action_id:opts.completes||'',actions:st.actions.filter(a=>a.on)});
-    const errs=Act.validate(p);if(errs.length){msg.innerHTML='<span class="err">'+esc(errs[0])+'</span>';return;}
+    const errs=Act.validate(p);if(needsReason(s,st)&&!p.reason)errs.unshift('Pick why they went quiet. “Don’t know yet” is fine.');if(errs.length){msg.innerHTML='<span class="err">'+esc(errs[0])+'</span>';return;}
     btn.disabled=true;msg.textContent='Saving…';
     try{const r=await rpc('rm2027_save_outreach',{p});
       if(!r||!r.activity_id)throw new Error('Save was not confirmed');
@@ -1018,7 +1023,7 @@ function vToday(){
   const upcomingBody=(weekly.length?'<details class="grp"><summary>This week’s Realtor calls <span class="n">'+weekly.length+'</span></summary>'+weekly.map(taskRow).join('')+'</details>':'')+(upcoming.length?'<details class="grp"><summary>Upcoming / deferred work <span class="n">'+upcoming.length+'</span></summary>'+upcoming.map(taskRow).join('')+'</details>':'')+(opportunities.length?'<details class="grp"><summary>Growth opportunities <span class="n">'+opportunities.length+'</span></summary>'+opportunities.map(taskRow).join('')+'</details>':'');
   return '<section class="hero"><div><p class="hello">Today’s Work</p><h2 id="rm27Headline" data-n="'+dueNow+'">'+headline(dueNow+(S.scope==='team'?0:tuesdayDue()))+'</h2></div><div class="row">'+scopeToggle()+'<button type="button" class="btn ghost sm" data-availability>Manage availability</button></div></section>'+(S.scope!=='team'&&availability(t)===0?'<p class="muted">Out of office. Time-sensitive commitments remain visible for coverage.</p>':S.scope!=='team'&&availability(t)>0&&backFromAbsence(t)?'<p class="muted">Welcome back. Flexible work from your absence is spread across available working days.</p>':'')+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
-   '<div class="rm27-today-layout"><div class="rm27-today-main"><div class="card daily-focus"><h3 class="sec">Today’s priorities</h3>'+(S.scope==='team'?'':coreStatus(all.filter(i=>i.due<=t)))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+(window.RM27Recap&&S.scope!=='team'?window.RM27Recap.html():'')+growthCard()+(upcomingBody?'<div class="card upcoming-focus"><h3 class="sec">Coming up</h3>'+upcomingBody+'</div>':'')+'</div><aside class="rm27-today-side">'+
+   '<div class="rm27-today-layout"><div class="rm27-today-main"><div class="card daily-focus"><h3 class="sec">Today’s priorities</h3>'+(S.scope==='team'?'':coreStatus(all.filter(i=>i.due<=t)))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+(window.RM27Reasons&&S.scope!=='team'?window.RM27Reasons.html():'')+(window.RM27Recap&&S.scope!=='team'?window.RM27Recap.html():'')+growthCard()+(upcomingBody?'<div class="card upcoming-focus"><h3 class="sec">Coming up</h3>'+upcomingBody+'</div>':'')+'</div><aside class="rm27-today-side">'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">'+(availability(t)===0?'No daily requirement today':availability(t)===1?'60 min a day · 25+ cold-call attempts':Math.round(60*availability(t))+' min · '+Math.ceil(25*availability(t))+' attempts')+(cold==null?'':' · '+cold+' logged today')+(live==null?'':' · '+live+' live relationship calls')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
    '</aside></div>'+(window.RM27Prospecting?window.RM27Prospecting.html():'')+
    (window.RM27MoreLists&&S.scope!=='team'?'<details class="card"><summary>Calendar and additional worklists</summary>'+window.RM27MoreLists.calHtml()+window.RM27MoreLists.html()+'</details>':'')+
