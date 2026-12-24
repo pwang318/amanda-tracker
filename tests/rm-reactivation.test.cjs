@@ -43,6 +43,8 @@ assert.equal(pick.length,5);assert.equal(pick[0].row.name,'B','overdue outreach 
 // Spelling variants are held for confirmation instead of being transferred.
 const idx=R.buildReportIndex(['Heather Henry-Minor','Deron Bender']);
 assert.equal(R.matchAgent('Heather Minor',idx).status,'present');assert.equal(R.matchAgent('Zach Repp',idx).status,'missing');
+assert.notEqual(R.canonicalKey('Heather Minier'),R.canonicalKey('Heather Henry-Minor'),'two different people');assert.notEqual(R.matchAgent('Heather Minier',idx).status,'present');
+assert.equal(R.findDuplicates([{agent_name:'Heather Minier',lp:'Osgood',rm:'Amanda'},{agent_name:'HEATHER HENRY-MINOR',lp:'Osgood',rm:'Amanda'}],[]).length,0,'never merged as duplicates');
 // Future scheduled closings never make a report look newer than its upload day.
 const rep=R.reportFromProfiles([{agent_name:'A',powerbi_last_seen_at:'2026-12-08T17:40:14Z',latest_close_date:'2026-12-18',latest_lead_date:'2026-12-03'}]);
 assert.equal(rep.asOf,'2026-12-03');
