@@ -209,7 +209,7 @@ async function render(k){
   if(k==='today'&&window.RM27Tuesday&&S.scope!=='team')window.RM27Tuesday.refresh(false);
   if(k==='today'&&window.RM27Prospecting)window.RM27Prospecting.attach();
   if(k==='today'&&window.RM27MoreLists)window.RM27MoreLists.attach();
-  if(k==='today'&&window.RM27Recap)window.RM27Recap.attach();
+  if(k==='today'&&window.RM27Recap){window.RM27Recap.isOff=d=>availability(d)===0;window.RM27Recap.attach();}
   if(k==='portfolio'&&window.RM27Contacts){if(window.__rm27OpenContacts)window.RM27Contacts.finishOpen();else window.RM27Contacts.bind();}
   if(k==='portfolio'&&window.RM27Reconnect&&window.__rm27OpenReconnect){window.__rm27OpenReconnect=false;window.RM27Reconnect.refresh();setTimeout(()=>{const r=document.getElementById('rm27Reconnect');if(r)r.scrollIntoView({block:'start',behavior:'smooth'});},300);}
   else if(k==='portfolio'&&window.RM27Reconnect&&window.RM27Reconnect.state.loaded)window.RM27Reconnect.paint(true);
@@ -322,7 +322,8 @@ function worklist(owner,through){
     if(keep.has(k)){const w=keep.get(k);if(i.g!=='weekly'){w.more=(w.more||0)+1;(w.related||(w.related=[])).push(i);}return;}keep.set(k,i);out.push(i);});
   return out;
 }
-const tuesdayDue=()=>window.RM27Tuesday&&window.RM27Tuesday.dueToday?window.RM27Tuesday.dueToday():0;
+// Counts kept by their own sections: Tuesday updates and required daily recaps.
+const tuesdayDue=()=>(window.RM27Tuesday&&window.RM27Tuesday.dueToday?window.RM27Tuesday.dueToday():0)+(window.RM27Recap&&window.RM27Recap.due?window.RM27Recap.due():0);
 function headline(n){return S.scope!=='team'&&availability(todayISO())===0?'Out of office · '+n+' coverage items':n?n+' thing'+(n===1?'':'s')+' need'+(n===1?'s':'')+' you today':'You\'re all caught up';}
 window.addEventListener('rm-tuesday-count',()=>{updateBadge();const h=document.getElementById('rm27Headline');if(h&&S.loaded&&S.scope!=='team')h.textContent=headline(Number(h.dataset.n)+tuesdayDue());});
 function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=plannedToday(todayISO()).filter(i=>dailyDue(i,todayISO(),EMP)).length+tuesdayDue();el.hidden=!n;el.textContent=n;}
