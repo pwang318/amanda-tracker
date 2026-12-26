@@ -1,7 +1,7 @@
 /* Daily recap: what Amanda worked on in her own words, one per day, including work not tied to an agent.
  * Saved to rm_daily_recaps through rm2027_save_recap and shown in Amanda's log on the Director Tracker.
  * It never adds to calls, conversations or the scorecard.
- * Required every workday since Dec 24, 2026 (Director rule): today and any missed workday in the past week count as things to do. */
+ * Required every workday from Dec 27, 2026 (first workday: Mon, Dec 28) (Director rule): today and any missed workday in the past week count as things to do. */
 (function(root){
 'use strict';
 const doc=root.document,esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,7 +9,7 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).f
 const back=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()-n);return x.toISOString().slice(0,10);};
 const nice=(d,o)=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric',...o});
 const R={day:null,rows:null,at:0,err:'',msg:'',busy:false,drafts:{},open:null};
-const START='2026-12-24';
+const START='2026-12-27';
 // Set by the workspace: true on weekends, holidays and full days off.
 const off=d=>typeof root.RM27Recap.isOff==='function'?root.RM27Recap.isOff(d):[0,6].includes(new Date(d+'T12:00:00Z').getUTCDay());
 function missing(){if(!R.rows)return [];const t=today(),out=[];for(let i=7;i>=0;i--){const d=back(t,i);if(d>=START&&!off(d)&&!R.rows.some(r=>r.work_date===d))out.push(d);}return out;}
