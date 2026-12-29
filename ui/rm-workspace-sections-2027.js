@@ -318,50 +318,76 @@ function queueSave(id,delay){
 }
 
 /* ================= Activity History ================= */
-const SYSTEM_TYPE=/snapshot|classification|ownership confirmation|^lp |data sync/i;
+const SYSTEM_TYPE=/snapshot|classification|ownership confirmation|transaction contact override|^lp |data sync|power bi sync/i;
 const MEETING_TYPES=new Set(['New Realtor Meeting','Break Breads','Break Bread','Business Planning','Team Meeting','Partner Meeting','Strategic Partner Meeting','Channel Meeting','Retention Meeting','Team / Office Presentation','Co-hosted Event']);
 const A={from:null,to:null,q:'',rows:null,err:null,key:'',extra:null};
 function contactKind(r){const o=clean(r.outcome).toLowerCase();
   if(!o||/^pending$|completed non-call|updated|batch/.test(o))return 'other';
   if(/voicemail|^lm\b|^vm\b/.test(o))return 'voicemail';
   if(/no answer|text sent|^texted?$/.test(o))return 'attempt';
+  if(/not (?:connected|reached)|unable to (?:connect|reach)|did not (?:connect|reach)|unreachable/.test(o))return 'attempt';
   if(/connect|talk|positive|meaningful|reach|meeting held|meeting scheduled|negative|neutral/.test(o))return 'live';
   return 'other';}
 function workKind(r){const t=r.act_type,o=clean(r.outcome).toLowerCase();
-  if(MEETING_TYPES.has(t))return /schedul/.test(o)?'mtgSched':/cancel|no.?show|resched/.test(o)?'other':'mtgDone';
+  if(MEETING_TYPES.has(t))return /cancel|no.?show|pending/.test(o)?'other':/schedul/.test(o)?'mtgSched':'mtgDone';
   if(/meeting scheduled/.test(o))return 'mtgSched';
   if(['Under Contract Call','CTC Call','Listing Agent Update','Buyer Agent Update','Transaction Update'].includes(t))return 'txn';
   if(['Cold Calls','New Agent Follow-up','4-Week Campaign','Realtor Buddy Referral Ask'].includes(t))return 'newRealtor';
   if(/reconnect|reactivat|needs attention|recovery/i.test(t))return 'react';
   if(t==='Follow-up')return 'follow';
   return 'other';}
-async function loadActivity(){
-  const k=A.from+'|'+A.to;if(A.rows&&A.key===k)return;
-  A.rows=await all('amanda_activities?act_date=gte.'+A.from+'&act_date=lte.'+A.to+'&select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&order=act_date.desc,created_at.desc,id.desc');
-  A.rows=A.rows.filter(r=>!SYSTEM_TYPE.test(r.act_type||'')&&!/\[TXN_TRIGGER\]/.test(r.notes||'')&&!(r.act_type==='New Contract'||r.act_type==='Clear to Close'));
-  const ex={};
-  try{ex.prosp=await api('rm_prospecting_time?select=day,minutes,rm&day=gte.'+A.from+'&day=lte.'+A.to);}catch(e){ex.prosp=null;}
-  try{ex.commit=await api('rm_next_actions?select=id,owner,status,due_date&owner=eq.'+EMP+'&status=in.(open,in_progress)');}catch(e){ex.commit=null;}
-  A.extra=ex;A.key=k;A.err=null;
+function recordedRms(row){
+  const notes=String(row.notes||'');
+  if(typeof stripRmMeta==='function'&&stripRmMeta(notes)!==notes&&typeof getRmAttendees==='function')return getRmAttendees(row);
+  const tag=notes.match(/\[RM_ATTENDEES:([^\]]+)\]/i)||notes.match(/\[RM_OWNER:([^\]]+)\]/i)||notes.match(/\[TUESDAY_EXECUTOR:([^\]]+)\]/i);
+  return tag?tag[1].split(/[+,;]/).map(clean).filter(Boolean):[];
+}
+async function loadActivity(from,to){
+  const [rows,prosp,commit]=await Promise.all([
+    all('amanda_activities?act_date=gte.'+from+'&act_date=lte.'+to+'&select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&order=act_date.desc,created_at.desc,id.desc'),
+    api('rm_prospecting_time?select=day,minutes,rm&day=gte.'+from+'&day=lte.'+to).catch(()=>null),
+    api('rm_next_actions?select=id,owner,status,due_date&owner=eq.'+EMP+'&status=in.(open,in_progress)').catch(()=>null)
+  ]);
+  const logged=rows.filter(r=>!SYSTEM_TYPE.test(r.act_type||'')&&!/\[TXN_TRIGGER\]/.test(r.notes||'')&&!['New Contract','Clear to Close'].includes(r.act_type));
+  const mine=[],unassigned=[];
+  logged.forEach(row=>{
+    const people=recordedRms(row);
+    if(!people.length)unassigned.push(row);
+    else if(people.some(person=>person.toLowerCase()===EMP.toLowerCase()))mine.push(row);
+  });
+  return {mine,unassigned,prosp,commit};
+}
+function historyRows(rows){
+  return rows.map(r=>{
+    const notes=cleanNote(typeof stripRmMeta==='function'?stripRmMeta(r.notes):r.notes);
+    const who=recordedRms(r).join(' + ');
+    return '<article class="card"><b>'+esc(r.act_type)+'</b> · '+esc(fmtD(r.act_date))+
+      (r.agent_name?' · <button class="lnk" data-txprofile="'+esc(r.agent_name)+'">'+esc(proper(r.agent_name))+'</button>':'')+
+      (r.outcome?'<p>'+esc(r.outcome)+'</p>':'')+(notes?'<p>'+esc(notes)+'</p>':'')+
+      (r.follow_up_date?'<p>Follow-up due '+esc(fmtD(r.follow_up_date))+'</p>':'')+
+      (who?'<small>'+esc(who)+'</small>':'')+'</article>';
+  }).join('');
 }
 function summary(rows){const c={live:0,voicemail:0,attempt:0,other:0,txn:0,newRealtor:0,react:0,mtgDone:0,mtgSched:0,follow:0,cold:0};
   rows.forEach(r=>{c[contactKind(r)]++;const w=workKind(r);if(w!=='other')c[w]++;if(r.act_type==='Cold Calls')c.cold++;});return c;}
 function cleanNote(n){return clean(String(n||'').replace(/\[[A-Z0-9_]+(?::[^\]]*)?\]/g,'')).replace(/\s{2,}/g,' ');}
 async function vActivity(){
   const t=todayISO();A.from=A.from||t;A.to=A.to||t;
-  try{await loadActivity();}catch(e){A.err=e.message;}
-  if(A.err)return '<section class="hero slim"><div><h2>Activity History</h2></div></section><p class="err">Activity could not load — '+esc(A.err)+'. <button class="lnk" data-actreload>Try again</button></p>';
-  const c=summary(A.rows),days=Math.max(1,Math.round((new Date(A.to)-new Date(A.from))/864e5)+1);
-  const pm=A.extra&&A.extra.prosp?A.extra.prosp.filter(x=>!x.rm||x.rm===EMP).reduce((a,x)=>a+Number(x.minutes||0),0):null;
-  const commits=A.extra&&A.extra.commit?A.extra.commit.length:null;
+  let log;
+  try{log=await loadActivity(A.from,A.to);}catch(e){return '<h2>Activity History</h2><p class="err">Activity could not load — '+esc(e.message)+'. <button class="lnk" data-actreload>Try again</button></p>';}
+  const c=summary(log.mine);
+  const pm=log.prosp?log.prosp.filter(x=>x.rm===EMP).reduce((a,x)=>a+Number(x.minutes||0),0):null;
+  const commits=log.commit?log.commit.length:null;
   const tile=(n,l,sub)=>'<div class="tile static"><b>'+n+'</b><span>'+l+'</span>'+(sub?'<span class="muted sm">'+sub+'</span>':'')+'</div>';
   let goalCold=0,goalMin=0,goalsKnown=true;
   // Use the same approved availability and holiday calendar as Today, including partial days.
   if(window.RM2027&&window.RM2027.state&&!window.RM2027.state.loaded)await window.RM2027.load();
   for(let d=A.from;d<=A.to;d=addDays(d,1)){const f=window.RM2027?.availability?.(d);if(f==null){goalsKnown=false;break;}goalCold+=Math.ceil(25*f);goalMin+=Math.round(60*f);}
   const target=n=>goalsKnown?' / '+n:'';
-  return '<section class="hero slim"><div><h2>Activity History</h2><p class="sub">Call, meeting and follow-up totals by date. Open a Realtor to see their full history.</p></div></section>'+
+  return '<section class="hero slim"><div><h2>Activity History</h2><p class="sub">Recorded work for the selected dates.</p></div></section>'+
    '<div class="card"><div class="filters act-filters"><button class="btn ghost sm" data-actday="-1" aria-label="Previous day">‹</button><label>From <input type="date" data-actf="from" value="'+A.from+'" max="'+t+'"></label><label>To <input type="date" data-actf="to" value="'+A.to+'" max="'+t+'"></label><button class="btn ghost sm" data-actday="1" aria-label="Next day"'+(A.to>=t?' disabled':'')+'>›</button><button class="btn ghost sm" data-actday="0">Today</button></div></div>'+
+   '<section class="card"><h3>Amanda’s logged activity ('+log.mine.length+')</h3>'+(historyRows(log.mine)||'<p>No activity attributed to Amanda for these dates.</p>')+'</section>'+
+   (log.unassigned.length?'<details class="card"><summary>Performer not recorded ('+log.unassigned.length+')</summary>'+historyRows(log.unassigned)+'</details>':'')+
    '<div class="card activity-summary"><h3 class="sec">Contact results</h3><div class="grid4">'+tile(c.live,'Live conversations')+tile(c.voicemail,'Voicemails')+tile(c.attempt,'No answer / text only')+tile(c.live+c.voicemail+c.attempt,'Total call attempts','live + voicemail + no answer')+'</div>'+
    '</div><details class="card"><summary>Work completed and prospecting</summary><div class="grid4">'+tile(c.newRealtor,'New Realtor outreach')+tile(c.react,'Reactivation outreach')+tile(c.txn,'Transaction outreach')+tile(c.follow,'Follow-ups completed')+tile(c.mtgSched,'Meetings scheduled')+tile(c.mtgDone,'Meetings completed')+
      tile(c.cold+target(goalCold),'Cold-call attempts',goalsKnown?'Adjusted working-day goal':'Goal unavailable')+tile(pm==null?'—':pm+target(goalMin),'Prospecting minutes',goalsKnown?'Adjusted working-day goal':'Goal unavailable')+'</div></details>'+

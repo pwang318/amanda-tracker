@@ -197,6 +197,7 @@ function syncNav(name){
 }
 function go(k){k=OLD_TAB[k]||k;window.switchTab(VIEW(k));const r=render(k);try{history.replaceState(null,'','#'+k);}catch(e){}window.scrollTo(0,0);return r;}
 window.addEventListener('rm-director-locked',()=>{if(current==='scorecard')rerender();});
+let activityRenderId=0;
 async function render(k){
   k=OLD_TAB[k]||k;const host=document.querySelector('#view-'+VIEW(k)+' .rm27');if(!host)return;
   if(!S.loaded&&!['transactions','activity'].includes(k)){host.innerHTML='<p class="muted">Loading the latest shared records…</p>';try{await load();}catch(e){host.innerHTML='<p class="err">Unable to load shared records. <button data-act="reload">Retry</button></p>';return;}}
@@ -204,7 +205,9 @@ async function render(k){
   const X=window.RM27Sections||{};
   const fn={today:vToday,scorecard:()=>vScorecard()+'<details class="card rm27-goals-in-score"'+(host.querySelector('.rm27-goals-in-score')?.open?' open':'')+'><summary>Monthly tier goals and growth</summary><div class="rm27-detail-body">'+vGoals()+'</div></details>',portfolio:vPortfolio,transactions:X.transactions,activity:X.activity}[k];
   if(!fn){host.innerHTML='<p class="err">This section did not load. Refresh the page.</p>';return;}
+  const request=k==='activity'?++activityRenderId:0;
   let out;try{out=await fn();}catch(e){out='<p class="err">This section could not load — '+esc(e.message)+'</p>';}
+  if(k==='activity'&&request!==activityRenderId)return;
   host.innerHTML=out;
   if(k==='today'&&window.RM27Tuesday&&S.scope!=='team')window.RM27Tuesday.refresh(false);
   if(k==='today'&&window.RM27Prospecting)window.RM27Prospecting.attach();
@@ -481,6 +484,13 @@ function dirRows(){
   });
 }
 function opt(v,l,sel){return '<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(l)+'</option>';}
+function relationshipStatusActions(s){
+  if(s.category!=='excluded')return '';
+  const reason=s.exclusion||'Reason unavailable';
+  const inactive=/^inactive relationship\b/i.test(reason);
+  return '<div class="muted sm">'+esc(reason)+'</div>'+(inactive?'<button type="button" class="btn ghost sm" data-reactivate-contact="'+esc(s.agent_name)+'">Reactivate relationship</button>':
+    '<button type="button" class="lnk" data-edit-contact="'+esc(s.agent_name)+'">Review contact settings</button>');
+}
 function vDirectory(){
   if(!S.data.signals)return '<h2>Agent Directory</h2>'+unavailable('signals');
   const sig=S.data.signals, uniq=f=>[...new Set(sig.map(f))].sort();
@@ -498,7 +508,7 @@ function vDirectory(){
    '<select data-f="cat" aria-label="Partner category">'+opt('','All categories',F.cat)+uniq(s=>s.relationship_type||'realtor').map(v=>opt(v,v.replace(/_/g,' '),F.cat)).join('')+'</select></div></details></div>'+
    '<p class="muted">'+rows.length+' agents</p><div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Agent</th><th>Tier</th><th>Relationship</th><th>Owner</th><th>Next action</th></tr></thead><tbody>'+
    rows.slice(0,400).map(s=>{const p=S.planBy.get(s.agent_key),ps=p?p.status:'not_approached',n=S.nextBy.get(s.agent_key);
-     return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'—')+'</td><td><span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span></td><td>'+esc(s.owner||'Unassigned')+'</td><td>'+(n?esc(L.relabel(n.title)):'—')+'</td></tr>';}).join('')+
+     return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'—')+'</td><td><span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span>'+relationshipStatusActions(s)+'</td><td>'+esc(s.owner||'Unassigned')+'</td><td>'+(n?esc(L.relabel(n.title)):'—')+'</td></tr>';}).join('')+
    '</tbody></table>'+(rows.length>400?'<p class="muted">Showing the first 400. Narrow the search to see more.</p>':'')+'</div>'+dataQualityCard()+tools('directory');
 }
 
@@ -522,6 +532,7 @@ async function openProfile(name,openSection){
   const sec=(id,title,body)=>'<details data-sec="'+id+'"'+(openSection===id||(!openSection&&(id==='overview'||id==='contact'))?' open':'')+'><summary>'+esc(title)+'</summary>'+body+'</details>';
   const dl=pairs=>'<dl class="kv">'+pairs.filter(x=>x).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+v+'</dd>').join('')+'</dl>';
   const body='<div class="qa noprint">'+[['logact','Log activity'],['outreach','Log outreach'],['meeting','Schedule meeting'],['planning','Business planning'],['personal','Personal touchpoint'],['commitment','Add commitment'],['concern','Flag concern'],['feedback','Capture feedback']].map(([k,l])=>'<button data-qa="'+k+'" data-name="'+esc(s.agent_name)+'">'+l+'</button>').join('')+'</div>'+
+   (s.category==='excluded'?'<section><b>Relationship status · Excluded</b>'+relationshipStatusActions(s)+'</section>':'')+
    (s.do_not_contact?'<section><p class="err"><b>Do not contact.</b> '+esc(prof.outreach_suppressed_reason||'Outreach is suppressed for this agent.')+'</p></section>':'')+
    sec('contact','Contact',dl([['Phone',prof.phone?'<a href="tel:'+esc(String(prof.phone).replace(/[^0-9+]/g,''))+'">'+esc(prof.phone)+'</a>':'<span class="muted">Not on file</span>'],['Email',prof.email?'<a href="mailto:'+esc(prof.email)+'">'+esc(prof.email)+'</a>':'<span class="muted">Not on file</span>'],['Brokerage',esc(prof.brokerage||'—')],['Address',prof.address?esc(prof.address):'<span class="muted">Not on file</span>']])+'<p><button class="lnk" data-edit-contact="'+esc(s.agent_name)+'">Edit contact details</button></p>')+
    sec('overview','Relationship overview',dl([['Relationship risk','<span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span> '+esc(s.category==='excluded'?s.exclusion:Risk.explain(s))],['Active partner',s.active_partner?'Yes':'No'],['Last verified referral',s.last_referral?esc(fmtD(s.last_referral))+' ('+s.days_since_referral+' days)':'None verified'],['Last closing (Power BI)',esc(fmtD(s.latest_close))],['Last meaningful conversation',esc(fmtD(prof.last_meaningful_contact_date))],['Relationship owner',esc(s.owner||'Unassigned')],['Assigned LP',esc(s.lp||'—')],['Category',esc((s.relationship_type||'realtor').replace(/_/g,' '))],['Documented reason for slowdown',esc(prof.reduced_activity_reason||'Not documented yet')]]))+
@@ -1170,6 +1181,18 @@ async function onClick(e){
   const txo=t.closest('[data-txopen]');if(txo&&txo.closest('.rm27')){e.preventDefault();if(window.RM27Sections&&window.RM27Sections.focus)window.RM27Sections.focus(txo.dataset.txopen);return go('transactions');}
   if(t.closest('#rm27Contacts'))return;
   const cfb=t.closest('[data-carry]');if(cfb&&cfb.closest('.rm27')){e.preventDefault();const q=CARRY.get(cfb.dataset.carry),box=cfb.closest('.task')&&cfb.closest('.task').querySelector('[data-carry-box="'+CSS.escape(cfb.dataset.carry)+'"]');if(q&&box)carryEditor(box,q);return;}
+  const reactivate=t.closest('[data-reactivate-contact]');
+  if(reactivate&&reactivate.closest('.rm27')){
+    if(reactivate.disabled)return;
+    const name=reactivate.dataset.reactivateContact;
+    if(!window.confirm('Reactivate the relationship with '+name+'?'))return;
+    await window.rmV456ReactivateContact(encodeURIComponent(name),reactivate);
+    if(typeof rmInvalidateReads==='function')rmInvalidateReads();
+    await load(true);
+    if(reactivate.closest('#rm27Drawer')){closeDrawer();await openProfile(name);}
+    await renderDir();
+    return;
+  }
   const edit=t.closest('[data-edit-contact]');
   if(edit&&edit.closest('.rm27')){
     const name=edit.dataset.editContact;
