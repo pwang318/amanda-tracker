@@ -461,7 +461,7 @@ function escClose(e){if(e.key==='Escape')closeDrawer();}
 function closeDrawer(){const d=document.getElementById('rm27Drawer');if(d)d.remove();document.removeEventListener('keydown',escClose);}
 
 /* ---------- Agent Directory ---------- */
-const F={q:'',tier:'',lp:'',owner:'',risk:'',plan:'',active:'current',cat:'',goal:''};
+const F={sort:'risk',q:'',tier:'',lp:'',owner:'',risk:'',plan:'',active:'current',cat:'',goal:''};
 function dirRows(){
   return (S.data.signals||[]).filter(s=>{
     if(!inScope(s))return false;
@@ -473,7 +473,12 @@ function dirRows(){
     if(F.cat&&(s.relationship_type||'realtor')!==F.cat)return false;
     if(F.goal){const g=goalFor(s);if(!g)return false;if(F.goal==='on'?!g.on:F.goal==='behind'?g.on:!g.miss.includes(F.goal))return false;}
     return true;
-  }).sort((a,b)=>(Risk.CATEGORIES[a.category].rank-Risk.CATEGORIES[b.category].rank)||String(a.display_name).localeCompare(b.display_name));
+  }).sort((a,b)=>{
+    const byName=nm(a.display_name||a.agent_name).localeCompare(nm(b.display_name||b.agent_name),undefined,{sensitivity:'base'})||a.agent_name.localeCompare(b.agent_name);
+    if(F.sort==='name')return byName;
+    if(F.sort==='name-desc')return -byName;
+    return Risk.CATEGORIES[a.category].rank-Risk.CATEGORIES[b.category].rank||byName;
+  });
 }
 function opt(v,l,sel){return '<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(l)+'</option>';}
 function vDirectory(){
@@ -484,6 +489,7 @@ function vDirectory(){
    '<input type="search" placeholder="Search agents" data-f="q" value="'+esc(F.q)+'" aria-label="Search agents">'+
    '<select data-f="tier" aria-label="Tier">'+opt('','All tiers',F.tier)+uniq(s=>s.tier||'None').map(v=>opt(v,v,F.tier)).join('')+'</select>'+
    '<select data-f="risk" aria-label="Relationship risk">'+opt('','All risk levels',F.risk)+Object.keys(Risk.CATEGORIES).map(k=>opt(k,Risk.CATEGORIES[k].label,F.risk)).join('')+'</select>'+
+   '<label>Sort by <select data-f="sort" aria-label="Sort agent directory">'+opt('risk','Risk level',F.sort)+opt('name','Name A–Z',F.sort)+opt('name-desc','Name Z–A',F.sort)+'</select></label>'+
    '<details class="more"'+(F.lp||F.owner||F.plan||F.cat||F.goal||F.active!=='current'?' open':'')+'><summary>More filters</summary><div class="filters">'+   '<select data-f="lp" aria-label="Loan Partner">'+opt('','All LPs',F.lp)+uniq(s=>s.lp||'None').map(v=>opt(v,v,F.lp)).join('')+'</select>'+
    '<select data-f="owner" aria-label="Relationship owner">'+opt('','All RMs',F.owner)+uniq(s=>s.owner||'None').map(v=>opt(v,v,F.owner)).join('')+'</select>'+
    '<select data-f="plan" aria-label="Business planning">'+opt('','All planning statuses',F.plan)+PLAN_PICK.map(k=>opt(k,PLAN[k][0],F.plan)).join('')+'</select>'+
@@ -517,7 +523,7 @@ async function openProfile(name,openSection){
   const dl=pairs=>'<dl class="kv">'+pairs.filter(x=>x).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+v+'</dd>').join('')+'</dl>';
   const body='<div class="qa noprint">'+[['logact','Log activity'],['outreach','Log outreach'],['meeting','Schedule meeting'],['planning','Business planning'],['personal','Personal touchpoint'],['commitment','Add commitment'],['concern','Flag concern'],['feedback','Capture feedback']].map(([k,l])=>'<button data-qa="'+k+'" data-name="'+esc(s.agent_name)+'">'+l+'</button>').join('')+'</div>'+
    (s.do_not_contact?'<section><p class="err"><b>Do not contact.</b> '+esc(prof.outreach_suppressed_reason||'Outreach is suppressed for this agent.')+'</p></section>':'')+
-   sec('contact','Contact',dl([['Phone',prof.phone?'<a href="tel:'+esc(String(prof.phone).replace(/[^0-9+]/g,''))+'">'+esc(prof.phone)+'</a>':'<span class="muted">Not on file</span>'],['Email',prof.email?'<a href="mailto:'+esc(prof.email)+'">'+esc(prof.email)+'</a>':'<span class="muted">Not on file</span>'],['Brokerage',esc(prof.brokerage||'—')],['Address',prof.address?esc(prof.address):'<span class="muted">Not on file</span>']])+'<p><button class="lnk" data-legacy="contacts">Edit contact details</button></p>')+
+   sec('contact','Contact',dl([['Phone',prof.phone?'<a href="tel:'+esc(String(prof.phone).replace(/[^0-9+]/g,''))+'">'+esc(prof.phone)+'</a>':'<span class="muted">Not on file</span>'],['Email',prof.email?'<a href="mailto:'+esc(prof.email)+'">'+esc(prof.email)+'</a>':'<span class="muted">Not on file</span>'],['Brokerage',esc(prof.brokerage||'—')],['Address',prof.address?esc(prof.address):'<span class="muted">Not on file</span>']])+'<p><button class="lnk" data-edit-contact="'+esc(s.agent_name)+'">Edit contact details</button></p>')+
    sec('overview','Relationship overview',dl([['Relationship risk','<span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span> '+esc(s.category==='excluded'?s.exclusion:Risk.explain(s))],['Active partner',s.active_partner?'Yes':'No'],['Last verified referral',s.last_referral?esc(fmtD(s.last_referral))+' ('+s.days_since_referral+' days)':'None verified'],['Last closing (Power BI)',esc(fmtD(s.latest_close))],['Last meaningful conversation',esc(fmtD(prof.last_meaningful_contact_date))],['Relationship owner',esc(s.owner||'Unassigned')],['Assigned LP',esc(s.lp||'—')],['Category',esc((s.relationship_type||'realtor').replace(/_/g,' '))],['Documented reason for slowdown',esc(prof.reduced_activity_reason||'Not documented yet')]]))+
    sec('planning','Business planning',planForm(s,plan))+
    sec('goals','Goals and loan partner',goalSection(s)+lpProfileForm(s))+
@@ -824,7 +830,7 @@ function addMonths(ms,k){const d=new Date(ms+'T12:00:00Z');d.setUTCMonth(d.getUT
 function dataQuality(){
   const sig=(S.data.signals||[]).filter(s=>s.eligible),prof=S.data.profiles||[],byPhone=new Map(),byEmail=new Map(),dups=[];
   const norm=v=>String(v||'').replace(/\D/g,'').slice(-10);
-  prof.forEach(p=>{const ph=norm(p.phone),em=String(p.email||'').trim().toLowerCase();if(ph.length===10){if(!byPhone.has(ph))byPhone.set(ph,[]);byPhone.get(ph).push(p);}if(em.includes('@')){if(!byEmail.has(em))byEmail.set(em,[]);byEmail.get(em).push(p);}});
+  prof.forEach(p=>{if([HIDDEN_PROFILE_MARKER,'__ROSTER_DELETE_V42__'].includes(p.display_name))return;const ph=norm(p.phone),em=String(p.email||'').trim().toLowerCase();if(ph.length===10){if(!byPhone.has(ph))byPhone.set(ph,[]);byPhone.get(ph).push(p);}if(em.includes('@')){if(!byEmail.has(em))byEmail.set(em,[]);byEmail.get(em).push(p);}});
   const seen=new Set();[[byPhone,'phone'],[byEmail,'email']].forEach(([m,why])=>m.forEach((l,v)=>{const names=[...new Set(l.map(p=>p.agent_name))];if(names.length>1){const k=names.sort().join('|');if(!seen.has(k)){seen.add(k);dups.push({names,why,value:v});}}}));
   const rosterKeys=new Set(sig.map(s=>key(s.agent_name)));
   return {dups:dups.filter(d=>d.names.some(n=>rosterKeys.has(key(n)))),
@@ -876,7 +882,7 @@ function rampCard(){
 }
 function dataQualityCard(){
   const q=dataQuality();
-  const dupHtml=q.dups.length?q.dups.slice(0,30).map(d=>'<p>'+d.names.map(n=>'<a href="#" data-agent="'+esc(n)+'">'+esc(nm(n))+'</a>').join(' and ')+' <span class="muted">share a '+esc(d.why)+'</span></p>').join(''):'<p class="muted">None.</p>';
+  const dupHtml=q.dups.length?q.dups.slice(0,30).map(d=>'<p>'+d.names.map(n=>'<button class="btn ghost sm" data-edit-contact="'+esc(n)+'">Edit '+esc(nm(n))+'</button>').join(' and ')+' <span class="muted">share a '+esc(d.why)+'</span></p>').join(''):'<p class="muted">None.</p>';
   const n=q.dups.length+q.noTier.length+q.noLp.length;
   return '<details class="card"><summary>Data quality ('+n+' to review)</summary>'+
     '<h4>Possible duplicates ('+q.dups.length+')</h4>'+dupHtml+
@@ -1164,6 +1170,21 @@ async function onClick(e){
   const txo=t.closest('[data-txopen]');if(txo&&txo.closest('.rm27')){e.preventDefault();if(window.RM27Sections&&window.RM27Sections.focus)window.RM27Sections.focus(txo.dataset.txopen);return go('transactions');}
   if(t.closest('#rm27Contacts'))return;
   const cfb=t.closest('[data-carry]');if(cfb&&cfb.closest('.rm27')){e.preventDefault();const q=CARRY.get(cfb.dataset.carry),box=cfb.closest('.task')&&cfb.closest('.task').querySelector('[data-carry-box="'+CSS.escape(cfb.dataset.carry)+'"]');if(q&&box)carryEditor(box,q);return;}
+  const edit=t.closest('[data-edit-contact]');
+  if(edit&&edit.closest('.rm27')){
+    const name=edit.dataset.editContact;
+    edit.disabled=true;
+    try{
+      await window.loadContacts();
+      if(window.rmContactLoadState!=='ready')throw Error('Contacts could not be loaded. Please retry.');
+      closeDrawer();
+      if(allContacts.some(c=>c.agent_name===name&&!c._activityOnly))window.openContactsEdit(name);
+      else if(allContacts.some(c=>c.agent_name===name&&c._activityOnly))await window.openContactModal(name);
+      else throw Error('This profile is no longer in Contacts. Refresh the directory to see the latest records.');
+    }catch(error){toast_(error.message,'error');}
+    finally{edit.disabled=false;}
+    return;
+  }
   const el=t.closest('[data-drill],[data-agent],[data-legacy],[data-go],[data-daily],[data-outreach],[data-done],[data-qa],[data-complete],[data-act],[data-export],[data-print],[data-dirplan]');
   if(!el||!el.closest('.rm27'))return;
   if(el.matches('a'))e.preventDefault();
@@ -1172,7 +1193,7 @@ async function onClick(e){
   if(el.dataset.qa==='logact'){const n=el.dataset.name;closeDrawer();window.switchTab('log');setTimeout(()=>{const i=document.getElementById('agentInput');if(i){i.value=n;i.dispatchEvent(new Event('input',{bubbles:true}));i.focus();}},150);return;}
   if(el.dataset.qa)return quickAction(el.dataset.qa,el.dataset.name);
   if(el.dataset.agent){return openProfile(el.dataset.agent,el.dataset.sec);}
-  if(el.dataset.legacy){closeDrawer();return window.switchTab(el.dataset.legacy);}
+  if(el.dataset.legacy){closeDrawer();if(el.dataset.legacy==='contacts'&&window.RM27Contacts)return window.RM27Contacts.open();return window.switchTab(el.dataset.legacy);}
   if(el.dataset.go)return go(el.dataset.go);
   if(el.dataset.daily!==undefined){dailyFilter='';go('today');if(el.dataset.daily==='prospecting')setTimeout(()=>{const p=document.getElementById('rm27Prospecting');if(p)p.scrollIntoView();},50);return;}
   if(el.dataset.act==='reload'){S.loaded=false;try{rmInvalidateReads();}catch(err){}return render(current);}
