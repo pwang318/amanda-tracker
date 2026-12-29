@@ -214,7 +214,44 @@ function after(){VM=null;try{if(typeof root.v350RefreshBoard==='function')root.v
 const CLASSES=[['CALL_REQUIRED','Call required'],['FSBO','FSBO'],['NEW_BUILD','New build / builder'],['NO_LISTING_AGENT','No listing agent'],['CONTACT_ISSUE','Contact issue'],['NOT_MOVING_FORWARD','Not moving forward']];
 const OUTCOMES=['Reached / talked','Left voicemail + text sent','No answer + text sent','Follow-up needed'];
 const KINDS=['File remains on track','Processing status','Underwriting / conditions','Appraisal status','CTC / closing status'];
-const UI={open:null,err:{},busy:{}};
+const SORTS=[['close-asc','Closing date (earliest first)'],['close-desc','Closing date (latest first)'],['agent-asc','Listing agent (A–Z)'],['agent-desc','Listing agent (Z–A)'],['borrower-asc','Borrower (A–Z)'],['lp-asc','LP (A–Z)']];
+const SORT_KEY='rm_tuesday_sort_v1';
+const validSort=v=>SORTS.some(o=>o[0]===v)?v:'close-asc';
+function savedSort(){try{return validSort(localStorage.getItem(SORT_KEY))}catch(e){return 'close-asc'}}
+const UI={open:null,err:{},busy:{},sort:savedSort()};
+function textCompare(a,b,desc=false){
+  a=String(a||'').trim();b=String(b||'').trim();
+  if(!a||!b)return a?-1:b?1:0;
+  return (desc?-1:1)*a.localeCompare(b,'en-US',{sensitivity:'base',numeric:true});
+}
+function dateCompare(a,b,desc=false){
+  const date=v=>{const n=Date.parse(v||'');return Number.isFinite(n)?n:null};
+  const x=date(a),y=date(b);
+  if(x===null||y===null)return x===null?(y===null?0:1):-1;
+  return (desc?-1:1)*(x-y);
+}
+function sortOpen(rows,sort){
+  const mode=validSort(sort);
+  return rows.slice().sort((a,b)=>{
+    let cmp=0;
+    if(mode==='agent-asc'||mode==='agent-desc')cmp=textCompare(a.name,b.name,mode==='agent-desc');
+    else if(mode==='borrower-asc')cmp=textCompare(a.client,b.client);
+    else if(mode==='lp-asc')cmp=textCompare(a.lp,b.lp);
+    else cmp=dateCompare(a.close,b.close,mode==='close-desc');
+    return cmp||dateCompare(a.close,b.close)||textCompare(a.name,b.name)||textCompare(a.client,b.client);
+  });
+}
+function sortControls(){
+  return '<label class="sm">Sort by <select data-tuesort aria-label="Sort Tuesday updates">'+SORTS.map(([value,label])=>'<option value="'+value+'"'+(UI.sort===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label>';
+}
+// Reorder existing DOM nodes so changing the sort never discards an in-progress update.
+function applySort(value){
+  UI.sort=validSort(value);try{localStorage.setItem(SORT_KEY,UI.sort)}catch(e){}
+  const body=document.getElementById('rm27TuesdayBody');
+  if(!body||!VM||VM.error)return;
+  const rows=new Map(Array.from(body.querySelectorAll('.tue-row[data-tuekey]')).map(el=>[el.dataset.tuekey,el]));
+  for(const x of sortOpen(VM.open,UI.sort)){const el=rows.get(x.key);if(el)body.appendChild(el);}
+}
 function rowHtml(x){
   const k=esc2(x.key),opened=UI.open===x.key;
   const tel=x.phone?'<a href="tel:'+esc2(x.phone.replace(/[^\d+]/g,''))+'">'+esc2(x.phone)+'</a>':'';
@@ -239,8 +276,8 @@ function cardBody(vm){
   if(vm.error)return '<p class="err">Tuesday Updates could not load — '+esc2(vm.error)+'. <button class="lnk" type="button" data-tueaction="reload">Try again</button></p>';
   if(!vm.batch)return '<p class="muted">No Tuesday call plan has been uploaded for the week of '+esc2(day(vm.week))+'.</p>';
   const person=rmCoveragePerson();
-  return '<div class="tue-head"><span class="muted sm">Week of '+esc2(day(vm.week))+' · '+vm.complete+' done · '+vm.cleared+' no call needed</span><span class="row">'+(typeof root.rmV318ExportCalls==='function'?'<button class="btn ghost sm" type="button" data-tueaction="export">Export RM calls</button>':'')+(person==='Nyny'||root.RM2027&&root.RM2027.state.scope==='team'?'<label class="sm">Working as <select data-tueperson><option'+(person==='Amanda'?' selected':'')+'>Amanda</option><option'+(person==='Nyny'?' selected':'')+'>Nyny</option></select></label>':'')+'</span></div>'+
-    (vm.open.length?vm.open.map(rowHtml).join(''):'<p class="muted">Every listing-agent update for this week is done ✓</p>');
+  return '<div class="tue-head"><span class="muted sm">Week of '+esc2(day(vm.week))+' · '+vm.complete+' done · '+vm.cleared+' no call needed</span><span class="row">'+(vm.open.length?sortControls():'')+(typeof root.rmV318ExportCalls==='function'?'<button class="btn ghost sm" type="button" data-tueaction="export">Export RM calls</button>':'')+(person==='Nyny'||root.RM2027&&root.RM2027.state.scope==='team'?'<label class="sm">Working as <select data-tueperson><option'+(person==='Amanda'?' selected':'')+'>Amanda</option><option'+(person==='Nyny'?' selected':'')+'>Nyny</option></select></label>':'')+'</span></div>'+
+    (vm.open.length?sortOpen(vm.open,UI.sort).map(rowHtml).join(''):'<p class="muted">Every listing-agent update for this week is done ✓</p>');
 }
 function html(){
   const vm=VM;const n=vm&&!vm.error?vm.open.length:0;
@@ -272,6 +309,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',async e=>{
   const s=e.target;if(!s.closest||!s.closest('#rm27Tuesday'))return;
+  if(s.matches('[data-tuesort]')){applySort(s.value);return;}
   if(s.matches('[data-tueperson]')){const p=rmApplyCoverage(s.value,true);try{root.toast&&root.toast('RM calls will be credited to '+p+' this week ✓','success',2800)}catch(_){}return;}
   if(s.matches('[data-tuestatus]')){const key=s.dataset.tuestatus;s.disabled=true;
     try{await saveStatus(key,s.value);try{root.toast&&root.toast('Status saved.','success',2200)}catch(_){}
@@ -285,5 +323,5 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 // Listing-agent updates count toward the day from Tuesday on, until each one is done.
 function dueToday(){if(!VM||VM.error||!VM.open)return 0;const w=new Date(today()+'T12:00:00Z').getUTCDay();return w>=2&&w<=5&&weekStart(today())===VM.week?VM.due:0;}
 root.RM27Tuesday={load,dueToday,refresh,compute,saveUpdate,saveStatus,saveContact,html,
-  _test:{drafting,paint,get VM(){return VM;}},rules:{state:()=>state(),propertyFor,compute,rowClassKey,rowMatchKey,listingClass,done,weekStart}};
+  _test:{drafting,paint,sortOpen,get VM(){return VM;}},rules:{state:()=>state(),propertyFor,compute,rowClassKey,rowMatchKey,listingClass,done,weekStart}};
 })(window);
