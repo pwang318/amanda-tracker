@@ -322,7 +322,7 @@ const SYSTEM_TYPE=/snapshot|classification|ownership confirmation|transaction co
 const MEETING_TYPES=new Set(['New Realtor Meeting','Break Breads','Break Bread','Business Planning','Team Meeting','Partner Meeting','Strategic Partner Meeting','Channel Meeting','Retention Meeting','Team / Office Presentation','Co-hosted Event']);
 const A={from:null,to:null,q:'',rows:null,err:null,key:'',extra:null};
 function contactKind(r){
-  if(MEETING_TYPES.has(r.act_type))return 'other';
+  if(MEETING_TYPES.has(clean(r.act_type)))return 'other';
   const o=clean(r.outcome).toLowerCase();
   if(!o||/^pending$|completed non-call|updated|batch/.test(o))return 'other';
   if(/voicemail|^lm\b|^vm\b/.test(o))return 'voicemail';
@@ -330,7 +330,7 @@ function contactKind(r){
   if(/not (?:connected|reached)|unable to (?:connect|reach)|did not (?:connect|reach)|unreachable/.test(o))return 'attempt';
   if(/connect|talk|positive|meaningful|reach|meeting held|meeting scheduled|negative|neutral/.test(o))return 'live';
   return 'other';}
-function workKind(r){const t=r.act_type,o=clean(r.outcome).toLowerCase();
+function workKind(r){const t=clean(r.act_type),o=clean(r.outcome).toLowerCase();
   if(MEETING_TYPES.has(t))return /cancel|no.?show|pending/.test(o)?'other':/schedul/.test(o)?'mtgSched':'mtgDone';
   if(/meeting scheduled/.test(o))return 'mtgSched';
   if(['Under Contract Call','CTC Call','Listing Agent Update','Buyer Agent Update','Transaction Update'].includes(t))return 'txn';
@@ -362,8 +362,9 @@ async function loadActivity(from,to){
 function historyRows(rows){
   return rows.map(r=>{
     const raw=typeof stripRmMeta==='function'?stripRmMeta(r.notes):r.notes;
-    const intake=typeof parseIntakeNotes==='function'?parseIntakeNotes(raw):null;
-    const notes=cleanNote(intake?intake.freeNotes:raw);
+    // Older records may put the note on the same line as the checklist.
+    const intake=/^\s*(?:⏳\s*)?INTAKE PENDING\s*\{[^{}]*\}\s*/i.exec(clean(raw));
+    const notes=cleanNote(intake?clean(raw).slice(intake[0].length):raw);
     const who=recordedRms(r).join(' + ');
     return '<article class="card"><b>'+esc(r.act_type)+'</b> · '+esc(fmtD(r.act_date))+
       (r.agent_name?' · <button class="lnk" data-txprofile="'+esc(r.agent_name)+'">'+esc(proper(r.agent_name))+'</button>':'')+
