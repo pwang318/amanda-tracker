@@ -25,8 +25,12 @@ const cleanNote=n=>typeof root.v301CleanVisibleActivityNote==='function'?root.v3
 const sb=(p,o)=>root.sbFetch(p,o);
 const shownNote=n=>String(cleanNote(n)||'').replace(/\[[A-Z0-9_]+(?::[^\]]*)?\]/g,' ').replace(/\s+/g,' ').trim();
 
+const RC_SORTS=[['stage','Catch before fall-off first'],['grade','Grade, then days silent'],['days_desc','Days (longest first)'],['days_asc','Days (newest first)'],['closes','Closes past year'],['name','Agent name (A–Z)'],['name-desc','Agent name (Z–A)']];
+const RC_SORT_KEY='rm_relationship_reconnect_sort_v1';
+function validRcSort(v){return RC_SORTS.some(([key])=>key===v)?v:'stage'}
+function readRcSort(){try{return validRcSort(localStorage.getItem(RC_SORT_KEY))}catch(e){return 'stage'}}
 const R={data:[],inactive:new Set(),strategic:new Set(),profiles:null,lpTouch:{},loaded:false,error:null,uploaded:null,
-  f:{grade:'all',urgency:'all',status:'active',sort:'stage',q:''},sel:new Set(),open:null,mode:null,limit:60};
+  f:{grade:'all',urgency:'all',status:'active',sort:readRcSort(),q:''},sel:new Set(),open:null,mode:null,limit:60};
 
 async function load(){
   try{
@@ -63,7 +67,7 @@ function list(f){
   else if(f.sort==='days_desc')l.sort((a,b)=>(b.days_since||0)-(a.days_since||0));
   else if(f.sort==='days_asc')l.sort((a,b)=>(a.days_since||0)-(b.days_since||0));
   else if(f.sort==='closes')l.sort((a,b)=>(b.closes_past_year||0)-(a.closes_past_year||0));
-  else if(f.sort==='name')l.sort((a,b)=>(a.agent_name||'').localeCompare(b.agent_name||''));
+  else if(f.sort==='name'||f.sort==='name-desc')l.sort((a,b)=>(f.sort==='name-desc'?-1:1)*String(a.agent_name||'').localeCompare(String(b.agent_name||''),'en-US',{sensitivity:'base',numeric:true}));
   const active=l.filter(r=>!r.status||r.status==='active'),contacted=l.filter(r=>r.status==='contacted'),removed=l.filter(r=>r.status==='removed');
   const groups=[];
   if(active.length){
@@ -142,12 +146,12 @@ function rowHtml(r,st){
 function bodyHtml(){
   if(!R.loaded&&!R.error)return '<p class="muted">Loading the reconnect list…</p>';
   if(R.error)return '<p class="err">The reconnect list could not load — '+esc(R.error)+'. <button class="lnk" type="button" data-rca="reload">Try again</button></p>';
-  const s=summary(),f=R.f,sel=(k,opts)=>'<select data-rcfilter="'+k+'">'+opts.map(([v,l])=>'<option value="'+v+'"'+(f[k]===v?' selected':'')+'>'+l+'</option>').join('')+'</select>';
+  const s=summary(),f=R.f,sel=(k,opts)=>'<select data-rcfilter="'+k+'"'+(k==='sort'?' aria-label="Sort reconnect list"':'')+'>'+opts.map(([v,l])=>'<option value="'+v+'"'+(f[k]===v?' selected':'')+'>'+l+'</option>').join('')+'</select>';
   const groups=list(),recent=R.data.filter(r=>r.status==='contacted').sort((a,b)=>String(b.contacted_at||'').localeCompare(String(a.contacted_at||''))).slice(0,5);
   let shown=0;const body=groups.map(([t,rows,st])=>{const part=rows.slice(0,Math.max(0,R.limit-shown));shown+=part.length;return part.length?(t?'<h4 class="rc27-sec">'+esc(t)+' ('+rows.length+')</h4>':'')+part.map(r=>rowHtml(r,st)).join(''):'';}).join('');
   const total=groups.reduce((a,g)=>a+g[1].length,0);
   return '<div class="grid4 rc27-sum"><div class="tile static"><b>'+s.total+'</b><span>On the list</span></div><div class="tile static"><b>'+s.atRisk+'</b><span>At risk · 60–89 days</span></div><div class="tile static"><b>'+s.contacted+'</b><span>Contacted this cycle</span></div><div class="tile static"><b>'+s.removed+'</b><span>Removed / no engage</span></div></div>'+
-    '<div class="filters rc27-filters">'+sel('grade',[['all',"Amanda's C / ungraded"],['C','C-tier only'],['U','Ungraded']])+sel('urgency',[['all','All stages'],['at_risk','At risk — 60–89 days'],['reactivate','Reactivate — 90+ days']])+sel('status',[['active','Active only'],['contacted','Contacted'],['removed','Removed'],['all','Show all']])+sel('sort',[['stage','Catch before fall-off first'],['grade','Grade, then days silent'],['days_desc','Days (longest first)'],['days_asc','Days (newest first)'],['closes','Closes past year'],['name','Name A–Z']])+
+    '<div class="filters rc27-filters">'+sel('grade',[['all',"Amanda's C / ungraded"],['C','C-tier only'],['U','Ungraded']])+sel('urgency',[['all','All stages'],['at_risk','At risk — 60–89 days'],['reactivate','Reactivate — 90+ days']])+sel('status',[['active','Active only'],['contacted','Contacted'],['removed','Removed'],['all','Show all']])+sel('sort',RC_SORTS)+
     '<input type="search" data-rcfilter="q" placeholder="Search agent or email" value="'+esc(f.q)+'"><button class="btn ghost sm" type="button" data-rca="upload">Upload reconnect list</button><input type="file" accept=".xlsx,.xls" hidden id="rc27File"><span class="muted sm" id="rmV454UploadStatus">'+(R.uploaded?'Last synced '+esc(new Date(R.uploaded).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})):'')+'</span></div>'+
     (R.sel.size?'<div class="rc27-bulk"><b>'+R.sel.size+' selected</b><button class="btn sm" type="button" data-rca="bulkcontacted">Mark contacted</button><button class="btn ghost sm" type="button" data-rca="bulksnooze">Snooze…</button><button class="btn ghost sm danger" type="button" data-rca="bulkremove">Remove</button><button class="lnk" type="button" data-rca="clearsel">Clear</button></div>':'<div class="rc27-bulk quiet"><button class="lnk" type="button" data-rca="selectall">Select all visible</button></div>')+
     (recent.length?'<div class="rc27-undo muted sm">Recently marked contacted: '+recent.map(r=>'<button class="lnk" type="button" data-rca="active" data-id="'+r.id+'">Undo '+esc(proper(r.agent_name))+'</button>').join(' · ')+'</div>':'')+
@@ -186,7 +190,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',e=>{const t=e.target;if(!t.closest||!t.closest('#rm27Reconnect'))return;
   if(t.matches('.rc27-sel')){const id=Number(t.dataset.id);t.checked?R.sel.add(id):R.sel.delete(id);return paint(true);}
-  if(t.matches('[data-rcfilter]')&&t.tagName==='SELECT'){R.f[t.dataset.rcfilter]=t.value;R.limit=60;R.sel.clear();paint(true);}});
+  if(t.matches('[data-rcfilter]')&&t.tagName==='SELECT'){if(t.dataset.rcfilter==='sort'){if(drafting()){t.value=R.f.sort;toast('Finish or cancel the current note before changing the sort.','warning');return;}R.f.sort=validRcSort(t.value);try{localStorage.setItem(RC_SORT_KEY,R.f.sort)}catch(_){}}else R.f[t.dataset.rcfilter]=t.value;R.limit=60;R.sel.clear();paint(true);}});
 let qt;document.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches('#rm27Reconnect input[data-rcfilter="q"]'))return;clearTimeout(qt);qt=setTimeout(()=>{R.f.q=t.value;R.limit=60;const pos=t.selectionStart;paint(true);const i=document.querySelector('#rm27Reconnect input[data-rcfilter="q"]');if(i){i.focus();try{i.setSelectionRange(pos,pos);}catch(_){}}},250);});
 document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='rm27Reconnect'&&e.target.open&&!R.loaded&&!loading)refresh();},true);
 

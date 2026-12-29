@@ -464,7 +464,29 @@ function escClose(e){if(e.key==='Escape')closeDrawer();}
 function closeDrawer(){const d=document.getElementById('rm27Drawer');if(d)d.remove();document.removeEventListener('keydown',escClose);}
 
 /* ---------- Agent Directory ---------- */
-const F={sort:'risk',q:'',tier:'',lp:'',owner:'',risk:'',plan:'',active:'current',cat:'',goal:''};
+const DIR_SORTS=[['risk','Risk level'],['name','Agent name (A–Z)'],['name-desc','Agent name (Z–A)'],['last','Last name (A–Z)'],['last-desc','Last name (Z–A)'],['tier','Tier (Channel to C)'],['lp','Loan Partner (A–Z)'],['owner','Relationship owner (A–Z)']];
+const DIR_SORT_KEY='rm_relationship_directory_sort_v1';
+const validDirSort=v=>DIR_SORTS.some(([key])=>key===v)?v:'risk';
+function readDirSort(){try{return validDirSort(localStorage.getItem(DIR_SORT_KEY))}catch(e){return 'risk'}}
+const F={sort:readDirSort(),q:'',tier:'',lp:'',owner:'',risk:'',plan:'',active:'current',cat:'',goal:''};
+function dirText(a,b,desc=false){
+  a=String(a||'').trim();b=String(b||'').trim();
+  if(!a||!b)return a?-1:b?1:0;
+  return (desc?-1:1)*a.localeCompare(b,'en-US',{sensitivity:'base',numeric:true});
+}
+const dirName=s=>nm(s.display_name||s.agent_name);
+function dirLast(s){const name=dirName(s);return name.includes(',')?name.split(',')[0].trim():name.replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|V)$/i,'').trim().split(/\s+/).at(-1)||'';}
+const dirTier=s=>({channel:0,a:1,b:2,c:3})[String(s.tier||'').trim().toLowerCase()]??4;
+const dirOwner=v=>/^(none|unassigned)$/i.test(String(v||'').trim())?'':v;
+function compareDir(a,b,mode){
+  const byName=dirText(dirName(a),dirName(b))||dirText(a.agent_name,b.agent_name);
+  if(mode==='name'||mode==='name-desc')return dirText(dirName(a),dirName(b),mode==='name-desc')||byName;
+  if(mode==='last'||mode==='last-desc')return dirText(dirLast(a),dirLast(b),mode==='last-desc')||byName;
+  if(mode==='tier')return dirTier(a)-dirTier(b)||byName;
+  if(mode==='lp')return dirText(dirOwner(a.lp),dirOwner(b.lp))||byName;
+  if(mode==='owner')return dirText(dirOwner(a.owner),dirOwner(b.owner))||byName;
+  return (Risk.CATEGORIES[a.category]?.rank??999)-(Risk.CATEGORIES[b.category]?.rank??999)||byName;
+}
 function dirRows(){
   return (S.data.signals||[]).filter(s=>{
     if(!inScope(s))return false;
@@ -476,12 +498,7 @@ function dirRows(){
     if(F.cat&&(s.relationship_type||'realtor')!==F.cat)return false;
     if(F.goal){const g=goalFor(s);if(!g)return false;if(F.goal==='on'?!g.on:F.goal==='behind'?g.on:!g.miss.includes(F.goal))return false;}
     return true;
-  }).sort((a,b)=>{
-    const byName=nm(a.display_name||a.agent_name).localeCompare(nm(b.display_name||b.agent_name),undefined,{sensitivity:'base'})||a.agent_name.localeCompare(b.agent_name);
-    if(F.sort==='name')return byName;
-    if(F.sort==='name-desc')return -byName;
-    return Risk.CATEGORIES[a.category].rank-Risk.CATEGORIES[b.category].rank||byName;
-  });
+  }).sort((a,b)=>compareDir(a,b,F.sort));
 }
 function opt(v,l,sel){return '<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(l)+'</option>';}
 function relationshipStatusActions(s){
@@ -499,7 +516,7 @@ function vDirectory(){
    '<input type="search" placeholder="Search agents" data-f="q" value="'+esc(F.q)+'" aria-label="Search agents">'+
    '<select data-f="tier" aria-label="Tier">'+opt('','All tiers',F.tier)+uniq(s=>s.tier||'None').map(v=>opt(v,v,F.tier)).join('')+'</select>'+
    '<select data-f="risk" aria-label="Relationship risk">'+opt('','All risk levels',F.risk)+Object.keys(Risk.CATEGORIES).map(k=>opt(k,Risk.CATEGORIES[k].label,F.risk)).join('')+'</select>'+
-   '<label>Sort by <select data-f="sort" aria-label="Sort agent directory">'+opt('risk','Risk level',F.sort)+opt('name','Name A–Z',F.sort)+opt('name-desc','Name Z–A',F.sort)+'</select></label>'+
+   '<label>Sort by <select data-f="sort" aria-label="Sort agent directory">'+DIR_SORTS.map(([v,l])=>opt(v,l,F.sort)).join('')+'</select></label>'+
    '<details class="more"'+(F.lp||F.owner||F.plan||F.cat||F.goal||F.active!=='current'?' open':'')+'><summary>More filters</summary><div class="filters">'+   '<select data-f="lp" aria-label="Loan Partner">'+opt('','All LPs',F.lp)+uniq(s=>s.lp||'None').map(v=>opt(v,v,F.lp)).join('')+'</select>'+
    '<select data-f="owner" aria-label="Relationship owner">'+opt('','All RMs',F.owner)+uniq(s=>s.owner||'None').map(v=>opt(v,v,F.owner)).join('')+'</select>'+
    '<select data-f="plan" aria-label="Business planning">'+opt('','All planning statuses',F.plan)+PLAN_PICK.map(k=>opt(k,PLAN[k][0],F.plan)).join('')+'</select>'+
@@ -1230,7 +1247,7 @@ async function onClick(e){
 document.addEventListener('change',async e=>{
   const t=e.target;if(!t.closest||!t.closest('.rm27'))return;
   if(t.matches('[data-scope]')){S.scope=t.value;return rerender();}
-  if(t.matches('[data-f]')&&t.closest('.filters')){F[t.dataset.f]=t.value;return renderDir();}
+  if(t.matches('[data-f]')&&t.closest('.filters')){if(t.dataset.f==='sort'){F.sort=validDirSort(t.value);try{localStorage.setItem(DIR_SORT_KEY,F.sort)}catch(e){}}else F[t.dataset.f]=t.value;return renderDir();}
   if(t.matches('[data-gmonth]')){S.goalMonth=t.value;return render('goals');}
   if(t.matches('[data-gscope]')){S.goalScope=t.value;return render('goals');}
   if(t.matches('[data-month]')){S.month=t.value?t.value+'-01':null;return render('reporting');}

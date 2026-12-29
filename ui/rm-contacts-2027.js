@@ -7,7 +7,30 @@ const INNER="\n<div style=\"display:flex;justify-content:space-between;align-ite
 function html(){
   return '<details class="card rm27ct" id="rm27Contacts"'+(root.__rm27OpenContacts||kept.open?' open':'')+'><summary><h3>Contacts</h3><span class="muted">Shared directory · edit, export and clean up</span></summary><div class="rm27ct-body">'+INNER+'</div></details>';
 }
-const kept={open:false,values:{}};
+const CONTACT_SORTS=[['first','Agent name (A–Z)'],['first-desc','Agent name (Z–A)'],['last','Last name (A–Z)'],['last-desc','Last name (Z–A)'],['tier','Tier (Channel to C)'],['lp','Loan Partner (A–Z)'],['rm','Relationship owner (A–Z)']];
+const CONTACT_SORT_KEY='rm_relationship_contacts_sort_v1';
+const validContactSort=v=>CONTACT_SORTS.some(([key])=>key===v)?v:'first';
+function readContactSort(){try{return validContactSort(localStorage.getItem(CONTACT_SORT_KEY))}catch(e){return 'first'}}
+const kept={open:false,values:{rmContactSort:readContactSort()}};
+function sortContactRows(rows,sort,label,lookup){
+  const mode=validContactSort(sort),text=(a,b,desc=false)=>{
+    a=String(a||'').trim();b=String(b||'').trim();
+    if(!a||!b)return a?-1:b?1:0;
+    return (desc?-1:1)*a.localeCompare(b,'en-US',{sensitivity:'base',numeric:true});
+  };
+  const last=c=>{const raw=String(c.display_name||c.agent_name||'');return raw.includes(',')?raw.split(',')[0].trim():label(c).replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|V)$/i,'').trim().split(/\s+/).at(-1)||'';};
+  const tier=c=>({channel:0,a:1,b:2,c:3})[String(c.tier||'').trim().toLowerCase()]??4;
+  const ownership=mode==='lp'||mode==='rm'?new Map(rows.map(c=>[c,lookup(c)||{}])):null;
+  const own=c=>{const v=ownership.get(c)[mode];return /^(none|unassigned)$/i.test(String(v||'').trim())?'':v;};
+  return rows.slice().sort((a,b)=>{
+    const byName=text(label(a),label(b))||text(a.agent_name,b.agent_name);
+    if(mode==='first-desc')return text(label(a),label(b),true)||byName;
+    if(mode==='last'||mode==='last-desc')return text(last(a),last(b),mode==='last-desc')||byName;
+    if(mode==='tier')return tier(a)-tier(b)||byName;
+    if(mode==='lp'||mode==='rm')return text(own(a),own(b))||byName;
+    return byName;
+  });
+}
 const KEEP=['contactsSearch','contactsFilter','rm470Missing','rmContactLpFilter','rmContactSort'];
 async function paint(){
   const box=document.getElementById('rm27Contacts');if(!box||!box.open)return;
@@ -21,7 +44,7 @@ async function paint(){
 function bind(){
   const box=document.getElementById('rm27Contacts');if(!box||box.dataset.bound)return;box.dataset.bound='1';
   box.addEventListener('toggle',()=>{kept.open=box.open;if(box.open)paint();});
-  const remember=e=>{if(e.target&&KEEP.includes(e.target.id))kept.values[e.target.id]=e.target.value;};
+  const remember=e=>{if(e.target&&KEEP.includes(e.target.id)){kept.values[e.target.id]=e.target.value;if(e.target.id==='rmContactSort'){try{localStorage.setItem(CONTACT_SORT_KEY,validContactSort(e.target.value))}catch(_){} }}};
   box.addEventListener('input',remember);box.addEventListener('change',remember);
   if(box.open)paint();
 }
@@ -190,12 +213,11 @@ return renderContacts;})();
    const need=$('rm470Missing')?.value||'';
    const lp=$('rmContactLpFilter')?.value||'';
    const label=c=>window.rmFormatPartnerName?.(c.display_name||c.agent_name)||String(c.display_name||c.agent_name||'');
-   const last=c=>{const raw=String(c.display_name||c.agent_name||'');return raw.includes(',')?raw.split(',')[0].trim():label(c).replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/i,'').split(/\s+/).at(-1)||'';};
    const owner=c=>typeof getAgentOwnership==='function'?String(getAgentOwnership(c.agent_name)?.lp||'Unassigned'):'Unassigned';
    const lpSelect=$('rmContactLpFilter');if(lpSelect){const values=[...new Set((allContacts||[]).map(owner))].sort();if(JSON.stringify([...lpSelect.options].map(o=>o.value))!==JSON.stringify(['',...values])){lpSelect.replaceChildren(new Option('All LPs',''),...values.map(v=>new Option(v,v)));lpSelect.value=lp;}}
    current=base.filter(c=>matches(c,need)&&(!lp||owner(c)===lp));
-   const byLast=$('rmContactSort')?.value==='last';current.sort((a,b)=>(byLast?last(a).localeCompare(last(b),undefined,{sensitivity:'base'}):0)||label(a).localeCompare(label(b),undefined,{sensitivity:'base'}));
-   const signature=JSON.stringify([current,base.map(c=>[c.agent_name,missing(c)]),current.map(c=>[owner(c),getAgentOwnership(c.agent_name)?.rm]),lp,need,byLast]);
+   const sort=validContactSort($('rmContactSort')?.value||kept.values.rmContactSort);current=sortContactRows(current,sort,label,c=>typeof getAgentOwnership==='function'?getAgentOwnership(c.agent_name):{});
+   const signature=JSON.stringify([current,base.map(c=>[c.agent_name,missing(c)]),current.map(c=>[owner(c),getAgentOwnership(c.agent_name)?.rm]),lp,need,sort]);
    if(lastRenderSignature===signature&&$('contacts-list')?.querySelector('.contact-row,.no-data'))return;
    previousRender(current);
    lastRenderSignature=signature;
@@ -255,8 +277,8 @@ return renderContacts;})();
    const list=$('contacts-list');if(!list||$('rm470Tools'))return false;
    const tools=document.createElement('div');tools.id='rm470Tools';tools.className='rm470-tools';
    tools.innerHTML='<label>Contact details <select id="rm470Missing" aria-label="Filter missing contact details"><option value="">All details</option><option value="any">Missing any detail</option><option value="email">Missing email</option><option value="phone">Missing phone</option><option value="birthday">Missing birthday</option><option value="address">Missing home address</option><option value="complete">Complete contact details</option><option value="profile">Needs saved contact profile</option></select></label><button type="button" data-export="filtered">Export filtered contacts</button><button type="button" data-export="all">Export all saved contacts</button><button type="button" data-export="selected">Export selected shown</button>';
-   const sort=document.createElement('select');sort.id='rmContactSort';sort.setAttribute('aria-label','Sort contacts');sort.append(new Option('Sort by first name','first'),new Option('Sort by last name','last'));sort.onchange=()=>filterContacts();tools.prepend(sort);
-   const lp=document.createElement('select');lp.id='rmContactLpFilter';lp.setAttribute('aria-label','Filter assigned LP');lp.append(new Option('All LPs',''));lp.onchange=()=>filterContacts();const query=$('contactsFilter')?.parentElement;if(query)query.append(lp);else tools.prepend(lp);
+   const sort=document.createElement('select');sort.id='rmContactSort';sort.setAttribute('aria-label','Sort contacts');sort.style.cssText='padding:8px 11px;border:0.5px solid var(--border);border-radius:8px;font-size:12px;font-family:inherit;color:var(--text-2);background:var(--surface);max-width:100%';sort.append(...CONTACT_SORTS.map(([value,label])=>new Option(label,value)));sort.value=validContactSort(kept.values.rmContactSort);sort.onchange=()=>filterContacts();const sortLabel=document.createElement('label');sortLabel.style.cssText='display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px';sortLabel.append('Sort by ',sort);
+   const lp=document.createElement('select');lp.id='rmContactLpFilter';lp.setAttribute('aria-label','Filter assigned LP');lp.append(new Option('All LPs',''));lp.onchange=()=>filterContacts();const query=$('contactsFilter')?.parentElement;if(query)query.append(lp,sortLabel);else tools.prepend(lp,sortLabel);
    const manage=$('rmContactManage');if(manage)manage.append(tools);else list.parentNode.insertBefore(tools,$('contactsDupeBanner'));
    const help=document.createElement('div');help.className='rm470-help';help.textContent='Power BI is updated in the LP Tracker. Exports include saved contact details. Delete removes contacts from future imports.';tools.after(help);const missingSummary=document.createElement('p');missingSummary.id='rm470MissingSummary';missingSummary.className='rm470-help';help.after(missingSummary);
    const summary=document.createElement('div');summary.id='rm470Summary';summary.setAttribute('aria-live','polite');list.before(summary);
@@ -266,5 +288,5 @@ return renderContacts;})();
  }
  root.__rm27ContactMountTools=mountTools;
 })();
-root.RM27Contacts={html,bind,paint,open,finishOpen,state:kept};
+root.RM27Contacts={html,bind,paint,open,finishOpen,state:kept,_test:{sortContactRows}};
 })(window);

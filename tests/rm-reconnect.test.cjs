@@ -34,6 +34,8 @@ vm.runInContext(src,ctx);
   assert.deepEqual(names({urgency:'reactivate'}),['Lee Stone']);
   assert.deepEqual(names({status:'contacted'}),['Sam Brook']);
   assert.deepEqual(names({q:'pat'}),['Pat Rivers']);
+  assert.deepEqual(names({sort:'name'}),['Lee Stone','Pat Rivers']);
+  assert.deepEqual(names({sort:'name-desc'}),['Pat Rivers','Lee Stone']);
   writes.length=0;await RC.markContacted(1);
   assert.ok(writes.some(w=>/^PATCH reconnect_agents .*"status":"contacted"/.test(w)),'mark contacted saves');
   writes.length=0;await RC.markActive(3);
