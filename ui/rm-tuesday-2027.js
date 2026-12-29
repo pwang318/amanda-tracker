@@ -137,7 +137,7 @@ function sbFetch(p,o){return root.sbFetch(p,o);}
 
 /* Same view model the old screen rendered */
 function compute(S){
-  const displayRows=S.rows.filter(r=>{const explicit=S.classes[rowClassKey(r)]||S.classes[rowMatchKey(r)]||'';return explicit!=='NOT_MOVING_FORWARD'}).sort((a,b)=>{
+  const displayRows=S.rows.filter(r=>{const explicit=S.classes[rowClassKey(r)]||S.classes[rowMatchKey(r)]||'';return explicit!=='NOT_MOVING_FORWARD'&&explicit!=='NEW_BUILD'&&meta(r.notes,'AUTO_CLASS')!=='NEW_BUILD'&&listingClass(r,S)!=='NEW_BUILD'}).sort((a,b)=>{
     const aCls=listingClass(a,S),bCls=listingClass(b,S);const ac=noCall(aCls)?1:0,bc=noCall(bCls)?1:0;return ac-bc||rmV323PlanOrder(a)-rmV323PlanOrder(b);});
   let due=0,issues=0;
   const open=displayRows.filter(r=>!noCall(listingClass(r,S))&&!done(r,S)).map(r=>{
