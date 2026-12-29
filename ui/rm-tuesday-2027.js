@@ -93,13 +93,14 @@ function propertyFor(r,sources,overrides){
 }
 async function state(){
   const w=weekStart(),we=weekEnd(w);
-  const [acts,classes,overrides,sources]=await Promise.all([
+  const [acts,classes,overrides,sources,builders]=await Promise.all([
     sbFetch('amanda_activities?act_date=gte.'+w+'&act_date=lte.'+we+'&select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&order=created_at.desc&limit=9000'),
     sbFetch('amanda_activities?act_type=eq.Tuesday%20Contact%20Classification&select=id,agent_name,act_type,act_date,outcome,notes,created_at&order=created_at.desc&limit=5000'),
     contactOverrides(),
-    propertySources().catch(e=>{console.warn('Property addresses could not be read',e);return null;})
+    propertySources().catch(e=>{console.warn('Property addresses could not be read',e);return null;}),
+    sbFetch('agent_profiles?select=agent_name,display_name,brokerage,relationship_type&or=(brokerage.ilike.*Rockford Homes*,relationship_type.eq.builder)&limit=5000')
   ]);
-  if(!Array.isArray(acts)||!Array.isArray(classes))throw new Error('Tuesday call data could not be read');
+  if(!Array.isArray(acts)||!Array.isArray(classes)||!Array.isArray(builders))throw new Error('Tuesday call data could not be read');
   const snaps=acts.filter(a=>a.act_type===SNAP&&/\[TUE_SPLIT_V310\]/.test(String(a.notes||'')));
   const heads=snaps.filter(a=>meta(a.notes,'TUE_PLAN_LANE')==='RM_HEADER'&&weekStart(meta(a.notes,'TUE_PLAN_DATE')||a.act_date)===w)
     .sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0));
@@ -118,7 +119,7 @@ async function state(){
     if(k&&!cm[k]){cm[k]=v;classTimes[k]=a.created_at||''}
     if(mk&&!cm[mk]){cm[mk]=v;classTimes[mk]=a.created_at||''}
   });
-  return{w,batch,rows,properties,addressesRead:!!sources,rawCount:rawRows.length,hiddenDupes:Math.max(0,rawRows.length-rows.length),logs:acts.filter(a=>a.act_type===LOG),classes:cm,classTimes};
+  return{w,batch,rows,builders:new Set(builders.flatMap(p=>[norm(p.agent_name),norm(p.display_name)]).filter(Boolean)),properties,addressesRead:!!sources,rawCount:rawRows.length,hiddenDupes:Math.max(0,rawRows.length-rows.length),logs:acts.filter(a=>a.act_type===LOG),classes:cm,classTimes};
 }
 function listingClass(r,S){
   const key=rowClassKey(r),mk=rowMatchKey(r),explicit=S.classes[key]||S.classes[mk]||'',name=meta(r.notes,'TUE_CONTACT_NAME');
@@ -137,7 +138,7 @@ function sbFetch(p,o){return root.sbFetch(p,o);}
 
 /* Same view model the old screen rendered */
 function compute(S){
-  const displayRows=S.rows.filter(r=>{const explicit=S.classes[rowClassKey(r)]||S.classes[rowMatchKey(r)]||'';return explicit!=='NOT_MOVING_FORWARD'&&explicit!=='NEW_BUILD'&&meta(r.notes,'AUTO_CLASS')!=='NEW_BUILD'&&listingClass(r,S)!=='NEW_BUILD'}).sort((a,b)=>{
+  const displayRows=S.rows.filter(r=>{const explicit=S.classes[rowClassKey(r)]||S.classes[rowMatchKey(r)]||'';return !(S.builders&&S.builders.has(norm(meta(r.notes,'TUE_CONTACT_NAME'))))&&explicit!=='NOT_MOVING_FORWARD'&&explicit!=='NEW_BUILD'&&meta(r.notes,'AUTO_CLASS')!=='NEW_BUILD'&&listingClass(r,S)!=='NEW_BUILD'}).sort((a,b)=>{
     const aCls=listingClass(a,S),bCls=listingClass(b,S);const ac=noCall(aCls)?1:0,bc=noCall(bCls)?1:0;return ac-bc||rmV323PlanOrder(a)-rmV323PlanOrder(b);});
   let due=0,issues=0;
   const open=displayRows.filter(r=>!noCall(listingClass(r,S))&&!done(r,S)).map(r=>{
