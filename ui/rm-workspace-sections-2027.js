@@ -321,7 +321,9 @@ function queueSave(id,delay){
 const SYSTEM_TYPE=/snapshot|classification|ownership confirmation|transaction contact override|^lp |data sync|power bi sync/i;
 const MEETING_TYPES=new Set(['New Realtor Meeting','Break Breads','Break Bread','Business Planning','Team Meeting','Partner Meeting','Strategic Partner Meeting','Channel Meeting','Retention Meeting','Team / Office Presentation','Co-hosted Event']);
 const A={from:null,to:null,q:'',rows:null,err:null,key:'',extra:null};
-function contactKind(r){const o=clean(r.outcome).toLowerCase();
+function contactKind(r){
+  if(MEETING_TYPES.has(r.act_type))return 'other';
+  const o=clean(r.outcome).toLowerCase();
   if(!o||/^pending$|completed non-call|updated|batch/.test(o))return 'other';
   if(/voicemail|^lm\b|^vm\b/.test(o))return 'voicemail';
   if(/no answer|text sent|^texted?$/.test(o))return 'attempt';
@@ -359,11 +361,14 @@ async function loadActivity(from,to){
 }
 function historyRows(rows){
   return rows.map(r=>{
-    const notes=cleanNote(typeof stripRmMeta==='function'?stripRmMeta(r.notes):r.notes);
+    const raw=typeof stripRmMeta==='function'?stripRmMeta(r.notes):r.notes;
+    const intake=typeof parseIntakeNotes==='function'?parseIntakeNotes(raw):null;
+    const notes=cleanNote(intake?intake.freeNotes:raw);
     const who=recordedRms(r).join(' + ');
     return '<article class="card"><b>'+esc(r.act_type)+'</b> · '+esc(fmtD(r.act_date))+
       (r.agent_name?' · <button class="lnk" data-txprofile="'+esc(r.agent_name)+'">'+esc(proper(r.agent_name))+'</button>':'')+
       (r.outcome?'<p>'+esc(r.outcome)+'</p>':'')+(notes?'<p>'+esc(notes)+'</p>':'')+
+      (intake?'<small>Intake checklist pending</small><br>':'')+
       (r.follow_up_date?'<p>Follow-up due '+esc(fmtD(r.follow_up_date))+'</p>':'')+
       (who?'<small>'+esc(who)+'</small>':'')+'</article>';
   }).join('');
@@ -389,7 +394,7 @@ async function vActivity(){
    '<section class="card"><h3>Amanda’s logged activity ('+log.mine.length+')</h3>'+(historyRows(log.mine)||'<p>No activity attributed to Amanda for these dates.</p>')+'</section>'+
    (log.unassigned.length?'<details class="card"><summary>Performer not recorded ('+log.unassigned.length+')</summary>'+historyRows(log.unassigned)+'</details>':'')+
    '<div class="card activity-summary"><h3 class="sec">Contact results</h3><div class="grid4">'+tile(c.live,'Live conversations')+tile(c.voicemail,'Voicemails')+tile(c.attempt,'No answer / text only')+tile(c.live+c.voicemail+c.attempt,'Total call attempts','live + voicemail + no answer')+'</div>'+
-   '</div><details class="card"><summary>Work completed and prospecting</summary><div class="grid4">'+tile(c.newRealtor,'New Realtor outreach')+tile(c.react,'Reactivation outreach')+tile(c.txn,'Transaction outreach')+tile(c.follow,'Follow-ups completed')+tile(c.mtgSched,'Meetings scheduled')+tile(c.mtgDone,'Meetings completed')+
+   '</div><details class="card"'+(c.mtgDone||c.mtgSched?' open':'')+'><summary>Work completed and prospecting</summary><div class="grid4">'+tile(c.newRealtor,'New Realtor outreach')+tile(c.react,'Reactivation outreach')+tile(c.txn,'Transaction outreach')+tile(c.follow,'Follow-ups completed')+tile(c.mtgSched,'Meetings scheduled')+tile(c.mtgDone,'Meetings completed')+
      tile(c.cold+target(goalCold),'Cold-call attempts',goalsKnown?'Adjusted working-day goal':'Goal unavailable')+tile(pm==null?'—':pm+target(goalMin),'Prospecting minutes',goalsKnown?'Adjusted working-day goal':'Goal unavailable')+'</div></details>'+
    (commits!=null?'<p class="muted sm">Outstanding commitments right now: <b>'+commits+'</b> <button class="lnk" data-go27="today">Open Today\'s Work</button></p>':'');
 }
