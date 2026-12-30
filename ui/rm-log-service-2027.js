@@ -60,6 +60,8 @@ async function save(e,ui){
   if(!gateOk)return {ok:false,saved:false,silent:true,gated:true};
   const methodEmoji={Call:'☎️',Text:'📱',Email:'✉️','In Person':'🤝'}[contactMethod]||'☎️';
   if(notes)notes=methodEmoji+' '+notes;else if(contactMethod!=='Call')notes=methodEmoji;
+  // “New build” in the note is kept as a tag so it can be shown and counted.
+  const nb=root.RM27Parse&&rawNotes?root.RM27Parse.newBuild(rawNotes):null;if(nb&&!/\[NEW_BUILD:/.test(notes||''))notes=(notes||'')+' [NEW_BUILD:'+nb+']';
   notes=root.appendRmMeta(notes,activityOwner,meetingFocus,'',rmAttendees,lpAttendee?[lpAttendee]:[],nextStepOwner);
   const isStrategicPartnerMeeting=activityType==='Strategic Partner Meeting'||meetingFocus==='Builder / Developer';
   const isNewRealtorMeeting=activityType==='New Realtor Meeting'&&!isStrategicPartnerMeeting&&root.rmConfirmedHeldOutcome(outcome);

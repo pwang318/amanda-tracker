@@ -157,15 +157,17 @@ const rowFor=key=>(ST&&ST.rows||[]).find(r=>rowClassKey(r)===key);
 
 async function saveUpdate(key,f){
   const r=rowFor(key);if(!r)throw new Error('This file is no longer in the Tuesday list. Refresh and try again.');
-  const notes=clean(f.notes,900),out=f.outcome,kind=f.kind,fu=f.followup||null;
+  const notes=clean(f.notes,900),out=f.outcome,kind=f.kind,fu=f.followup||null,nb=/^(YES|NO)$/.test(f.newBuild||'')?f.newBuild:root.RM27Parse&&root.RM27Parse.newBuild(f.notes)||'';
   if(notes.split(/\s+/).filter(Boolean).length<3)throw new Error('Add a short note with what you communicated or learned.');
   if(out==='Follow-up needed'&&!fu)throw new Error('Choose a follow-up date when the outcome is Follow-up needed.');
-  let n='[TUESDAY_LISTING]'+tag('TXN_KEY',meta(r.notes,'TXN_KEY'))+tag('TUE_PLAN_KEY',meta(r.notes,'TUE_PLAN_KEY'))+tag('TUE_PLAN_DATE',ST.w)+tag('TXN_CLIENT',meta(r.notes,'TXN_CLIENT'))+tag('TXN_PROPERTY',meta(r.notes,'TXN_PROPERTY'))+tag('UPDATE_KIND',kind)+' '+notes;
+  let n='[TUESDAY_LISTING]'+tag('TXN_KEY',meta(r.notes,'TXN_KEY'))+tag('TUE_PLAN_KEY',meta(r.notes,'TUE_PLAN_KEY'))+tag('TUE_PLAN_DATE',ST.w)+tag('TXN_CLIENT',meta(r.notes,'TXN_CLIENT'))+tag('TXN_PROPERTY',meta(r.notes,'TXN_PROPERTY'))+tag('UPDATE_KIND',kind)+tag('NEW_BUILD',nb)+' '+notes;
   const person=f.person||rmCoveragePerson();n+=tag('RM_OWNER',person)+tag('RM_ATTENDEES',person);
   try{if(typeof root.appendRmMeta==='function')n=root.appendRmMeta(n,person,'Tuesday Listing Update','',[person],[],'')}catch(e){}
   const contactName=meta(r.notes,'TUE_CONTACT_NAME')||meta(r.notes,'TXN_CLIENT');
   if(!contactName)throw new Error('The listing contact is missing. Add the listing agent before saving.');
   await sbFetch('amanda_activities',{method:'POST',prefer:'return=minimal',body:JSON.stringify({agent_name:contactName,act_type:LOG,act_date:today(),outcome:out,notes:n,follow_up_date:fu})});
+  // A new build has no listing agent to update each week, so its call status changes with it.
+  if(nb==='YES'){try{await saveStatus(key,'NEW_BUILD');}catch(e){throw new Error('Your update was saved, but the new-build tag was not. Tap New build on this file to tag it.');}}
   after();
 }
 async function saveStatus(key,value){
@@ -262,11 +264,11 @@ function rowHtml(x){
     '<div class="tue-contact">'+tel+'</div>'+
     '<div class="tue-act">'+
     (x.needsContact?'<button class="btn ghost sm" type="button" data-tueaction="contact" data-key="'+k+'">'+(x.missingName?'+ Add listing agent':'+ Add contact info')+'</button>':'')+
-    (x.missingName?'':'<button class="btn ghost sm" type="button" data-tueaction="update" data-key="'+k+'">Log update</button>')+'</div>';
+    (x.missingName?'':'<button class="btn ghost sm" type="button" data-tueaction="update" data-key="'+k+'">Log update</button>')+'<button class="lnk tue-nb" type="button" data-tueaction="newbuild" data-key="'+k+'">'+(UI.nb===x.key?'Tap again to tag as new build':'New build?')+'</button></div>';
   const info=[x.milestone,x.lp?'LP: '+x.lp:''].filter(Boolean).map(esc2).concat(x.email?['<a href="mailto:'+esc2(x.email)+'">'+esc2(x.email)+'</a>']:[]).join(' · ');
   const extra='<div class="full tue-extra"><span>'+info+'</span><label>Call status<select data-tuestatus="'+k+'">'+CLASSES.map(c=>'<option value="'+c[0]+'"'+(c[0]===x.cls?' selected':'')+'>'+c[1]+'</option>').join('')+'</select></label></div>';
   if(opened==='update'||UI.mode&&opened){}
-  if(UI.open===x.key&&UI.mode==='update')h+='<div class="tue-form">'+extra+'<label>Contact outcome<select data-tuef="outcome">'+OUTCOMES.map(o=>'<option>'+o+'</option>').join('')+'</select></label><label>Update<select data-tuef="kind">'+KINDS.map(o=>'<option>'+o+'</option>').join('')+'</select></label><label>Follow-up<input type="date" data-tuef="followup"></label><label class="full">Notes<textarea rows="2" data-tuef="notes" placeholder="What you communicated or learned"></textarea></label><div class="full row"><button class="btn sm" type="button" data-tueaction="saveupdate" data-key="'+k+'">Save listing update</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
+  if(UI.open===x.key&&UI.mode==='update')h+='<div class="tue-form">'+extra+'<label>Contact outcome<select data-tuef="outcome">'+OUTCOMES.map(o=>'<option>'+o+'</option>').join('')+'</select></label><label>Update<select data-tuef="kind">'+KINDS.map(o=>'<option>'+o+'</option>').join('')+'</select></label><label>Follow-up<input type="date" data-tuef="followup"></label><label>New build?<select data-tuef="newBuild"><option value="">Not answered</option><option value="YES">Yes, new build</option><option value="NO">No</option></select></label><label class="full">Notes<textarea rows="2" data-tuef="notes" placeholder="What you communicated or learned"></textarea></label><div class="full row"><button class="btn sm" type="button" data-tueaction="saveupdate" data-key="'+k+'">Save listing update</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
   if(UI.open===x.key&&UI.mode==='property')h+='<div class="tue-form"><label class="full">Property address<input data-tuef="property" autocomplete="off"></label><div class="full row"><button class="btn sm" type="button" data-tueaction="saveproperty" data-key="'+k+'">Save address</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
   if(UI.open===x.key&&UI.mode==='contact')h+='<div class="tue-form">'+extra+'<label class="full">Listing agent name<input data-tuef="name" value="'+esc2(x.name)+'" autocomplete="name"></label><label>Phone<input type="tel" data-tuef="phone" value="'+esc2(x.phone)+'"></label><label>Email<input type="email" data-tuef="email" value="'+esc2(x.email)+'"></label><div class="full row"><button class="btn sm" type="button" data-tueaction="savecontact" data-key="'+k+'">Save listing agent</button><button class="btn ghost sm" type="button" data-tueaction="cancel">Cancel</button><span class="errc sm" data-tueerr>'+esc2(UI.err[x.key]||'')+'</span></div></div>';
   return h+'</div>';
@@ -282,7 +284,7 @@ function cardBody(vm){
 function html(){
   const vm=VM;const n=vm&&!vm.error?vm.open.length:0;
   const want=root.__rm27OpenTuesday;
-  return '<details class="grp tsec tue-card" id="rm27Tuesday"'+(n||want?' open':'')+'><summary><span class="ic">'+(root.RM2027&&root.RM2027.icon?root.RM2027.icon('weekly'):'')+'</span>Tuesday listing-agent updates<span class="n">'+(vm&&!vm.error?n:'…')+'</span></summary><div class="tue-body" id="rm27TuesdayBody">'+cardBody(vm)+'</div></details>';
+  return '<details class="grp tsec tue-card" id="rm27Tuesday"'+(want||n&&!(root.matchMedia&&root.matchMedia('(max-width:760px)').matches)?' open':'')+'><summary><span class="ic">'+(root.RM2027&&root.RM2027.icon?root.RM2027.icon('weekly'):'')+'</span>Tuesday listing-agent updates<span class="n">'+(vm&&!vm.error?n:'…')+'</span></summary><div class="tue-body" id="rm27TuesdayBody">'+cardBody(vm)+'</div></details>';
 }
 // The old Today board reads this badge for its Tuesday tile.
 function syncBadge(){const badge=document.getElementById('rmV1TuesdayBadge');if(badge&&VM&&!VM.error){badge.textContent=String(VM.due);badge.title=VM.due+' outstanding listing-agent update'+(VM.due===1?'':'s')+' this week';try{root.dispatchEvent(new Event('rm-outstanding-changed'))}catch(e){}}}
@@ -295,12 +297,14 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.tueaction,key=b.dataset.key;
   if(a==='reload')return refresh(true);
   if(a==='export'){try{await root.rmV318ExportCalls();}catch(err){}return;}
+  if(a==='newbuild'){if(UI.nb!==key){UI.nb=key;return paint(true);}UI.nb=null;b.disabled=true;try{await saveStatus(key,'NEW_BUILD');if(typeof root.toast==='function')root.toast('Tagged as a new build. No weekly call needed.','success');}catch(err){UI.err[key]=err.message;if(typeof root.toast==='function')root.toast('Not saved: '+err.message,'error');}return paint(true);}
   if(a==='cancel'){UI.open=null;UI.mode=null;return paint(true);}
+  if(a==='update'&&root.RM27Quick&&root.RM27Quick.phone())return root.RM27Quick.open({file:'tue|'+key});
   if(a==='update'||a==='contact'||a==='property'){UI.open=key;UI.mode=a;UI.err[key]='';paint(true);const f=document.querySelector('#rm27Tuesday [data-tuekey="'+CSS.escape(key)+'"] [data-tuef]');if(f)f.focus();return;}
   const box=b.closest('[data-tuekey]'),val=n=>{const el=box.querySelector('[data-tuef="'+n+'"]');return el?el.value:'';};
   b.disabled=true;const old=b.textContent;b.textContent='Saving…';
   try{
-    if(a==='saveupdate')await saveUpdate(key,{outcome:val('outcome'),kind:val('kind'),followup:val('followup'),notes:val('notes')});
+    if(a==='saveupdate')await saveUpdate(key,{outcome:val('outcome'),kind:val('kind'),followup:val('followup'),notes:val('notes'),newBuild:val('newBuild')});
     if(a==='savecontact')await saveContact(key,val('name'),val('phone'),val('email'));
     if(a==='saveproperty')await saveProperty(key,val('property'));
     UI.open=null;UI.mode=null;try{root.toast&&root.toast(a==='saveupdate'?'Listing update saved.':a==='saveproperty'?'Address saved.':'Listing agent saved for this file.','success',3000);}catch(_){}
@@ -322,6 +326,6 @@ root.rmV312RenderTuesday=()=>refresh(true);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>refresh(false),{once:true});else setTimeout(()=>refresh(false),0);
 // Listing-agent updates count toward the day from Tuesday on, until each one is done.
 function dueToday(){if(!VM||VM.error||!VM.open)return 0;const w=new Date(today()+'T12:00:00Z').getUTCDay();return w>=2&&w<=5&&weekStart(today())===VM.week?VM.due:0;}
-root.RM27Tuesday={load,dueToday,ready:()=>!!VM&&!VM.error,refresh,compute,saveUpdate,saveStatus,saveContact,html,
+root.RM27Tuesday={open:()=>VM&&!VM.error?VM.open.slice():[],OUTCOMES,KINDS,load,dueToday,ready:()=>!!VM&&!VM.error,refresh,compute,saveUpdate,saveStatus,saveContact,html,
   _test:{drafting,paint,sortOpen,get VM(){return VM;}},rules:{state:()=>state(),propertyFor,compute,rowClassKey,rowMatchKey,listingClass,done,weekStart}};
 })(window);

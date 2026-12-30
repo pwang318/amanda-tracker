@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict'),P=require('../ui/rm-voice-parse-2027.js');
+const agents=['Zach Repp','Christina Coughlin','Stephanie Kincaid','Stephanie Miller','Amy Robinson','JOHN BRUNNER','Mark Hall','Will Stone','Karen Fisher'].map(n=>({name:n,display:n}));
+const p=(t,today='2026-12-30')=>P.parse(t,{agents,today}); // a Wednesday
+let r=p('Called Zach Repp, left a voicemail, try again Monday');
+assert.equal(r.agent.name,'Zach Repp');assert.equal(r.how,'voicemail');assert.equal(r.follow,'2027-01-04');assert.equal(r.newBuild,null);
+r=p('TT Christina Coughlin she has a new build client, get coffee January 11');
+assert.equal(r.agent.name,'Christina Coughlin');assert.equal(r.how,'talked');assert.equal(r.newBuild,'YES');assert.equal(r.detail,'Interested in meeting');assert.equal(r.follow,'2027-01-11');
+r=p('talked to Stephanie, not a new build');assert.equal(r.agent,null,'two Stephanies: ask');assert.equal(r.agents.length,2);assert.equal(r.newBuild,'NO');
+assert.equal(p('talked to Stephanie Kincade great call').agent.name,'Stephanie Kincaid','dictation spelling');
+assert.equal(p('spoke with zack rep').agent.name,'Zach Repp');
+assert.equal(p('John Brunner did not answer').how,'none');assert.equal(p("didn't talk to Amy Robinson, texted her").how,'text');
+assert.equal(p('LM and texted').how,'voicemail');assert.equal(p('Sent text for happy birthday').how,'text');
+assert.equal(p('I will call back tomorrow').agent,null,'"will" is not Will Stone');assert.equal(p('mark that done').agent,null);
+assert.equal(p('had lunch with Mark Hall').how,'met');assert.equal(p('had lunch with Mark Hall').detail,'Break bread completed');
+assert.equal(p('TT Mark Hall having lunch in 2 weeks to discuss').how,'talked');assert.equal(p('TT Mark Hall having lunch in 2 weeks to discuss').follow,'2027-01-13');
+assert.equal(p('talked to Amy Robinson yesterday').date,'2026-12-29');assert.equal(p('talked last Monday').follow,null);
+assert.equal(p('call tomorrow').follow,'2026-12-31');assert.equal(p('call tomorrow','2027-01-08').follow,'2027-01-11','weekend moves to Monday');
+assert.equal(p('follow up 2/30').follow,null);assert.equal(p('follow up 1/11').follow,'2027-01-11');assert.equal(p('next week').follow,'2027-01-04');assert.equal(p('in a couple weeks').follow,'2027-01-13');
+assert.equal(p('they are using another lender').detail,null);assert.equal(p('talked, using another lender').detail,'Working with another lender');
+assert.equal(P.newBuild("It isn't a new build"),'NO');assert.equal(P.newBuild('new construction in Dublin'),'YES');assert.equal(P.newBuild('built a great relationship'),null);
+assert.equal(P.joinSpeech(['called','called zach','called zach repp']),'called zach repp');assert.equal(P.joinSpeech(['called zach','left voicemail']),'called zach left voicemail');
+console.log('Voice log rules passed');

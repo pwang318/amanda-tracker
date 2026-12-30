@@ -171,11 +171,11 @@ function cardHtml(g){
   const st=txnState(g),open=T.open.has(g.key);
   const pill=pillHtml(st);
   const head='<button type="button" class="tx-head" data-txtoggle="'+esc(g.key)+'" aria-expanded="'+open+'"><span class="tx-type tx-'+g.ms+'">'+(g.ms==='ctc'?'CTC':'New Contract')+'</span>'+
-    '<span class="tx-main"><b>'+esc(proper(g.client)||'Client not on report')+'</b><span class="muted">'+esc(g.property||'Property not on report')+'</span></span>'+
+    '<span class="tx-main"><b>'+esc(proper(g.client)||'Client not on report')+'</b><span class="muted">'+esc(g.property||'Property not on report')+(newBuildOf(g)==='YES'?' <span class="chip nb">New build</span>':'')+'</span></span>'+
     '<span class="tx-meta"><span class="muted sm">'+(g.close?'Est close '+esc(fmtD(g.close)):'No est. close')+'</span>'+pill+'</span></button>';
   if(!open)return '<article class="tx-card" data-txcard="'+esc(g.key)+'">'+head+'</article>';
   return '<article class="tx-card open" data-txcard="'+esc(g.key)+'">'+head+'<div class="tx-body"><div class="tx-sides">'+sideHtml(g,'Buyer')+sideHtml(g,'Listing')+'</div>'+
-    '<div class="tx-wa"><div class="row"><b>WhatsApp update</b><button type="button" class="btn sm" data-txcopy="'+esc(g.key)+'">Copy for WhatsApp</button></div><pre data-txwa="'+esc(g.key)+'">'+esc(waText(g,formVals(g)))+'</pre></div><p class="tx-foot"><button type="button" class="lnk" data-txremove="'+esc(g.key)+'">Remove withdrawn or duplicate file</button></p></div></article>';
+    '<div class="tx-wa"><div class="row"><b>WhatsApp update</b><button type="button" class="btn sm" data-txcopy="'+esc(g.key)+'">Copy for WhatsApp</button></div><pre data-txwa="'+esc(g.key)+'">'+esc(waText(g,formVals(g)))+'</pre></div><p class="tx-foot"><label class="nbPick">New build? <select data-txnb="'+esc(g.key)+'">'+[['','Not answered yet'],['YES','Yes'],['NO','No']].map(o=>'<option value="'+o[0]+'"'+(newBuildOf(g)===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label> <button type="button" class="lnk" data-txremove="'+esc(g.key)+'">Remove withdrawn or duplicate file</button></p></div></article>';
 }
 function listHtml(){
   if(T.err)return '<p class="err">Transactions could not load — '+esc(T.err)+'. <button class="lnk" data-txreload>Try again</button></p>';
@@ -276,7 +276,21 @@ function buildNotes(g,k,v,status){
   if(g.client)n+=' | Client: '+clean(g.client);if(g.property)n+=' | Property: '+clean(g.property);if(s.phone)n+=' | Phone: '+clean(s.phone);
   n+=' | Contact: '+o;if(fb)n+=' | Feedback: '+fb.replace(/\|/g,'/');if(g.close)n+=' | File note: Est close '+g.close;
   try{if(typeof appendRmMeta==='function')n=appendRmMeta(n,EMP,'Current Relationship');}catch(e){}
+  const nb=v.newBuild||newBuildOf(g);if(nb)n=n.replace(/^((?:\[[A-Z_]+:[^\]]*\])+)/,m=>m+'[NEW_BUILD:'+nb+']');
   return n;
+}
+// New build or not belongs to the file: any record on it can carry the answer, and the latest answer wins.
+const nbTag=n=>(/\[NEW_BUILD:(YES|NO)\]/.exec(n||'')||[])[1]||'';
+function newBuildOf(g){
+  const rows=(g.triggers||[]).concat(g.sides.Buyer.calls||[],(g.sides.Listing||{}).calls||[]).filter(r=>nbTag(r.notes)).sort((a,b)=>String(a.edited_at||a.created_at||'').localeCompare(String(b.edited_at||b.created_at||'')));
+  return rows.length?nbTag(rows[rows.length-1].notes):'';
+}
+async function setNewBuild(g,value){
+  if(!/^(YES|NO)$/.test(value))return;
+  const calls=g.sides.Buyer.calls.concat(g.sides.Listing.calls);if(!g.triggers.length&&!calls.length)throw new Error('Log a call on this file first.');
+  const rows=(g.triggers.length?g.triggers.concat(calls.filter(r=>nbTag(r.notes))):calls).filter(r=>nbTag(r.notes)!==value);
+  for(const r of rows){const n=String(r.notes||''),notes=nbTag(n)?n.replace(/\[NEW_BUILD:(YES|NO)\]/,'[NEW_BUILD:'+value+']'):/^\[TXN_TRIGGER\]/.test(n)?n.replace(/^\[TXN_TRIGGER\]/,'[TXN_TRIGGER][NEW_BUILD:'+value+']'):'[NEW_BUILD:'+value+']'+n;
+    const s=await api('amanda_activities?id=eq.'+encodeURIComponent(r.id),{method:'PATCH',headers:{Prefer:'return=representation'},body:{notes}});if(!Array.isArray(s)||!s[0])throw new Error('Change was not confirmed');Object.assign(r,s[0]);}
 }
 async function saveSide(id,draft){
   const f=findSide(id);if(!f)return;const {g,k,s}=f;const v=draft||formVals(g)[k];if(!v)return;
@@ -302,6 +316,7 @@ async function saveSide(id,draft){
       const r=await api('amanda_activities?id=eq.'+encodeURIComponent(prev.id),{method:'PATCH',headers:{Prefer:'return=representation'},body:{...body,edited_at:new Date().toISOString()}});
       const row=Array.isArray(r)?r[0]:r;if(!row)throw new Error('Save was not confirmed');Object.assign(prev,row);
     }
+    if(v.newBuild)await setNewBuild(g,v.newBuild);
     setStatus(id,'Saved '+fmtT(new Date().toISOString()),'okc');
     try{if(typeof _wp18Cache!=='undefined'){_wp18Cache=null;_wp18CacheAt=0;}}catch(e){}
     try{if(typeof rmInvalidateReads==='function')rmInvalidateReads();}catch(e){}
@@ -366,7 +381,8 @@ function historyRows(rows){
     const intake=/^\s*(?:⏳\s*)?INTAKE PENDING\s*\{[^{}]*\}\s*/i.exec(clean(raw));
     const notes=cleanNote(intake?clean(raw).slice(intake[0].length):raw);
     const who=recordedRms(r).join(' + ');
-    return '<article class="card"><b>'+esc(r.act_type)+'</b> · '+esc(fmtD(r.act_date))+
+    const nb=nbTag(r.notes);
+    return '<article class="card"><b>'+esc(r.act_type)+'</b> · '+esc(fmtD(r.act_date))+(nb==='YES'?' <span class="chip nb">New build</span>':'')+
       (r.agent_name?' · <button class="lnk" data-txprofile="'+esc(r.agent_name)+'">'+esc(proper(r.agent_name))+'</button>':'')+
       (r.outcome?'<p>'+esc(r.outcome)+'</p>':'')+(notes?'<p>'+esc(notes)+'</p>':'')+
       (intake?'<small>Intake checklist pending</small><br>':'')+
@@ -442,6 +458,7 @@ document.addEventListener('submit',async e=>{
 document.addEventListener('change',e=>{
   const t=e.target;if(!t.closest||!t.closest('.rm27'))return;
   if(t.matches('[data-txf]')){const f=findSide(t.dataset.txid);if(f)updateWa(f.g);queueSave(t.dataset.txid,t.dataset.txf==='feedback'?0:150);return;}
+  if(t.matches('[data-txnb]')){const g=(T.groups||[]).find(x=>x.key===t.dataset.txnb),v=t.value;if(!g||!v){if(g)t.value=newBuildOf(g);return;}t.disabled=true;setNewBuild(g,v).then(()=>toast_(v==='YES'?'Tagged as a new build':'Marked as not a new build','success'),err=>toast_('Not saved: '+err.message,'error')).finally(()=>{const c=document.querySelector('[data-txcard="'+CSS.escape(g.key)+'"]');if(c&&!c.contains(document.activeElement&&document.activeElement.matches('input,textarea')?document.activeElement:null))c.outerHTML=cardHtml(g);else t.disabled=false;});return;}
   if(t.matches('[data-txsel]')){T[t.dataset.txsel]=t.value;T.limit=40;renderList();return;}
   if(t.matches('[data-actf]')){A[t.dataset.actf]=t.value;if(A.from>A.to){if(t.dataset.actf==='from')A.to=A.from;else A.from=A.to;}A.rows=null;rerenderSelf('activity');return;}
 });
@@ -467,7 +484,17 @@ async function openTransactionCalls(){
   const out=[];(T.groups||[]).forEach(g=>{if(!g.inLatest)return;['Buyer','Listing'].forEach(k=>{const s=g.sides[k],st=sideState(s);if(st.needed&&!st.recorded)out.push({kind:g.ms==='ctc'?'ctc':'contract',agent:proper(s.name),role:k,client:g.client,property:g.property,closeDate:g.close,id:g.id});});});
   return out;
 }
-window.RM27Sections={transactions:vTransactions,activity:vActivity,
+// Quick log: open transaction calls, saved through the same path as the Transactions page.
+async function quickCalls(){
+  if(!T.groups||!T.loadedAt||Date.now()-new Date(T.loadedAt).getTime()>45000)await loadTxn();
+  const out=[];(T.groups||[]).forEach(g=>{if(!g.inLatest)return;['Buyer','Listing'].forEach(k=>{const s=g.sides[k],st=sideState(s);if(st.needed&&!st.recorded)out.push({id:g.key+'|'+k,kind:g.ms,role:k,agent:proper(s.name),phone:s.phone,client:g.client,property:g.property,newBuild:newBuildOf(g)});});});
+  return out;
+}
+async function quickSaveCall(id,v){
+  if(!findSide(id))await loadTxn();if(!findSide(id))throw new Error('This file is no longer on the latest report. Refresh and try again.');
+  await saveSide(id,v);const said=T.status[id]||'';if(!/^Saved/.test(said))throw new Error(said.replace(/^Not saved — /,'').replace(/ Your entry is still here.*$/,'')||'Save was not confirmed');
+}
+window.RM27Sections={transactions:vTransactions,activity:vActivity,quickCalls,quickSaveCall,newBuildOf:n=>nbTag(n),
   openTransactionCalls,
   filterType:k=>{T.q='';T.type=k;T.filter='open';T.limit=40;},
   // The one place transaction calls are logged: older links and the Log form's CTC / Under Contract choices land here.
