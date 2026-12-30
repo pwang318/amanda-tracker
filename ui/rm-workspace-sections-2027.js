@@ -341,6 +341,7 @@ function contactKind(r){
   if(MEETING_TYPES.has(clean(r.act_type)))return 'other';
   const o=clean(r.outcome).toLowerCase();
   if(!o||/^pending$|completed non-call|updated|batch/.test(o))return 'other';
+  if(/\[RX_OUTCOME:(meaningful|no_buyers|service|buyer|positive|ready|referral)\]/.test(r.notes||'')&&!/voicemail/.test(o))return 'live';
   if(/voicemail|^lm\b|^vm\b/.test(o))return 'voicemail';
   if(/no answer|text sent|^texted?$/.test(o))return 'attempt';
   if(/not (?:connected|reached)|unable to (?:connect|reach)|did not (?:connect|reach)|unreachable/.test(o))return 'attempt';
@@ -370,6 +371,8 @@ async function loadActivity(from,to){
     api('rm_next_actions?select=id,owner,status,due_date&owner=eq.'+EMP+'&status=in.(open,in_progress)').catch(()=>null)
   ]);
   const logged=rows.filter(r=>!SYSTEM_TYPE.test(r.act_type||'')&&!/\[TXN_TRIGGER\]/.test(r.notes||'')&&!['New Contract','Clear to Close'].includes(r.act_type));
+  // The Reconnect form exists only on Amanda's tracker, so what it saves is hers unless another name is on it.
+  logged.forEach(r=>{if(/\[RX_OUTCOME:/.test(r.notes||'')&&!recordedRms(r).length)LOGGED_BY.set(String(r.id),EMP);});
   const ask=logged.filter(row=>!recordedRms(row).length).map(row=>row.id);
   for(let i=0;i<ask.length;i+=150)(await api('rm_outreach_log?select=activity_id,employee&activity_id=in.('+ask.slice(i,i+150).join(',')+')').catch(()=>[])).forEach(x=>{if(x.employee)LOGGED_BY.set(String(x.activity_id),clean(x.employee));});
   const mine=[],unassigned=[];

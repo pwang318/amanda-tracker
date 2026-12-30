@@ -2351,7 +2351,7 @@ function rmActivitySignals(a){
   const callAttempt=explicitPhone||callType;
   const outboundText=/📱/.test(methodPrefix)||/text sent|follow-up text|sent text/i.test(outcome+" "+notes);
   const email=/✉/.test(methodPrefix)||/email/i.test(type)||/email sent|sent email/i.test(outcome+" "+notes);
-  const positive=/^(positive|connected|meaningful conversation|talked|spoke|reached\s*\/\s*talked|live conversation|talked with agent \+ sent follow-up text)$/.test(outcome);
+  const positive=(/\[RX_OUTCOME:(meaningful|no_buyers|service|buyer|positive|ready|referral)\]/.test(notes)&&!voicemail)||/^(positive|connected(?: \/ meaningful conversation)?|meaningful conversation|talked|spoke|reached\s*\/\s*talked|live conversation|talked with agent \+ sent follow-up text)$/.test(outcome);
   const explicitNonPhone=/📱|✉/.test(methodPrefix);
   const connection=isMeeting?rmConfirmedHeldOutcome(outcome):(!voicemail&&!noAnswer&&positive);
   const liveCall=!isMeeting&&callAttempt&&!explicitNonPhone&&!voicemail&&!noAnswer&&positive;
@@ -10555,7 +10555,7 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/operating-plan-2027.js?v=20261218a"></script>
 <script defer src="./ui/rm-tier-goals-2027.js?v=20261222-leads"></script>
 <script defer src="./ui/rm-b-path-2027.js?v=20261224-lanes"></script>
-<script defer src="./ui/rm-workspace-sections-2027.js?v=20261230-jan5"></script>
+<script defer src="./ui/rm-workspace-sections-2027.js?v=20261230-count1"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261230-one1"></script>
 <script defer src="./ui/rm-log-service-2027.js?v=20261230-cold1"></script>
 <script defer src="./ui/rm-tuesday-2027.js?v=20261230-clean1"></script>
