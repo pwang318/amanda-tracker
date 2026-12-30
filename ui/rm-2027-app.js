@@ -1064,9 +1064,9 @@ const openDates=items=>items.map(i=>i.owner===EMP&&!['transaction','weekly','pro
 // Appointments, campaign touches and anything Amanda logged or dated after the plan was made keep their own dates.
 function catchUp(items){
   const p=cfgVal('amanda_catchup_plan',null);if(!p||!p.days)return items;
-  return items.map(i=>{const d=p.days[i.key],own=i.originalDue||i.due,parts=i.objectives||[i];
-    if(!d||i.owner!==EMP||i.event||['transaction','campaign','weekly','promotion'].includes(i.g)||d<own||d===i.due||i.last&&i.last.date>String(p.made).slice(0,10))return i;
-    if(parts.some(o=>o.g==='campaign'||o.birthday||o.action&&(o.action.due_locked&&o.due<d||o.action.created_by!=='system'&&Date.parse(o.action.created_at)>Date.parse(p.made))))return i;
+  return items.map(i=>{const d=p.days[i.key],own=i.originalDue||i.due,parts=i.objectives||[i],set=(p.campaigns||[]).includes(i.key); // campaign agents move only when named in the plan
+    if(!d||i.owner!==EMP||i.event||(['transaction','weekly','promotion'].includes(i.g)||i.g==='campaign'&&!set)||d<own||d===i.due||i.last&&i.last.date>String(p.made).slice(0,10))return i;
+    if(parts.some(o=>o.g==='campaign'&&!set||o.birthday||o.action&&(o.action.due_locked&&o.due<d||o.action.created_by!=='system'&&Date.parse(o.action.created_at)>Date.parse(p.made))))return i;
     return {...i,originalDue:own,due:d,availabilityDeferred:true};});
 }
 // The new date is fixed: the first working day after the day off. After that day the work can be late like anything else.
