@@ -25,6 +25,7 @@ function parts(row){
 }
 const values=()=>R.drafts[R.day]||parts(saved())||{did:(saved()||{}).did||'',needs:(saved()||{}).needs||''};
 const snapshot=()=>parts(saved())?.snapshot||(root.RM2027?.recapOutstanding?.(R.day)||['Outstanding counts unavailable.']).join('\n');
+const allComplete=()=>snapshot()==='No outstanding items.';
 const gateHost=()=>doc.querySelector('#rrCloseout[open] .card');
 const host=()=>gateHost()||doc.getElementById('rm27Recap');
 function html(){return '<div class="card" id="rm27Recap"></div>';}
@@ -45,14 +46,14 @@ function paint(){
     '<label>Day<select data-rr-day'+(gateHost()||R.busy?' disabled':'')+'>'+days+'</select></label>'+
     (s&&!parts(s)?'<label>What did you work on?<textarea data-rr-did maxlength="4000">'+esc(v.did)+'</textarea></label><label>Stuck or needs from Nyny<textarea data-rr-needs maxlength="2000">'+esc(v.needs)+'</textarea></label>':
     '<h4>Still outstanding</h4><p data-rr-counts style="white-space:pre-line">'+esc(snapshot())+'</p>'+
-    '<label>Why is this work still open?<textarea data-rr-did rows="3" maxlength="2400">'+esc(v.did)+'</textarea></label>'+
-    '<label>What will you do next, and by when?<textarea data-rr-needs rows="2" maxlength="2000">'+esc(v.needs)+'</textarea></label>')+
+    (allComplete()?'<p>All assigned work is complete. Submit to confirm your daily recap.</p><input type="hidden" data-rr-did value="All assigned work completed."><input type="hidden" data-rr-needs value="None">':'<label>Why is this work still open?<textarea data-rr-did rows="3" maxlength="2400">'+esc(v.did)+'</textarea></label>'+
+    '<label>What will you do next, and by when?<textarea data-rr-needs rows="2" maxlength="2000">'+esc(v.needs)+'</textarea></label>'))+
     '<button type="button" class="btn sm" data-rr="save"'+(R.busy?' disabled':'')+'>'+(R.busy?'Submitting…':s?'Update recap for Daniel':'Submit recap to Daniel')+'</button>'+
     '<p role="status" data-rr-msg>'+esc(R.msg||(dirty?'Not saved yet':''))+'</p><small>Daniel and Nyny can read submitted recaps in the Director Tracker under Amanda’s log.</small>';
 
 }
 async function save(){
-  if(R.busy)return;const v=values(),day=R.day,s=saved();if(!v.did.trim()){R.msg='Explain why the work is still open, or enter None if everything is complete.';R.force=true;return paint();}
+  if(R.busy)return;const v=allComplete()?{did:'All assigned work completed.',needs:'None'}:values(),day=R.day,s=saved();if(!v.did.trim()){R.msg='Explain why the work is still open, or enter None if everything is complete.';R.force=true;return paint();}
   if(!v.needs.trim()){R.drafts[day]=v;R.msg='Enter the next steps and timing, or None if no follow-up is needed.';R.force=true;return paint();}
   const did=s&&!parts(s)?v.did.trim():prefix+snapshot()+divider+v.did.trim();
   R.drafts[day]=v;R.busy=true;R.msg='';R.force=true;paint();
@@ -98,7 +99,7 @@ function checkGate(){
   R.day=day;if(!gate.open)gate.showModal();R.force=true;paint();
   const picker=gate.querySelector('[data-rr-day]');if(picker)picker.disabled=true;
 }
-root.addEventListener('rm-tuesday-count',()=>{const data=host()?.querySelector('[data-rr-counts]');if(data)data.textContent=snapshot();});
+root.addEventListener('rm-tuesday-count',()=>{const data=host()?.querySelector('[data-rr-counts]');if(data){const wasComplete=data.textContent==='No outstanding items.';if(wasComplete!==allComplete()){R.force=true;paint();}else data.textContent=snapshot();}});
 root.RM27Recap={html,attach,due,missing};
 root.setInterval(()=>{if(doc.hidden||today()<START||!root.RM2027?.state?.loaded)return;
 
