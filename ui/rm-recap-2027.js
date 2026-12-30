@@ -1,7 +1,7 @@
 /* Daily recap: what Amanda worked on in her own words, one per day, including work not tied to an agent.
  * Saved to rm_daily_recaps through rm2027_save_recap and shown in Amanda's log on the Director Tracker.
  * It never adds to calls, conversations or the scorecard.
- * Required every workday from Dec 27, 2026 (first workday: Mon, Dec 28) (Director rule): today and any missed workday in the past week count as things to do. */
+ * Required every workday from Jan 4, 2027 (first workday: Mon, Jan 4) (Director rule): today and any missed workday in the past week count as things to do. */
 (function(root){
 'use strict';
 const doc=root.document,esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,7 +9,7 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).f
 const back=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()-n);return x.toISOString().slice(0,10);};
 const nice=(d,o)=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric',...o});
 const R={day:null,rows:null,at:0,err:'',msg:'',busy:false,drafts:{},open:null};
-const START='2026-12-27';
+const START='2027-01-04';
 // Set by the workspace: true on weekends, holidays and full days off.
 const off=d=>typeof root.RM27Recap.isOff==='function'?root.RM27Recap.isOff(d):[0,6].includes(new Date(d+'T12:00:00Z').getUTCDay());
 function missing(){if(!R.rows)return [];const t=today(),out=[];for(let i=7;i>=0;i--){const d=back(t,i);if(d>=START&&!off(d)&&!R.rows.some(r=>r.work_date===d))out.push(d);}return out;}
@@ -78,10 +78,10 @@ function attach(){
 // the same seven-day backfill period enforced by the shared recap service.
 function checkGate(){
   const t=today(),dialog=doc.getElementById('rrCloseout');
-  if(t<'2027-01-01'||!R.rows||!root.RM2027?.state?.loaded)return;
+  if(t<START||!R.rows||!root.RM2027?.state?.loaded)return;
   const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23'}).format(new Date()));
   if(root.RM2027.availability?.(t)==null)return;
-  const day=missing().find(d=>d>='2027-01-01'&&(d<t||hour>=18));
+  const day=missing().find(d=>d>=START&&(d<t||hour>=18));
   if(!day){if(dialog?.open){dialog.close();paint();}return;}
   if(R.busy||dialog?.open&&R.day===day)return;
   if(R.logging&&doc.body.getAttribute('data-rm-tab')==='log')return;
@@ -100,7 +100,7 @@ function checkGate(){
 }
 root.addEventListener('rm-tuesday-count',()=>{const data=host()?.querySelector('[data-rr-counts]');if(data)data.textContent=snapshot();});
 root.RM27Recap={html,attach,due,missing};
-root.setInterval(()=>{if(doc.hidden||today()<'2027-01-01'||!root.RM2027?.state?.loaded)return;
+root.setInterval(()=>{if(doc.hidden||today()<START||!root.RM2027?.state?.loaded)return;
 
   if(!R.busy&&Date.now()-R.at>60000)load();else checkGate();
 },15000);
