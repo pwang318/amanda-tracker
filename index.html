@@ -1701,6 +1701,9 @@ function zwDecode(s){
 }
 function extractRmMeta(notes){
   const n=String(notes||""),fallback={owner:"Amanda",focus:"",attendees:"",rmAttendees:["Amanda"],lpAttendees:[],nextStepOwner:""};
+  // A readable [RM_OWNER:Nyny] or [RM_ATTENDEES:…] tag names who did the work when the hidden record is absent.
+  const said=/\[RM_OWNER:\s*(Amanda|Nyny)\s*\]/.exec(n),went=/\[RM_ATTENDEES:([^\]]*)\]/.exec(n),names=went?["Amanda","Nyny"].filter(x=>went[1].includes(x)):[];
+  if(said||names.length){fallback.owner=said?said[1]:names[0];fallback.rmAttendees=names.length?names:[fallback.owner];}
   const a=n.lastIndexOf(RM_META_START);if(a<0)return fallback;
   const b=n.indexOf(RM_META_END,a+RM_META_START.length);if(b<0)return fallback;
   try{
