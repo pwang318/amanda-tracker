@@ -41,6 +41,48 @@ function formatNoteDates(value,recordDate){
 function latestDatedNote(events){
  return visible(events,'All','').find(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''))&&clean(x.summary))||null;
 }
+// What to show as "where things stand": the newest real note. Mass emails only count when there is nothing else recent.
+function tidyNote(value){
+ return clean(value).replace(/INTAKE PENDING\s*\{[^}]*\}/gi,'').replace(/\[(?:RX|RM|AUTO|TB)_[^\]]*\]/g,'').replace(/^\s*\[[^\]\n]{2,60}\]\s*/,'').replace(/^[^\p{L}\p{N}"'(]+/u,'')
+  .replace(/^RM assignment:[^.|]*[.|]\s*/i,'').replace(/\s*\|\s*Assignment reason:[\s\S]*$/i,'').replace(/\s+\|\s+/g,'\n').replace(/^[^\p{L}\p{N}"'(]+/u,'')
+  .replace(/^TT\b\s*-?\s*/i,'Talked to them: ').replace(/^LM\b/i,'Left a message').trim();
+}
+function currentNote(events){
+ const all=visible(events||[],'All','').filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''))&&tidyNote(x.summary)&&!/^duplicate\b/i.test(tidyNote(x.summary)));
+ const real=all.filter(x=>!/holiday outreach|email outreach/i.test(x.type||''));
+ const top=!real.length||(all[0]&&(Date.parse(all[0].date)-Date.parse(real[0].date))/864e5>45)?all:real;
+ if(!top.length)return null;
+ const x=top.filter(y=>y.date===top[0].date).sort((a,b)=>tidyNote(b.summary).length-tidyNote(a.summary).length)[0];
+ return {date:x.date,role:x.role||'Team',text:tidyNote(x.summary)};
+}
+// Saved profile text: undated facts always show; a dated paragraph moves to "Earlier notes" once it is two weeks old.
+function splitBackground(text,today){
+ const now=[],earlier=[];
+ for(const part of String(text||'').split(/\n(?=\s*\n|\s*\d{1,2}\/\d{1,2}\/\d{2,4}\b|\s*\d{4}-\d{2}-\d{2}\b)/).map(x=>x.trim()).filter(Boolean)){
+  const iso=part.match(/^(\d{4})-(\d{2})-(\d{2})\b/),us=part.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/);
+  const day=iso?Date.UTC(+iso[1],+iso[2]-1,+iso[3]):us?Date.UTC(+us[3]<100?2000+ +us[3]:+us[3],+us[1]-1,+us[2]):null;
+  (day!=null&&(Date.parse(today)-day)/864e5>=14?earlier:now).push(part);
+ }
+ return {now,earlier};
+}
+function renderStanding(host,events,profile){
+ const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+ if(!host)return;
+ let note=currentNote(events);const bg=splitBackground(profile?.personal_notes,today),wasOpen=!!host.querySelector('details')?.open;
+ // An update written on the profile is the fuller version until a newer note arrives.
+ const own=bg.now.findIndex(x=>/^\d{4}-\d{2}-\d{2} update:/.test(x));
+ if(own>=0){const t=bg.now[own],d=t.slice(0,10);if(!note||d>=note.date)note={date:d,text:t.slice(18).trim()};bg.now.splice(own,1)}
+ host.replaceChildren();
+ const head=t=>{const x=node('div',t);x.style.cssText='font-size:13px;font-weight:700;color:#4E3D8A;margin:0 0 3px';return x};
+ const body=t=>{const x=node('div',t);x.style.cssText='font-size:13px;color:var(--text-1);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:8px';return x};
+ if(note)host.append(head('Where things stand · '+humanDate(note.date)),body(formatNoteDates(note.text,note.date)));
+ const p=profile||{},n=(v,w)=>v+' '+w+(+v===1?'':'s');
+ if(p.powerbi_last_seen_at&&p.total_leads_past_year!=null)host.append(body('Past 12 months: '+n(p.total_leads_past_year,'lead')+', '+n(p.closes_past_year||0,'closing')+(p.latest_lead_date?' · last lead '+humanDate(p.latest_lead_date):'')+' · Power BI '+humanDate(p.powerbi_last_seen_at)));
+ const keep=bg.now.filter(x=>!note||!x.includes(note.text));
+ if(keep.length)host.append(head('Good to know'),body(formatNoteDates(keep.join('\n'))));
+ if(bg.earlier.length){const d=node('details'),q=node('summary','Earlier notes ('+bg.earlier.length+')');q.style.cssText='cursor:pointer;font-size:13px;font-weight:600;color:#4E3D8A;padding:6px 0';d.open=wasOpen;d.append(q,body(formatNoteDates(bg.earlier.join('\n\n'))));host.append(d)}
+ host.hidden=!host.childNodes.length;
+}
 function latestNoteLabel(events){
  const x=latestDatedNote(events);
  if(!x)return "Latest relationship note: no dated note recorded";
@@ -197,6 +239,7 @@ function mount(host,name,opts={}){
    const next=Array.isArray(response.events)?response.events:[],key=JSON.stringify(next);
    if(key!==signature){events=next;signature=key;updateLatest();paint()}
    else if(!quiet||!status.textContent.includes('Auto-sync on'))status.textContent=visible(events,role.value,search.value,opts.excludeIds||[]).length+' matching interactions · Auto-sync on'+(events.length===500?' · latest 500 returned':'');
+   if(opts.onEvents)await opts.onEvents(events);
   }catch(e){if(seq===generation){status.textContent=signature===null?'Shared history unavailable. Refresh to retry.':'Connection interrupted · showing last synced notes; retrying automatically.';if(signature===null)updateLatest('Latest relationship note: unavailable — refresh to retry')}}
   finally{busy=false;refresh.disabled=false}
  };
@@ -274,8 +317,8 @@ function installCallPrep(){
 if(typeof document!=='undefined'){
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installCallPrep,{once:true});else installCallPrep();
 }
- root.SharedRelationshipHistory={mount,load,visible,watch,cleanNote:clean,humanDate,formatNoteDates,reviewSections,productionSnapshot,renderProduction};
- if(typeof module==='object'&&module.exports)module.exports={cleanNote:clean,productionSnapshot,renderProduction,visible,latestDatedNote,latestNoteLabel,reviewSections,humanDate,formatNoteDates,callPrepModel};
+ root.SharedRelationshipHistory={renderStanding,mount,load,visible,watch,cleanNote:clean,humanDate,formatNoteDates,reviewSections,productionSnapshot,renderProduction};
+ if(typeof module==='object'&&module.exports)module.exports={currentNote,splitBackground,tidyNote,cleanNote:clean,productionSnapshot,renderProduction,visible,latestDatedNote,latestNoteLabel,reviewSections,humanDate,formatNoteDates,callPrepModel};
 })(typeof window!=='undefined'?window:globalThis);
 
 

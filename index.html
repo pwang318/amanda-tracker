@@ -4872,10 +4872,8 @@ async function doSearchHistory(name,selected=false){
         +(function(){const o=getAgentOwnership(p.agent_name);return '<div style="font-size:11.5px;color:var(--text-3);margin-top:2px">RM: <strong>'+escHtml(o.rm||"Unassigned")+'</strong> · LP: <strong>'+escHtml((o.lp&&o.lp!=="Unassigned")?o.lp:"Unassigned")+'</strong></div>';})()+'</div>'
         +'<button onclick="openContactModal(\''+p.agent_name.replace(/'/g,"\\'")+'\''+')" style="padding:4px 12px;background:#fff;color:var(--brand-dark);border:1px solid var(--border);border-radius:6px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit">Contact / relationship</button>'
         +'</div>'
-        +(p.personal_notes||referralCreditForProfile>0?'<div style="background:#fff;border:1px solid #D9D3EE;border-radius:8px;padding:10px 12px;margin-bottom:10px">'
-          +(referralCreditForProfile>0?'<div style="font-size:12.5px;color:var(--text-1);margin-bottom:'+(p.personal_notes?"6px":"0")+'">🌾 Has sent <strong>'+referralCreditForProfile+'</strong> buddy referral'+(referralCreditForProfile!==1?"s":"")+' — worth a thank you.</div>':'')
-          +(p.personal_notes?'<div style="font-size:11.5px;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Profile background (previously saved)</div><div style="font-size:12.5px;color:var(--text-1);line-height:1.5">'+escHtml(p.personal_notes)+'</div>':'')
-          +'</div>':"")
+        +(referralCreditForProfile>0?'<div style="background:#fff;border:1px solid #D9D3EE;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:12.5px;color:var(--text-1)">🌾 Has sent <strong>'+referralCreditForProfile+'</strong> buddy referral'+(referralCreditForProfile!==1?"s":"")+' — worth a thank you.</div>':'')
+        +'<div id="agentStanding" hidden style="background:#fff;border:1px solid #D9D3EE;border-radius:8px;padding:10px 12px;margin-bottom:10px"></div>'
         +'<div style="display:flex;flex-direction:column;gap:8px;font-size:12px">'
         +'<div id="agentLatestNoteDate" style="font-weight:650;color:#4E3D8A">Latest relationship note: checking…</div>'
         +(p.email?'<div>Email <span style="font-weight:500;color:#4E3D8A">'+escHtml(p.email)+'</span></div>':"")+
@@ -4916,7 +4914,8 @@ async function doSearchHistory(name,selected=false){
     }
     if(!current())return;
     host.innerHTML=html;
-    if(profiles.length===1||choices.length===1||selected)window.SharedRelationshipHistory?.mount(host,profiles[0]?.agent_name||name,{latestNoteTarget:host.querySelector('#agentLatestNoteDate'),before:profiles.length?host.firstElementChild?.nextElementSibling:null});
+    if(profiles[0])window.SharedRelationshipHistory?.renderStanding(host.querySelector('#agentStanding'),[],profiles[0]);
+    if(profiles.length===1||choices.length===1||selected)window.SharedRelationshipHistory?.mount(host,profiles[0]?.agent_name||name,{latestNoteTarget:host.querySelector('#agentLatestNoteDate'),onEvents:async events=>{const box=host.querySelector('#agentStanding'),p0=profiles[0];if(!box||!p0)return;const fresh=await sbFetch('agent_profiles?agent_name=eq.'+encodeURIComponent(p0.agent_name)+'&limit=1',{cache:'no-store'}).catch(()=>null);if(box.isConnected)window.SharedRelationshipHistory.renderStanding(box,events,fresh&&fresh[0]||p0);},before:profiles.length?host.firstElementChild?.nextElementSibling:null});
   }catch(e){
     if(!current())return;
     console.error("History error:",e);
@@ -10539,7 +10538,7 @@ window.rm494CallBrief=function(r,kind){
 
 <script defer src="./ui/core-weekly-review.js?v=20261215-final"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.2/dist/umd/supabase.js"></script>
-<script defer src="./ui/shared-relationship-history.js?v=20261222-audit1"></script>
+<script defer src="./ui/shared-relationship-history.js?v=20261230-live1"></script>
 <script defer src="./ui/director-hub.js?v=20261230-clean1"></script>
 <script defer src="./ui/director-session-2027.js?v=20261218a"></script>
 <script defer src="./ui/core-team-sync.js?v=20261207-performance-only"></script>

@@ -17,3 +17,17 @@ test('prospect opens from rendered prospect record rather than contact lookup',(
  assert.match(html,/callRows=new Map\(rows.map\(r=>\[String\(r.p.id\),r\]\)\)/);
  assert.match(html,/if\(!dialog.open\)dialog.showModal\(\);\s*sbFetch/);
 });
+
+// The agent box shows the newest real note, never a stale saved paragraph.
+{
+ const assert=require('node:assert/strict'),{currentNote,splitBackground,tidyNote}=require('../ui/shared-relationship-history.js');
+ const ev=[{id:1,date:'2026-12-11',type:'Holiday Outreach',summary:'Year-end holiday email sent'},{id:2,date:'2026-12-07',role:'Director',type:'Portfolio review (no new contact)',summary:'Tom sent two referrals.'}];
+ assert.equal(currentNote(ev).text,'Tom sent two referrals.');
+ assert.equal(currentNote(ev.slice(0,1)).date,'2026-12-11');
+ assert.equal(currentNote([]),null);
+ assert.equal(currentNote([{id:1,date:'2026-12-30',summary:'Short'},{id:2,date:'2026-12-30',summary:'The longer account note'}]).text,'The longer account note');
+ assert.equal(tidyNote('RM assignment: Reconnect Outreach. TT- wants to double | Assignment reason: x'),'Talked to them: wants to double');
+ const b=splitBackground('2026-12-30 update: now\n\n2026-11-10 relationship note: old\n\n2 kids','2026-12-30');
+ assert.deepEqual(b,{now:['2026-12-30 update: now','2 kids'],earlier:['2026-11-10 relationship note: old']});
+ assert.deepEqual(splitBackground('2 older daughters, husband Tim.\n12/14/26 – Amanda to reach out','2026-12-30'),{now:['2 older daughters, husband Tim.'],earlier:['12/14/26 – Amanda to reach out']});
+}
