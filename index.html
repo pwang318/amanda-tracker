@@ -2491,6 +2491,9 @@ function sbFetch(path,options={}){
   const method=String(options.method||'GET').toUpperCase();
   const priority=options.priority==='today';
   const requestOptions={...options};delete requestOptions.priority;
+  if(method==='POST'&&path==='amanda_activities'&&window.RM27Notes){ // the note has to explain itself before it is saved
+    try{const row=JSON.parse(options.body||'{}'),bad=(Array.isArray(row)?row:[row]).map(r=>window.RM27Notes.check(r)).find(Boolean);if(bad)return Promise.reject(new Error(bad));}catch(e){}
+  }
   if(method!=='GET'){
     rmInvalidateReads();
     // Never queue or retry writes behind reporting reads. Invalidate again
@@ -10550,7 +10553,7 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/operating-plan-2027.js?v=20261218a"></script>
 <script defer src="./ui/rm-tier-goals-2027.js?v=20261222-leads"></script>
 <script defer src="./ui/rm-b-path-2027.js?v=20261224-lanes"></script>
-<script defer src="./ui/rm-workspace-sections-2027.js?v=20261230-joy1"></script>
+<script defer src="./ui/rm-workspace-sections-2027.js?v=20261230-note1"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261230-one1"></script>
 <script defer src="./ui/rm-log-service-2027.js?v=20261230-clean1"></script>
 <script defer src="./ui/rm-tuesday-2027.js?v=20261230-clean1"></script>
@@ -10563,10 +10566,11 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/rm-recap-2027.js?v=20261230-recap1"></script>
 <script defer src="./ui/rm-reasons-2027.js?v=20261224-reasons"></script>
 <script defer src="./ui/rm-assignments-2027.js?v=20261230-cover1"></script>
+<script defer src="./ui/rm-note-standard-2027.js?v=20261230-note1"></script>
 <script defer src="./ui/rm-voice-parse-2027.js?v=20261230-joy1"></script>
 <script defer src="./ui/rm-joy-2027.js?v=20261230-clean1"></script>
 <script defer src="./ui/rm-quick-log-2027.js?v=20261230-joy1"></script>
-<script defer src="./ui/rm-2027-app.js?v=20261230-cover1"></script>
+<script defer src="./ui/rm-2027-app.js?v=20261230-note1"></script>
 </body>
 
 <script id="rm-transaction-call-route">

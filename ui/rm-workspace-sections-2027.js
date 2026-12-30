@@ -303,6 +303,7 @@ async function saveSide(id,draft){
   const newAttempt=!prev||(outcomeLabel(prev.outcome)!==v.outcome&&attempt(outcomeLabel(prev.outcome)));
   const body={outcome:v.outcome,notes:buildNotes(g,k,v,'COMPLETE'),follow_up_date:v.follow||null};
   if(prev&&!newAttempt&&outcomeLabel(prev.outcome)===v.outcome&&plain(prev.notes,'Feedback')===clean(v.feedback).replace(/\|/g,'/')&&String(prev.follow_up_date||'').slice(0,10)===(v.follow||''))return;
+  const thin=window.RM27Notes&&window.RM27Notes.check({act_type:CALL[g.ms],...body});if(thin){setStatus(id,'Not saved — '+thin,'errc');return;}
   setStatus(id,'Saving…');
   try{
     if(newAttempt){
@@ -374,6 +375,8 @@ async function loadActivity(from,to){
   });
   return {mine,unassigned,prosp,commit};
 }
+// Which file an update was about: client, property and the status she picked are saved with it.
+function fileLine(n){const t=k=>clean((new RegExp('\\['+k+':([^\\]]*)\\]').exec(String(n||''))||[])[1]);return [t('TXN_CLIENT'),t('TXN_PROPERTY'),t('UPDATE_KIND')].filter(Boolean).join(' · ');}
 function historyRows(rows){
   return rows.map(r=>{
     const raw=typeof stripRmMeta==='function'?stripRmMeta(r.notes):r.notes;
@@ -384,7 +387,7 @@ function historyRows(rows){
     const nb=nbTag(r.notes);
     return '<article class="card"><b>'+esc(r.act_type)+'</b> · '+esc(fmtD(r.act_date))+(nb==='YES'?' <span class="chip nb">New build</span>':'')+
       (r.agent_name?' · <button class="lnk" data-txprofile="'+esc(r.agent_name)+'">'+esc(proper(r.agent_name))+'</button>':'')+
-      (r.outcome?'<p>'+esc(r.outcome)+'</p>':'')+(notes?'<p>'+esc(notes)+'</p>':'')+
+      (fileLine(r.notes)?'<p class="muted">'+esc(fileLine(r.notes))+'</p>':'')+(r.outcome?'<p>'+esc(r.outcome)+'</p>':'')+(notes?'<p>'+esc(window.RM27Notes?window.RM27Notes.plain(notes):notes)+'</p>':'')+
       (intake?'<small>Intake checklist pending</small><br>':'')+
       (r.follow_up_date?'<p>Follow-up due '+esc(fmtD(r.follow_up_date))+'</p>':'')+
       (who?'<small>'+esc(who)+'</small>':'')+'</article>';

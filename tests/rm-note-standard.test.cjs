@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict'),N=require('../ui/rm-note-standard-2027.js'),D='2027-01-04';
+const u=(notes,o={})=>N.check({act_type:'Listing Agent Update',outcome:'Reached / talked',notes:'[TUESDAY_LISTING][TXN_CLIENT:Mitchell, Shelly R]'+' '+notes+'[RM_OWNER:Amanda][RM_ATTENDEES:Amanda]',...o},D);
+// The notes from December 30 that Nyny could not use.
+for(const n of ['Sent to Don Grey','TT- sent update','LM and texted- sent update',"TT- need to get an appraisal, can't do waiver, touched base",'CTC- SC file'])assert.ok(u(n),n);
+assert.ok(u('Closing may get pushed to 1/18- sent update',{outcome:'Left voicemail + text sent'}));
+// The same updates, written so someone else could take over.
+assert.equal(u('Talked to Don Grey on Theresa’s team. The appraisal came back at value and we’re on track to close January 8. Next, I’ll send Don the clear to close Tuesday.'),null);
+assert.equal(u('Talked to Kristina. The file can’t use an appraisal waiver, so we ordered an appraisal and she knows closing could move. I will update her when the appraisal is back.'),null);
+assert.equal(u('Left Byron a message that closing may move to January 18 because of the title work. Will call him again Friday.',{outcome:'Left voicemail + text sent'}),null);
+// A follow-up date answers "when"; "what happens next" still has to be written.
+const s='Talked to Zach about his two buyers in Hilliard, one needs a preapproval and the other is still deciding.';
+assert.match(u(s),/what happens next/);assert.match(u(s+' Osgood will call the first buyer.'),/when/);assert.equal(u(s+' Osgood will call the first buyer.',{follow_up_date:'2027-01-08'}),null);
+// Outreach form: the next action is saved as a task, so only the story is needed.
+assert.equal(N.check({act_type:'Agent Talk-to',outcome:'Relationship going well',notes:s,hasNext:true},D),null);assert.ok(N.check({act_type:'Agent Talk-to',outcome:'Relationship going well',notes:'TT all good',hasNext:true},D));
+// Transaction calls: only her feedback counts, not the file details around it.
+const tx=f=>N.check({act_type:'CTC Call',outcome:'Connected',notes:'[TXN_STATUS:COMPLETE] CTC · Listing agent | Client: Camara, Muhammed | Property: 2110 Dry Ridge Rd | Contact: Connected | Feedback: '+f+' | File note: Est close 2026-12-18'},D);
+assert.ok(tx('TT- all good'));assert.equal(tx('Told Dana the file is clear to close and she was happy with how smooth it went. Next, I will confirm the closing time with title tomorrow.'),null);
+// Not covered: before January 4, prospecting, imports, contact changes and Nyny’s own entries.
+assert.equal(N.check({act_type:'Listing Agent Update',outcome:'Reached / talked',notes:'TT'},'2027-01-03'),null);
+for(const r of [{act_type:'Cold Calls',outcome:'Left voicemail',notes:'LM'},{act_type:'Transaction Snapshot',notes:''},{act_type:'New Contract',outcome:'Pending',notes:'[TXN_TRIGGER]'},{act_type:'Transaction Contact Override',outcome:'Updated',notes:'x'},{act_type:'Agent Talk-to',outcome:'Talked',notes:'[RM_OWNER:Nyny] Spoke today'}])assert.equal(N.check(r,D),null);
+assert.equal(N.plain('TT- sent update'),'Talked to them: sent update');assert.equal(N.plain('LM and texted'),'Left a message and texted');assert.equal(N.plain('TT with Dana'),'Talked with Dana');
+console.log('note standard ok');

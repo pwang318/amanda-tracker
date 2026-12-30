@@ -690,6 +690,7 @@ function openOutreach(name,opts={}){
     p.completes=ticked.filter(o=>o.action).map(o=>o.action.id);p.completes_queue=ticked.filter(o=>o.queue&&o.need==='explicit').map(o=>o.queue.id);p.growth_opportunity=met?String(st.growth_opportunity||'').trim():'';p.new_build=st.new_build||newBuildIn(st.learned);
     const errs=Act.validate(p);if(plan&&!String(p.strategy||c&&c.strategy||'').trim())errs.unshift('Write the recovery strategy, or untick the recovery plan.');if(needsReason(s,st)&&!p.reason)errs.unshift('Pick why they went quiet. “Don’t know yet” is fine.');if(errs.length){msg.innerHTML='<span class="err">'+esc(errs[0])+'</span>';return;}
     btn.disabled=true;msg.textContent='Saving…';
+    const thin=noteCheck(p);if(thin){btn.disabled=false;msg.innerHTML='<span class="err">'+esc(thin)+'</span>';return;}
     try{const r=await rpc('rm2027_save_outreach',{p});
       if(!r||!r.activity_id)throw new Error('Save was not confirmed');
       msg.innerHTML='<span>Saved · activity #'+esc(r.activity_id)+'</span>';
@@ -712,6 +713,8 @@ function quickInfo(name){
     also:owed.filter(o=>o.need==='explicit'&&(o.action||o.queue)).map(o=>({id:o.action?o.action.id:o.queue.id,queue:!o.action,label:clean(o.objective),due:o.due})),reasons:window.RM27Reasons?window.RM27Reasons.CHOICES:Act.REASONS.map(r=>[r,r])};
 }
 const quickNext=(name,outcome)=>{const s=S.byName.get(key(name));return Act.recommend({outcome,risk:s&&s.category,employee:EMP,today:todayISO()})[0];};
+// The full form writes its next steps as tasks, so its note explains what is going on. Quick log adds only a general task, so the words have to say what happens next.
+const noteCheck=(p,quick)=>window.RM27Notes?window.RM27Notes.check({act_type:p.act_type||'Agent Talk-to',outcome:/unable to connect/i.test(p.group||'')?'Unable to connect':p.outcome,notes:p.learned,hasNext:!quick&&(p.actions||[]).length>0,follow_up_date:quick&&(p.actions||[])[0]?p.actions[0].due:''}):null;
 async function quickSave(name,o){
   const s=S.byName.get(key(name));if(!s)throw new Error('Agent not found');
   const group=Object.keys(Act.OUTCOMES).find(g=>Act.OUTCOMES[g].includes(o.outcome)),met=Act.isMeaningful(group,o.outcome),info=quickInfo(name),asg=s.owner===EMP?assignmentFor(s.agent_name):null,owed=asg?asg.objectives.concat(asg.upcoming).filter(x=>x.g!=='promotion'):[];
@@ -722,6 +725,7 @@ async function quickSave(name,o){
   const ticked=met?owed.filter(x=>x.need==='contact'||x.need==='recovery'&&plan||x.need==='explicit'&&pick.has(x.action?x.action.id:x.queue&&x.queue.id)):[];
   p.completes=ticked.filter(x=>x.action).map(x=>x.action.id);p.completes_queue=ticked.filter(x=>x.queue&&x.need==='explicit').map(x=>x.queue.id);p.new_build=o.newBuild||'';
   const errs=Act.validate(p);if(errs.length)throw new Error(errs[0]);
+  const thin=noteCheck(p,true);if(thin)throw new Error(thin);
   const r=await rpc('rm2027_save_outreach',{p});if(!r||!r.activity_id)throw new Error('Save was not confirmed');
   return r;
 }
