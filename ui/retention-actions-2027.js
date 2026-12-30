@@ -10,7 +10,7 @@
     'Meeting or engagement':['Business planning completed','Break bread completed','Team meeting completed','New Realtor meeting completed','Strategic partner meeting completed','Introduction completed','Education or event engagement'],
     'Relationship status changed':['Working exclusively with another lender','Reduced production or part-time','Retired or left industry','Requested no further outreach','Relationship re-established','Already working with another NFM loan officer','Covered through their team lead']
   });
-  const REASONS=Object.freeze(['Market slowdown','Personal circumstances','Working with another lender','Service concerns','Communication concerns','Lack of engagement','Team or ownership transition','Reduced production or part-time status','Retirement or career change','Unknown']);
+  const REASONS=Object.freeze(['Market slowdown','Personal circumstances','Working with another lender','Service concerns','Communication concerns','Lack of engagement','Team or ownership transition','Reduced production or part-time status','Retirement or career change']);
   // type -> what really happens on save (see rm2027_save_outreach)
   const ACTION_TYPES=Object.freeze({
     business_planning:{strategy:'Help grow their business',effect:'Updates business planning to Invited and creates a scheduling task',days:3},

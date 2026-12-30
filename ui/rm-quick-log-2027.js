@@ -103,7 +103,7 @@ function formHtml(){
 function problem(){
   const f=F,file=fileOf(f.file);if(!f.agent&&!file)return 'Pick who this was with.';if(!f.how)return 'Pick what happened.';
   if(file&&!(file.type==='tx'?TX:TU)[f.how])return 'Pick what happened.';if(file&&!f.newBuild)return 'Is this a new build? Tap Yes or No.';
-  if(!file){const i=root.RM2027.quick.info(f.agent);if(!i)return 'Pick who this was with.';if((f.how==='talked'||f.how==='met')&&i.quiet&&!f.reason)return 'Pick why they went quiet. “Don’t know yet” is fine.';}
+  if(!file){const i=root.RM2027.quick.info(f.agent);if(!i)return 'Pick who this was with.';if((f.how==='talked'||f.how==='met')&&i.quiet&&!f.reason)return 'Pick why they went quiet. If you’re not sure, ask them.';}
   return '';
 }
 function paintForm(){const b=el&&el.querySelector('[data-qlform]');if(!b)return;const a=doc.activeElement,k=a&&b.contains(a)&&(a.dataset.qlf||a.dataset.qlq!==undefined&&'q');b.innerHTML=formHtml();

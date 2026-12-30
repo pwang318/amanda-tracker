@@ -696,7 +696,7 @@ function openOutreach(name,opts={}){
     const p=Act.payload({...st,agent_name:s.agent_name,employee:EMP,risk:s.category,days:s.days_since_referral,completes_action_id:'',actions:st.actions.filter(a=>a.on)});
     const met=Act.isMeaningful(st.group,st.outcome)||st.group==='Relationship status changed',ticked=met?owed.filter(o=>o.need==='contact'||st.cover[coverKey(o)]):[],plan=ticked.some(o=>o.need==='recovery')&&Act.isMeaningful(st.group,st.outcome);
     p.completes=ticked.filter(o=>o.action).map(o=>o.action.id);p.completes_queue=ticked.filter(o=>o.queue&&o.need==='explicit').map(o=>o.queue.id);p.growth_opportunity=met?String(st.growth_opportunity||'').trim():'';p.new_build=st.new_build||newBuildIn(st.learned);
-    const errs=Act.validate(p);if(plan&&!String(p.strategy||c&&c.strategy||'').trim())errs.unshift('Write the recovery strategy, or untick the recovery plan.');if(needsReason(s,st)&&!p.reason)errs.unshift('Pick why they went quiet. “Don’t know yet” is fine.');if(errs.length){msg.innerHTML='<span class="err">'+esc(errs[0])+'</span>';return;}
+    const errs=Act.validate(p);if(plan&&!String(p.strategy||c&&c.strategy||'').trim())errs.unshift('Write the recovery strategy, or untick the recovery plan.');if(needsReason(s,st)&&!p.reason)errs.unshift('Pick why they went quiet. If you’re not sure, ask them.');if(errs.length){msg.innerHTML='<span class="err">'+esc(errs[0])+'</span>';return;}
     btn.disabled=true;msg.textContent='Saving…';
     const thin=noteCheck(p);if(thin){btn.disabled=false;msg.innerHTML='<span class="err">'+esc(thin)+'</span>';return;}
     try{const r=await rpc('rm2027_save_outreach',{p});
@@ -727,7 +727,7 @@ async function quickSave(name,o){
   const s=S.byName.get(key(name));if(!s)throw new Error('Agent not found');
   const group=Object.keys(Act.OUTCOMES).find(g=>Act.OUTCOMES[g].includes(o.outcome)),met=Act.isMeaningful(group,o.outcome),info=quickInfo(name),asg=s.owner===EMP?assignmentFor(s.agent_name):null,owed=asg?asg.objectives.concat(asg.upcoming).filter(x=>x.g!=='promotion'):[];
   const act=quickNext(name,o.outcome),plan=met&&!!info.plan&&!!String(o.strategy||'').trim(),pick=new Set(o.also||[]);
-  if(met&&info.quiet&&!o.reason)throw new Error('Pick why they went quiet. “Don’t know yet” is fine.');
+  if(met&&info.quiet&&!o.reason)throw new Error('Pick why they went quiet. If you’re not sure, ask them.');
   const p=Act.payload({client_key:o.key,agent_name:s.agent_name,employee:EMP,group,outcome:o.outcome,learned:o.note,reason:o.reason||'',strategy:plan?String(o.strategy).trim():'',act_date:o.date||todayISO(),
     act_type:s.category==='excluded'?'Reconnect Outreach':'Agent Talk-to',risk:s.category,days:s.days_since_referral,actions:[{...act,due:o.follow||act.due}]});
   const ticked=met?owed.filter(x=>x.need==='contact'||x.need==='recovery'&&plan||x.need==='explicit'&&pick.has(x.action?x.action.id:x.queue&&x.queue.id)):[];
@@ -747,7 +747,7 @@ function quickAction(kind,name){
   const v=openDrawer(cfg.t+' · '+nm(s.display_name),'<form class="pad" style="padding:14px" data-quick="'+kind+'">'+
    (kind==='meeting'?'<label>Meeting type<br><select name="title">'+['Coffee or lunch meeting','Team or office meeting','Business planning meeting','LP introduction meeting','Education or event'].map(x=>opt(x,x,'')).join('')+'</select></label>':'<label>Specific action<br><input name="title" style="width:100%" required value="'+esc(cfg.title)+'"></label>')+
    '<label style="display:block;margin-top:8px">Details / purpose<br><textarea name="detail" required></textarea></label>'+
-   (kind==='concern'?'<label style="display:block;margin-top:8px">Concern type<br><select name="reason">'+opt('','Choose','')+['Service concerns','Communication concerns','Working with another lender','Lack of engagement','Unknown'].map(r=>opt(r,r,'')).join('')+'</select></label><label class="row" style="margin-top:8px"><input type="checkbox" name="escalate"> Escalate to the Director</label>':'')+
+   (kind==='concern'?'<label style="display:block;margin-top:8px">Concern type<br><select name="reason">'+opt('','Choose','')+['Service concerns','Communication concerns','Working with another lender','Lack of engagement'].map(r=>opt(r,r,'')).join('')+'</select></label><label class="row" style="margin-top:8px"><input type="checkbox" name="escalate"> Escalate to the Director</label>':'')+
    '<div class="row" style="margin-top:8px"><label>Owner<br><input name="owner" value="'+EMP+'" required></label><label>Due<br><input type="date" name="due" required value="'+esc(Act.addBusinessDays(todayISO(),kind==='concern'?1:3))+'"></label></div>'+
    '<div class="row" style="margin-top:12px"><button class="btn" type="submit">Save</button><span data-msg></span></div></form>');
   v.querySelector('form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('button[type=submit]'),msg=e.target.querySelector('[data-msg]');
