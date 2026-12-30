@@ -351,18 +351,20 @@ function carryHtml(i){const q=i.queue;if(!q||!q.id)return '';CARRY.set(String(q.
 function carryEditor(box,q){
   box.innerHTML='<label>Why can\'t this be done yet?<textarea data-cf-reason maxlength="1200" placeholder="The specific blocker">'+esc(q.carry_forward_reason||'')+'</textarea></label>'+
     '<label>What is the next action?<textarea data-cf-next maxlength="1200" placeholder="Concrete follow-up or recovery plan">'+esc(q.carry_forward_next_action||'')+'</textarea></label>'+
-    '<div class="row"><button type="button" class="btn sm" data-cf-save>Save explanation</button><button type="button" class="lnk" data-cf-cancel>Cancel</button><span data-cf-msg class="muted"></span></div>'+
-    '<small class="muted">This does not complete the item or change its due date.</small>';
+    '<label>Bring it back on<input type="date" data-cf-date min="'+Act.addBusinessDays(todayISO(),1)+'" value="'+Act.addBusinessDays(todayISO(),5)+'"></label>'+
+    '<div class="row"><button type="button" class="btn sm" data-cf-save>Save and move</button><button type="button" class="lnk" data-cf-cancel>Cancel</button><span data-cf-msg class="muted"></span></div>'+
+    '<small class="muted">It leaves today’s list and comes back on that date.</small>';
   box.querySelector('[data-cf-reason]').focus();
   box.querySelector('[data-cf-cancel]').onclick=()=>{box.outerHTML=carryHtml({queue:q});};
   box.querySelector('[data-cf-save]').onclick=async e=>{
-    const reason=box.querySelector('[data-cf-reason]').value.trim(),next=box.querySelector('[data-cf-next]').value.trim(),msg=box.querySelector('[data-cf-msg]'),btn=e.currentTarget;
+    const back=box.querySelector('[data-cf-date]').value,reason=box.querySelector('[data-cf-reason]').value.trim(),next=box.querySelector('[data-cf-next]').value.trim(),msg=box.querySelector('[data-cf-msg]'),btn=e.currentTarget;
     if(!reason||!next){msg.textContent='Please enter both the reason and the next action.';return;}
+    if(!back||back<=todayISO()){msg.textContent='Pick a date after today.';return;}
     btn.disabled=true;msg.textContent='Saving…';
     try{const id=String(q.id);
-      const changed=await window.sbFetch('rm_work_queue?id=eq.'+encodeURIComponent(id)+'&owner=eq.Amanda&status=eq.open&select=id,carry_forward_reason,carry_forward_next_action',{method:'PATCH',prefer:'return=representation',body:JSON.stringify({carry_forward_reason:reason,carry_forward_next_action:next,carry_forward_logged_at:new Date().toISOString()})});
-      if(!Array.isArray(changed)||!changed.some(x=>String(x.id)===id&&String(x.carry_forward_reason)===reason&&String(x.carry_forward_next_action)===next))throw Error('Save could not be verified');
-      q.carry_forward_reason=reason;q.carry_forward_next_action=next;box.outerHTML=carryHtml({queue:q});toast_('Explanation saved to the shared work queue','success');
+      const changed=await window.sbFetch('rm_work_queue?id=eq.'+encodeURIComponent(id)+'&owner=eq.Amanda&status=eq.open&select=id,carry_forward_reason,carry_forward_next_action,work_date',{method:'PATCH',prefer:'return=representation',body:JSON.stringify({carry_forward_reason:reason,carry_forward_next_action:next,carry_forward_logged_at:new Date().toISOString(),work_date:back})});
+      if(!Array.isArray(changed)||!changed.some(x=>String(x.id)===id&&String(x.carry_forward_reason)===reason&&String(x.carry_forward_next_action)===next&&String(x.work_date).slice(0,10)===back))throw Error('Save could not be verified');
+      q.carry_forward_reason=reason;q.carry_forward_next_action=next;q.work_date=back;toast_('Moved to '+fmtD(back),'success');await load(true);rerender();
     }catch(err){btn.disabled=false;msg.textContent='Not saved: '+String(err.message||err);}
   };
 }
@@ -642,7 +644,7 @@ function prefForm(s,p){
 // Quiet = no lead or closing in 60 days and nothing in process. A conversation with a quiet agent needs a reason; slower but active agents don't.
 function quietDays(s){const last=[s.last_referral,s.latest_close].filter(Boolean).map(d=>String(d).slice(0,10)).sort().pop(),p=pipeMap().get(s.agent_key)||{};if(!s.eligible||!last||Number(p.active_contracts)||Number(p.preapproved))return 0;const n=Math.round((Date.parse(todayISO())-Date.parse(last))/864e5);return n>=60?n:0;}
 const REASON_FROM={'Working with another lender':'Working with another lender','Working exclusively with another lender':'Working with another lender','Personal circumstances':'Personal circumstances','Reduced production or part-time':'Reduced production or part-time status','Retired or left industry':'Retirement or career change'};
-const needsReason=(s,st)=>!!quietDays(s)&&st.group!=='Unable to connect'&&!/^(Requested no further outreach|Relationship re-established)$/.test(st.outcome||'');
+const needsReason=(s,st)=>!!quietDays(s)&&st.group!=='Unable to connect'&&!/^(Requested no further outreach|Relationship re-established|Already working with another NFM loan officer|Covered through their team lead)$/.test(st.outcome||'');
 function openOutreach(name,opts={}){
   const s=S.byName.get(key(name))||(S.data.signals||[]).find(x=>x.agent_key===key(name));
   if(!s){toast_('Agent not found','error');return;}

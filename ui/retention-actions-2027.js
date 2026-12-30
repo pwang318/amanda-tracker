@@ -8,7 +8,7 @@
     'Connected':['Relationship going well','Business has slowed','Working with another lender','Concern or frustration expressed','Growth opportunity identified','Personal circumstances','Interested in meeting','Other feedback'],
     'Unable to connect':['No answer','Voicemail left','Email or text sent','Repeated unsuccessful attempts'],
     'Meeting or engagement':['Business planning completed','Break bread completed','Team meeting completed','New Realtor meeting completed','Strategic partner meeting completed','Introduction completed','Education or event engagement'],
-    'Relationship status changed':['Working exclusively with another lender','Reduced production or part-time','Retired or left industry','Requested no further outreach','Relationship re-established']
+    'Relationship status changed':['Working exclusively with another lender','Reduced production or part-time','Retired or left industry','Requested no further outreach','Relationship re-established','Already working with another NFM loan officer','Covered through their team lead']
   });
   const REASONS=Object.freeze(['Market slowdown','Personal circumstances','Working with another lender','Service concerns','Communication concerns','Lack of engagement','Team or ownership transition','Reduced production or part-time status','Retirement or career change','Unknown']);
   // type -> what really happens on save (see rm2027_save_outreach)
@@ -24,6 +24,8 @@
     nurture:{strategy:'Long-term nurture',effect:'Updates the outreach cadence',days:60},
     monitor_referrals:{strategy:'Long-term nurture',effect:'Completes itself when their next referral arrives',days:30},
     suppress_outreach:{strategy:'Long-term nurture',effect:'Saves do-not-contact and cancels open outreach tasks',days:0},
+    with_nfm:{strategy:'Strengthen team connection',effect:'Takes them off your outreach list. Nothing goes to Nyny.',days:0},
+    team_covered:{strategy:'Strengthen team connection',effect:'Pauses routine outreach until this date',days:90},
     classification_review:{strategy:'Long-term nurture',effect:'Creates a portfolio classification review',days:2,owner:'Nyny'},
     post_recovery:{strategy:'Strengthen team connection',effect:'Creates the 30-day reinforcement plan (days 7, 14 and 30)',days:7},
     growth:{strategy:'Help grow their business',effect:'Creates a growth task',days:7},
@@ -55,6 +57,8 @@
     'Reduced production or part-time':[R('nurture','Move to long-term nurture','Lower cadence that fits their schedule'),R('classification_review','Portfolio classification review','Review tier and coverage')],
     'Retired or left industry':[R('classification_review','Portfolio classification review','Review tier and coverage')],
     'Requested no further outreach':[R('suppress_outreach','Stop outreach and record the preference','Realtor asked for no further outreach')],
+    'Already working with another NFM loan officer':[R('with_nfm','Take them off the outreach list','They already work with an NFM loan officer')],
+    'Covered through their team lead':[R('team_covered','Touch base through their team lead','Their team lead is our main contact')],
     'Relationship re-established':[R('post_recovery','Create the 30-day reinforcement plan','Reinforce the renewed partnership'),R('monitor_referrals','Monitor referral activity','Watch for their next referral')]
   });
   function addBusinessDays(iso,n){const d=new Date(iso+'T12:00:00Z');let i=0;while(i<n){d.setUTCDate(d.getUTCDate()+1);const w=d.getUTCDay();if(w&&w<6)i++;}return d.toISOString().slice(0,10);}

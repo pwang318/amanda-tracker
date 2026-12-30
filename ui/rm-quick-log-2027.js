@@ -41,7 +41,7 @@ doc.addEventListener('focusin',e=>{
 
 /* ---------- the sheet ---------- */
 const HOW=[['talked','Talked'],['voicemail','Voicemail'],['text','Text or email'],['none','No answer'],['met','Met in person']];
-const TALK=[['Relationship going well','Going well'],['Growth opportunity identified','New opportunity'],['Interested in meeting','Wants to meet'],['Business has slowed','Business is slow'],['Working with another lender','Using another lender'],['Concern or frustration expressed','Has a concern'],['Personal circumstances','Personal stuff'],['Other feedback','Something else']];
+const TALK=[['Relationship going well','Going well'],['Growth opportunity identified','New opportunity'],['Interested in meeting','Wants to meet'],['Business has slowed','Business is slow'],['Working with another lender','Using another lender'],['Concern or frustration expressed','Has a concern'],['Personal circumstances','Personal stuff'],['Already working with another NFM loan officer','Already with NFM'],['Covered through their team lead','Goes through team lead'],['Other feedback','Something else']];
 const MET=[['Break bread completed','Lunch or coffee'],['Business planning completed','Business planning'],['Team meeting completed','Team meeting'],['New Realtor meeting completed','New Realtor'],['Strategic partner meeting completed','Strategic partner']];
 const TX={talked:'Connected',voicemail:'Left voicemail',text:'Texted',none:'No answer'},TU={talked:'Reached / talked',voicemail:'Left voicemail + text sent',none:'No answer + text sent'};
 const outcomeOf=f=>f.how==='talked'?f.detail||'Other feedback':f.how==='met'?f.detail||'Break bread completed':{voicemail:'Voicemail left',text:'Email or text sent',none:'No answer'}[f.how];
@@ -142,7 +142,7 @@ async function save(){
       if(root.RM27Tuesday.refresh)root.RM27Tuesday.refresh(true);done='Tuesday update for '+file.agent+'.';}
     else if(file){await root.RM27Sections.quickSaveCall(file.key,{outcome:TX[f.how],feedback:words||hl,follow:f.follow,newBuild:f.newBuild});done=file.label+' with '+file.agent+'.';}
     else{const i=root.RM2027.quick.info(f.agent),out=outcomeOf(f);await root.RM2027.quick.save(f.agent,{key:f.key,outcome:out,note:words,follow:f.follow,date:f.date,reason:f.reason,strategy:f.plan,also:f.also,newBuild:f.newBuild});
-      done=hl+' · '+i.display+'. Next touch '+nice(f.follow||root.RM2027.quick.next(f.agent,out).due)+'.';}
+      done=/NFM/.test(out)?i.display+' is off your list: already with NFM.':hl+' · '+i.display+'. Next touch '+nice(f.follow||root.RM2027.quick.next(f.agent,out).due)+'.';}
     if(f.newBuild==='YES')done+=' Tagged as a new build.';
     store.set(null);if(el===mine){F.saved=done;F.busy=false;draw();el.querySelector('[data-qlc="again"]').focus();}
     root.dispatchEvent(new CustomEvent('rm-logged',{detail:{agent:f.agent||file.agent,quick:true}}));
