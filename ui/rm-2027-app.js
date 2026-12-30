@@ -405,6 +405,27 @@ function coreStatus(list){
   const part=(id,label,open,ok)=>'<button type="button" data-cadence="'+id+'" class="cs'+(open?' open':!ok?' wait':'')+'">'+esc(label)+' '+(open?'<b>'+open+' open</b>':ok?'✓':'· unavailable')+'</button>';
   return '<div class="corestat">'+part('nc','New contract calls',calls('contract'),!!(M&&M.tx))+part('ctc','CTC calls',calls('ctc'),!!(M&&M.tx))+part('campaign','4-week campaigns',n('campaign'),verified)+part('followup','Follow-ups',n('followup'),verified)+'</div>';
 }
+// Use the same worklist and transaction source as Today's Work.
+function recapOutstanding(day){
+  if(day!==todayISO())return ['No outstanding snapshot was saved for this past date.'];
+  if(!S.loaded)return ['Outstanding work is still loading.'];
+  const m=S.data.morning, due=plannedToday(day).filter(i=>dailyDue(i,day,EMP));
+  const lines=[], add=(label,count)=>lines.push(label+' — '+(count==null?'unavailable':count+' open'));
+  const tue=document.querySelector('#rm27Tuesday summary .n');
+  const weekday=new Date(day+'T12:00:00Z').getUTCDay();
+  if(weekday>=2&&weekday<=5)add('Tuesday listing-agent updates',tue&&/^\d+$/.test(tue.textContent.trim())?Number(tue.textContent):null);
+  for(const [kind,label] of [['contract','New-contract calls'],['ctc','Clear-to-close calls']])
+    add(label,m&&m.tx?m.tx.calls.filter(c=>c.kind===kind).length:null);
+  const byGroup=new Map();
+  for(const item of due){
+    if(item.g==='transaction')continue;
+    const label=GROUP_LABEL[item.g]||'Other outreach';
+    byGroup.set(label,(byGroup.get(label)||0)+1);
+  }
+  for(const [label,count] of byGroup)add(label,count);
+  if(S.err.actions||S.err.morning||!m||!m.exec||m.exec.complete===false)lines.push('Some worklist sources are unavailable.');
+  return lines;
+}
 /* ---------- Home ---------- */
 function vHome(){
   const sig=scoped(), t=todayISO(), ms=monthStart(t), wl=worklist(S.scope==='team'?null:EMP).filter(i=>i.due<=Act.addBusinessDays(t,2)||i.g==='emergency'||i.g==='critical');
@@ -1295,6 +1316,6 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 let ownTimer=0,ownDirty=false;
 async function ownRefresh(){clearTimeout(ownTimer);if(!ownDirty||!S.loaded)return;if(S.loading){ownTimer=setTimeout(ownRefresh,800);return;}ownDirty=false;await load(true).catch(()=>{ownDirty=true;});if(['today','portfolio','scorecard'].includes(current)&&!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus')&&!(window.RM27Prospecting&&window.RM27Prospecting.busy()))rerender();else updateBadge();}
 ['rm-own-write','rm-transaction-saved'].forEach(ev=>window.addEventListener(ev,()=>{ownDirty=true;clearTimeout(ownTimer);ownTimer=setTimeout(ownRefresh,1500);}));
-window.RM2027={load,state:S,go,openProfile,openOutreach,worklist,riskTable,availability:day=>S.data.config&&S.data.availability&&!S.err.config&&!S.err.availability?availability(day):null,icon:g=>ICON[g]||ICON.other};
+window.RM2027={load,state:S,go,recapOutstanding,openProfile,openOutreach,worklist,riskTable,availability:day=>S.data.config&&S.data.availability&&!S.err.config&&!S.err.availability?availability(day):null,icon:g=>ICON[g]||ICON.other};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,0));else setTimeout(boot,0);
 })();

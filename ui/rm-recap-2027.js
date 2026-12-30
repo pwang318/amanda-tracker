@@ -16,44 +16,92 @@ function missing(){if(!R.rows)return [];const t=today(),out=[];for(let i=7;i>=0;
 const due=()=>missing().length;
 function changed(){root.dispatchEvent(new Event('rm-tuesday-count'));}
 const saved=()=>(R.rows||[]).find(r=>r.work_date===R.day)||null;
-const values=()=>R.drafts[R.day]||{did:(saved()||{}).did||'',needs:(saved()||{}).needs||''};
+const prefix='Submitted to Daniel · Outstanding at closeout\n', divider='\n\nWhy still open\n';
+function parts(row){
+  if(!row||!row.did.startsWith(prefix))return null;
+  const end=row.did.indexOf(divider,prefix.length);
+  if(end<0)return null;
+  return {snapshot:row.did.slice(prefix.length,end),did:row.did.slice(end+divider.length),needs:row.needs||''};
+}
+const values=()=>R.drafts[R.day]||parts(saved())||{did:(saved()||{}).did||'',needs:(saved()||{}).needs||''};
+const snapshot=()=>parts(saved())?.snapshot||(root.RM2027?.recapOutstanding?.(R.day)||['Outstanding counts unavailable.']).join('\n');
+const gateHost=()=>doc.querySelector('#rrCloseout[open] .card');
+const host=()=>gateHost()||doc.getElementById('rm27Recap');
 function html(){return '<div class="card" id="rm27Recap"></div>';}
 async function load(){
+  if(R.loading||R.busy)return;R.loading=true;
   try{R.rows=await root.sbFetch('rm_daily_recaps?owner=eq.Amanda&work_date=gte.'+back(today(),7)+'&select=work_date,did,needs,revision,updated_at&order=work_date.desc');R.err='';R.at=Date.now();}
   catch(e){R.err='1';}
-  paint();changed();
+  R.loading=false;paint();changed();checkGate();
 }
 function paint(){
-  const h=doc.getElementById('rm27Recap');if(!h)return;const a=doc.activeElement;if(h.contains(a)&&/TEXTAREA|SELECT/.test(a.tagName)&&!R.force)return;R.force=false;
+  const h=host();if(!h)return;const a=doc.activeElement;if(h.contains(a)&&/TEXTAREA|SELECT/.test(a.tagName)&&!R.force)return;R.force=false;
   if(!R.rows){h.innerHTML='<div class="cardhead"><h3>Daily recap</h3></div>'+(R.err?'<p class="warn">Your recap could not load. <button type="button" class="lnk" data-rr="load">Retry</button></p>':'<p class="muted">Loading…</p>');return;}
   const t=today(),s=saved(),v=values(),dirty=!!R.drafts[R.day],at=s&&new Date(s.updated_at).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'});
   let days='';for(let i=0;i<=7;i++){const d=back(t,i);days+='<option value="'+d+'"'+(d===R.day?' selected':'')+'>'+(i===0?'Today':i===1?'Yesterday':esc(nice(d)))+'</option>';}
-  const miss=missing(),late=miss.filter(d=>d<t);if(late.length&&h.parentNode.firstElementChild!==h)h.parentNode.prepend(h);
+  const miss=missing(),late=miss.filter(d=>d<t);if(!gateHost()&&late.length&&h.parentNode.firstElementChild!==h)h.parentNode.prepend(h);
   h.innerHTML='<div class="cardhead"><h3>Daily recap</h3><span class="'+(s?'r27ok':miss.includes(R.day)?'r27miss':'muted')+'">'+(s?'Sent '+(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(s.updated_at))===R.day?at:nice(String(s.updated_at).slice(0,10))):miss.includes(R.day)?'Required · not sent yet':'Not required this day')+'</span></div>'+
-    (late.length?'<div class="recapLate"><b>Missing recap'+(late.length===1?'':'s')+'</b><div class="row">'+late.map(d=>'<button type="button" class="btn ghost sm" data-rr="day:'+d+'">'+esc(nice(d))+'</button>').join('')+'</div></div>':'')+
-    '<label>Day<select data-rr-day>'+days+'</select></label>'+
-    '<label>What did you work on?<textarea data-rr-did rows="4" maxlength="4000" placeholder="Include anything you didn’t log: office work, training, events, mailers, projects">'+esc(v.did)+'</textarea></label>'+
-    '<label>Anything stuck, or that you need from Nyny? Write “None” if not.<textarea data-rr-needs rows="2" maxlength="2000">'+esc(v.needs)+'</textarea></label>'+
-    '<div class="row"><button type="button" class="btn sm" data-rr="save"'+(R.busy?' disabled':'')+'>'+(R.busy?'Saving…':s?'Update recap':'Send recap')+'</button><span role="status" class="muted" data-rr-msg>'+esc(R.msg||(dirty?'Not saved yet':''))+'</span></div><p class="muted">Nyny sees this in your daily log. Calls and conversations still need their own entry to count.</p>';
+    (!gateHost()&&late.length?'<div class="recapLate"><b>Missing recap'+(late.length===1?'':'s')+'</b><div class="row">'+late.map(d=>'<button type="button" class="btn ghost sm" data-rr="day:'+d+'">'+esc(nice(d))+'</button>').join('')+'</div></div>':'')+
+    '<label>Day<select data-rr-day'+(gateHost()||R.busy?' disabled':'')+'>'+days+'</select></label>'+
+    (s&&!parts(s)?'<label>What did you work on?<textarea data-rr-did maxlength="4000">'+esc(v.did)+'</textarea></label><label>Stuck or needs from Nyny<textarea data-rr-needs maxlength="2000">'+esc(v.needs)+'</textarea></label>':
+    '<h4>Still outstanding</h4><p data-rr-counts style="white-space:pre-line">'+esc(snapshot())+'</p>'+
+    '<label>Why is this work still open?<textarea data-rr-did rows="3" maxlength="2400">'+esc(v.did)+'</textarea></label>'+
+    '<label>What will you do next, and by when?<textarea data-rr-needs rows="2" maxlength="2000">'+esc(v.needs)+'</textarea></label>')+
+    '<button type="button" class="btn sm" data-rr="save"'+(R.busy?' disabled':'')+'>'+(R.busy?'Submitting…':s?'Update recap for Daniel':'Submit recap to Daniel')+'</button>'+
+    '<p role="status" data-rr-msg>'+esc(R.msg||(dirty?'Not saved yet':''))+'</p><small>Daniel and Nyny can read submitted recaps in the Director Tracker under Amanda’s log.</small>';
+
 }
 async function save(){
-  if(R.busy)return;const v=values(),day=R.day,s=saved();if(!v.did.trim()){R.msg='Write what you worked on first.';R.force=true;return paint();}
-  if(!v.needs.trim()){R.drafts[day]=v;R.msg='Fill in the second box too. “None” is fine.';R.force=true;return paint();}
+  if(R.busy)return;const v=values(),day=R.day,s=saved();if(!v.did.trim()){R.msg='Explain why the work is still open, or enter None if everything is complete.';R.force=true;return paint();}
+  if(!v.needs.trim()){R.drafts[day]=v;R.msg='Enter the next steps and timing, or None if no follow-up is needed.';R.force=true;return paint();}
+  const did=s&&!parts(s)?v.did.trim():prefix+snapshot()+divider+v.did.trim();
   R.drafts[day]=v;R.busy=true;R.msg='';R.force=true;paint();
-  try{const r=await root.sbFetch('rpc/rm2027_save_recap',{method:'POST',body:JSON.stringify({p:{work_date:day,did:v.did,needs:v.needs,revision:s?s.revision:0}})});
-    const row=Array.isArray(r)?r[0]:r;if(!row||row.work_date!==day||row.did!==v.did.trim())throw Error('the save was not confirmed');
-    R.rows=[row,...R.rows.filter(x=>x.work_date!==day)];delete R.drafts[day];R.msg='Saved. Nyny can see it now.';
+  try{const r=await root.sbFetch('rpc/rm2027_save_recap',{method:'POST',body:JSON.stringify({p:{work_date:day,did,needs:v.needs.trim(),revision:s?s.revision:0}})});
+    const row=Array.isArray(r)?r[0]:r;if(!row||row.work_date!==day||row.did!==did||row.needs!==v.needs.trim())throw Error('the save was not confirmed');
+    R.rows=[row,...R.rows.filter(x=>x.work_date!==day)];delete R.drafts[day];R.msg='Submitted to Daniel’s daily recap view.';
   }catch(e){R.msg='Not saved: '+String(e&&e.message||e)+'. Your text is still here.';}
-  R.busy=false;R.force=true;paint();changed();
+  R.busy=false;R.force=true;paint();changed();checkGate();
 }
 let wired=false;
-function attach(){
-  if(!doc.getElementById('rm27Recap'))return;const t=today();if(!R.day||(R.seen!==t&&!R.drafts[R.day]))R.day=t;R.seen=t;
+function wire(){
   if(!wired){wired=true;
-    doc.addEventListener('input',e=>{if(!e.target.matches('#rm27Recap textarea'))return;const h=doc.getElementById('rm27Recap');R.drafts[R.day]={did:h.querySelector('[data-rr-did]').value,needs:h.querySelector('[data-rr-needs]').value};R.msg='';h.querySelector('[data-rr-msg]').textContent='Not saved yet';});
-    doc.addEventListener('change',e=>{if(e.target.matches('#rm27Recap [data-rr-day]')){R.day=e.target.value;R.msg='';R.force=true;paint();}});
-    doc.addEventListener('click',e=>{const b=e.target.closest('#rm27Recap [data-rr]');if(b){const v=b.dataset.rr;if(v==='save')save();else if(v.startsWith('day:')){R.day=v.slice(4);R.msg='';R.force=true;paint();}else load();}});}
-  paint();if(!R.rows||Date.now()-R.at>60000)load();
+    doc.addEventListener('input',e=>{if(!e.target.matches('[data-rr-did],[data-rr-needs]'))return;const h=host();R.drafts[R.day]={did:h.querySelector('[data-rr-did]').value,needs:h.querySelector('[data-rr-needs]').value};R.msg='';h.querySelector('[data-rr-msg]').textContent='Not saved yet';});
+    doc.addEventListener('change',e=>{if(e.target.matches('[data-rr-day]')){R.day=e.target.value;R.msg='';R.force=true;paint();}});
+    doc.addEventListener('click',e=>{const b=e.target.closest('[data-rr]');if(b){const v=b.dataset.rr;if(v==='save')save();else if(v.startsWith('day:')){R.day=v.slice(4);R.msg='';R.force=true;paint();}else load();}});}
 }
+function attach(){
+  if(!doc.getElementById('rm27Recap'))return;
+  const t=today();if(!R.day||(R.seen!==t&&!R.drafts[R.day]&&!gateHost()))R.day=t;R.seen=t;
+  wire();paint();if(!R.rows||Date.now()-R.at>60000)load();
+}
+// January workdays only. Keep the missing-day requirement across reloads within
+// the same seven-day backfill period enforced by the shared recap service.
+function checkGate(){
+  const t=today(),dialog=doc.getElementById('rrCloseout');
+  if(t<'2027-01-01'||!R.rows||!root.RM2027?.state?.loaded)return;
+  const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23'}).format(new Date()));
+  if(root.RM2027.availability?.(t)==null)return;
+  const day=missing().find(d=>d>='2027-01-01'&&(d<t||hour>=18));
+  if(!day){if(dialog?.open){dialog.close();paint();}return;}
+  if(R.busy||dialog?.open&&R.day===day)return;
+  if(R.logging&&doc.body.getAttribute('data-rm-tab')==='log')return;
+  R.logging=false;
+  wire();
+  const gate=dialog||doc.createElement('dialog');
+  if(!dialog){
+    gate.id='rrCloseout';gate.setAttribute('aria-label','Required daily recap');
+    gate.style.cssText='width:min(520px,92vw);max-height:88vh;overflow:auto;border:0;border-radius:12px';
+    gate.innerHTML='<h3>Daily closeout required</h3><div class="card"></div><button type="button" class="btn ghost sm">Log missing activity</button>';
+    gate.lastElementChild.onclick=()=>{R.logging=true;gate.close();root.switchTab('log');};
+    gate.addEventListener('cancel',e=>e.preventDefault());doc.body.append(gate);
+  }
+  R.day=day;if(!gate.open)gate.showModal();R.force=true;paint();
+  const picker=gate.querySelector('[data-rr-day]');if(picker)picker.disabled=true;
+}
+root.addEventListener('rm-tuesday-count',()=>{const data=host()?.querySelector('[data-rr-counts]');if(data)data.textContent=snapshot();});
 root.RM27Recap={html,attach,due,missing};
+root.setInterval(()=>{if(doc.hidden||today()<'2027-01-01'||!root.RM2027?.state?.loaded)return;
+
+  if(!R.busy&&Date.now()-R.at>60000)load();else checkGate();
+},15000);
 })(window);
