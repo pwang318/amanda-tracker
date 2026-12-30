@@ -156,6 +156,7 @@ async function setup(page){
   assert.equal(await page.locator('#rmLogChecklist').isVisible(),false,'Booking must not require first meeting checklist');
   assert.equal(await page.locator('#activityNextStepOwner').inputValue(),'Amanda');
   await page.locator('#followupDate').fill(today);
+  await page.locator('#activityNotes').fill('Booked our first meeting to talk through her current buyers and how our team can help. Next, Amanda will confirm the time with her that morning.');
   const bookedResponse=page.waitForResponse(res=>res.url().includes('/rest/v1/amanda_activities')&&res.request().method()==='POST',{timeout:15000});
   await page.locator('#logBtn').click();
   const bookedPayload=(await bookedResponse).request().postDataJSON();
@@ -176,7 +177,7 @@ async function setup(page){
   assert.equal(await page.locator('#rmLogOptional').isVisible(),false);
   assert.equal(await page.locator('#activityLpAttendee').inputValue(),'Gavin','Optional choice persists when dialog closes');
   assert.equal(await page.locator('#followupDate').isVisible(),false);
-  await page.locator('#activityNotes').fill('Discussed buyer introductions and service expectations.');
+  await page.locator('#activityNotes').fill('Discussed buyer introductions and service expectations, and she wants help with two buyers who need preapprovals. Next, Gavin will call both buyers today.');
   await page.locator('#rmLogFollowToggle').check();await page.locator('#followupDate').fill(today);
   const heldResponse=page.waitForResponse(res=>res.url().includes('/rest/v1/amanda_activities')&&res.request().method()==='POST',{timeout:15000});
   await page.locator('#logBtn').click();
