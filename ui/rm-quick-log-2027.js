@@ -43,7 +43,7 @@ doc.addEventListener('focusin',e=>{
 const HOW=[['talked','Talked'],['voicemail','Voicemail'],['text','Text or email'],['none','No answer'],['met','Met in person']];
 const TALK=[['Relationship going well','Going well'],['Growth opportunity identified','New opportunity'],['Interested in meeting','Wants to meet'],['Business has slowed','Business is slow'],['Working with another lender','Using another lender'],['Concern or frustration expressed','Has a concern'],['Personal circumstances','Personal stuff'],['Already working with another NFM loan officer','Already with NFM'],['Other feedback','Something else']];
 const MET=[['Break bread completed','Lunch or coffee'],['Business planning completed','Business planning'],['Team meeting completed','Team meeting'],['New Realtor meeting completed','New Realtor'],['Strategic partner meeting completed','Strategic partner']];
-const TX={talked:'Connected',voicemail:'Left voicemail',text:'Texted',none:'No answer'},TU={talked:'Reached / talked',voicemail:'Left voicemail + text sent',none:'No answer + text sent'};
+const TX={talked:'Connected',voicemail:'Left voicemail',text:'Texted',none:'No answer'},TU={talked:'Reached / talked',voicemail:'Left voicemail + text sent',none:'No answer + text sent',skip:'No update needed'};
 const outcomeOf=f=>f.how==='talked'?f.detail||'Other feedback':f.how==='met'?f.detail||'Break bread completed':{voicemail:'Voicemail left',text:'Email or text sent',none:'No answer'}[f.how];
 let F=null,files=[],agents=[],el=null;
 const set={}; // fields she chose herself are never overwritten by the words
@@ -102,7 +102,7 @@ function formHtml(){
 }
 function problem(){
   const f=F,file=fileOf(f.file);if(!f.agent&&!file)return 'Pick who this was with.';if(!f.how)return 'Pick what happened.';
-  if(file&&!(file.type==='tx'?TX:TU)[f.how])return 'Pick what happened.';if(file&&!f.newBuild)return 'Is this a new build? Tap Yes or No.';
+  if(file&&!(file.type==='tx'?TX:TU)[f.how])return 'Pick what happened.';if(file&&f.how==='skip'&&f.text.trim().split(/\s+/).filter(Boolean).length<2)return 'Say why no update is needed, like “already closed.”';if(file&&!f.newBuild)return 'Is this a new build? Tap Yes or No.';
   if(!file){const i=root.RM2027.quick.info(f.agent);if(!i)return 'Pick who this was with.';if((f.how==='talked'||f.how==='met')&&i.quiet&&root.RM27Reasons){const m=root.RM27Reasons.missing(f.reason,f.reasonOther);if(m)return m;}}
   return '';
 }
@@ -147,7 +147,7 @@ async function save(){
     store.set(null);if(el===mine){F.saved=done;F.busy=false;draw();el.querySelector('[data-qlc="again"]').focus();}
     root.dispatchEvent(new CustomEvent('rm-logged',{detail:{agent:f.agent||file.agent,quick:true}}));
     if(!file)root.RM2027.quick.refresh().catch(()=>{});
-  }catch(e){f.busy=false;if(el===mine){btn.disabled=false;say('Not saved: '+String(e&&e.message||e)+' Your words are still here.',true);}}
+  }catch(e){f.busy=false;if(el===mine){btn.disabled=false;say('Not saved: '+String(e&&e.message||e).replace(/([^.!?”])$/,'$1.')+' Your words are still here.',true);}}
 }
 doc.addEventListener('click',e=>{
   const q=e.target.closest&&e.target.closest('[data-ql]');if(q){e.preventDefault();e.stopPropagation();return open({agent:q.dataset.ql||'',tx:q.dataset.qltx,talk:q.dataset.qltalk});}
