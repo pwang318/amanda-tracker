@@ -39,7 +39,7 @@ function paint(){
   const h=host();if(!h)return;const a=doc.activeElement;if(h.contains(a)&&/TEXTAREA|SELECT/.test(a.tagName)&&!R.force)return;R.force=false;
   if(!R.rows){h.innerHTML='<div class="cardhead"><h3>Daily recap</h3></div>'+(R.err?'<p class="warn">Your recap could not load. <button type="button" class="lnk" data-rr="load">Retry</button></p>':'<p class="muted">Loading…</p>');return;}
   const t=today(),s=saved(),v=values(),dirty=!!R.drafts[R.day],at=s&&new Date(s.updated_at).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'});
-  let days='';for(let i=0;i<=7;i++){const d=back(t,i);days+='<option value="'+d+'"'+(d===R.day?' selected':'')+'>'+(i===0?'Today':i===1?'Yesterday':esc(nice(d)))+'</option>';}
+  let days='';for(let i=0;i<=7;i++){const d=back(t,i);if(i>0&&!R.rows.some(r=>r.work_date===d)&&(d<START||off(d)))continue;days+='<option value="'+d+'"'+(d===R.day?' selected':'')+'>'+(i===0?'Today':i===1?'Yesterday':esc(nice(d)))+'</option>';}
   const miss=missing(),late=miss.filter(d=>d<t);if(!gateHost()&&late.length&&h.parentNode.firstElementChild!==h)h.parentNode.prepend(h);
   h.innerHTML='<div class="cardhead"><h3>Daily recap</h3><span class="'+(s?'r27ok':miss.includes(R.day)?'r27miss':'muted')+'">'+(s?'Sent '+(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(s.updated_at))===R.day?at:nice(String(s.updated_at).slice(0,10))):miss.includes(R.day)?'Required · not sent yet':'Not required this day')+'</span></div>'+
     (!gateHost()&&late.length?'<div class="recapLate"><b>Missing recap'+(late.length===1?'':'s')+'</b><div class="row">'+late.map(d=>'<button type="button" class="btn ghost sm" data-rr="day:'+d+'">'+esc(nice(d))+'</button>').join('')+'</div></div>':'')+
@@ -72,7 +72,7 @@ function wire(){
 }
 function attach(){
   if(!doc.getElementById('rm27Recap'))return;
-  const t=today();if(!R.day||(R.seen!==t&&!R.drafts[R.day]&&!gateHost()))R.day=t;R.seen=t;
+  const t=today();if(!R.day||(R.seen!==t&&!gateHost()))R.day=t;R.seen=t;
   wire();paint();if(!R.rows||Date.now()-R.at>60000)load();
 }
 // January workdays only. Keep the missing-day requirement across reloads within
