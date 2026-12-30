@@ -462,7 +462,7 @@ function recapOutstanding(day){
   const sum=ASN.totals(due.filter(i=>i.g!=='transaction'));
   for(const [label,count] of byGroup)add(label,count);
   add('“Why did they go quiet?” answers',window.RM27Reasons?window.RM27Reasons.due():0);
-  const pn=prospNeed();if(pn&&pn.open)lines.push('Prospecting: '+pn.calls+' of '+pn.goalCalls+' calls, '+pn.min+' of '+pn.goalMin+' minutes.');
+  const pn=prospNeed();if(pn&&(pn.open||pn.goalCalls&&lines.length))lines.push('Prospecting: '+pn.calls+' of '+pn.goalCalls+' calls, '+pn.min+' of '+pn.goalMin+' minutes.');
   else if(!pn&&S.scope!=='team')lines.push('Prospecting count unavailable.');
   if(sum.assignments>1)lines.push('Agents to contact — '+sum.assignments+' in total');
   if(S.err.actions||S.err.morning||!m||!m.exec||m.exec.complete===false)lines.push('Some worklist sources are unavailable.');

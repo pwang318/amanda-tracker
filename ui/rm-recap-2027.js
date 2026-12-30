@@ -25,20 +25,25 @@ function parts(row){
 }
 const values=()=>R.drafts[R.day]||parts(saved())||{did:(saved()||{}).did||'',needs:(saved()||{}).needs||''};
 const snapshot=()=>parts(saved())?.snapshot||(root.RM2027?.recapOutstanding?.(R.day)||['Outstanding counts unavailable.']).join('\n');
+// Updating today's recap sends today's current counts. If they can't be read, the earlier ones stay.
+const fresh=()=>{const l=R.day===today()&&root.RM2027?.recapOutstanding?.(R.day);return l&&!/still loading|unavailable/.test(l.join())?l.join('\n'):snapshot();};
 // Show the saved text as two short lists with their totals. The saved wording itself is not changed.
 const LOAN=/^(Tuesday listing-agent updates|New-contract calls|Clear-to-close calls)$/;
 function countsHtml(text){
-  const groups=[['Loan calls',[]],['Agents to reach',[]],['Quick answers',[]]],notes=[];
+  let prosp='';const groups=[['Loan calls',[]],['Agents to reach',[]],['Quick answers',[]]],notes=[];
   String(text).split('\n').forEach(line=>{
+    const p=/^Prospecting: (\d+ of \d+) calls, (\d+ of \d+) minutes\.$/.exec(line);
+    if(p){prosp='<div class="rrGroup"><div class="rrHead"><span>Prospecting</span></div><div class="rrRow"><span>Cold calls</span><span>'+p[1]+'</span></div><div class="rrRow"><span>Minutes</span><span>'+p[2]+'</span></div></div>';return;}
     const m=/^(.+) — (?:(\d+) open|(unavailable))$/.exec(line);
     if(m)groups[LOAN.test(m[1])?0:/go quiet/.test(m[1])?2:1][1].push([m[1],m[2]==null?null:Number(m[2])]);
     else if(line.trim()&&!/^(Agent outreach in total|Agents to contact) — /.test(line))notes.push(line);
   });
-  return groups.filter(g=>g[1].length).map(([name,rows])=>{
+  return prosp+groups.filter(g=>g[1].length).map(([name,rows])=>{
     const known=rows.every(r=>r[1]!=null),sum=rows.reduce((n,r)=>n+(r[1]||0),0);
     return '<div class="rrGroup"><div class="rrHead"><span>'+name+'</span><b>'+(known?sum:'—')+'</b></div>'+rows.map(r=>'<div class="rrRow"><span>'+esc(r[0])+'</span><span>'+(r[1]==null?'unavailable':r[1])+'</span></div>').join('')+'</div>';
   }).join('')+notes.map(n=>'<p class="muted">'+esc(n)+'</p>').join('');
 }
+const doneText=()=>{const p=root.RM2027?.workloadToday?.()?.prospecting;return 'All assigned work completed.'+(p&&p.goalCalls&&R.day===today()?' Prospecting: '+p.calls+' of '+p.goalCalls+' calls, '+p.min+' of '+p.goalMin+' minutes.':'');};
 const allComplete=()=>snapshot()==='No outstanding items.';
 const gateHost=()=>doc.querySelector('#rrCloseout[open] .card');
 const host=()=>gateHost()||doc.getElementById('rm27Recap');
@@ -67,9 +72,9 @@ function paint(){
 
 }
 async function save(){
-  if(R.busy)return;const v=allComplete()?{did:'All assigned work completed.',needs:'None'}:values(),day=R.day,s=saved();if(!v.did.trim()){R.msg='Explain why the work is still open, or enter None if everything is complete.';R.force=true;return paint();}
+  if(R.busy)return;const v=allComplete()?{did:doneText(),needs:'None'}:values(),day=R.day,s=saved();if(!v.did.trim()){R.msg='Explain why the work is still open, or enter None if everything is complete.';R.force=true;return paint();}
   if(!v.needs.trim()){R.drafts[day]=v;R.msg='Enter the next steps and timing, or None if no follow-up is needed.';R.force=true;return paint();}
-  const did=s&&!parts(s)?v.did.trim():prefix+snapshot()+divider+v.did.trim();
+  const did=s&&!parts(s)?v.did.trim():prefix+fresh()+divider+v.did.trim();
   R.drafts[day]=v;R.busy=true;R.msg='';R.force=true;paint();
   try{const r=await root.sbFetch('rpc/rm2027_save_recap',{method:'POST',body:JSON.stringify({p:{work_date:day,did,needs:v.needs.trim(),revision:s?s.revision:0}})});
     const row=Array.isArray(r)?r[0]:r;if(!row||row.work_date!==day||row.did!==did||row.needs!==v.needs.trim())throw Error('the save was not confirmed');
