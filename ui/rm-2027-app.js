@@ -73,6 +73,7 @@ const SOURCES={
   goalRevisions:()=>api('rm_tier_goal_revisions?select=*&order=revised_at.desc&limit=100'),
   monthActuals:()=>api('rm_tier_month_actuals?select=*&order=month.desc&limit=200'),
   pipeline:()=>rpc('rm2027_agent_pipeline'),
+  briefs:()=>rpc('rm2027_new_agent_briefs'),
   growthWeek:()=>api('rm_weekly_growth?owner=eq.Amanda&week_start=eq.'+RM27Lanes.monday(todayISO())+'&select=week_start,agent_names&limit=1'),
   ownerKeeps:()=>api('rm_owner_exceptions?select=agent_key,kind,keep_until&limit=1000'),
   feedback:()=>all('rm_agent_feedback?select=*&order=feedback_date.desc,created_at.desc'),
@@ -86,7 +87,7 @@ const SOURCES={
   monthMembers:()=>all('rm_tier_month_members?select=month,agent_key,tier,owner&month=gte.'+RM27Tiers.addMonths(monthStart(todayISO()),-13))
 };
 // Today needs only these; everything else loads when a screen or profile that shows it is opened.
-const TODAY_SOURCES=['aliases','signals','cases','actions','outreach','config','coverage','availability','batches','velocity','profiles','queue','morning','recentActs','tierPortfolio','pipeline','coldToday','coldWeek','dailyActivities','prospecting','growthWeek','ownerKeeps'];
+const TODAY_SOURCES=['aliases','signals','cases','actions','outreach','config','coverage','availability','batches','velocity','profiles','queue','morning','recentActs','tierPortfolio','pipeline','briefs','coldToday','coldWeek','dailyActivities','prospecting','growthWeek','ownerKeeps'];
 const DETAIL_SOURCES=Object.keys(SOURCES).filter(n=>!TODAY_SOURCES.includes(n));
 // Recovery cases, first steps, tier actuals and monthly snapshots are kept current by the database's own schedule
 // (every 15 minutes on working days), so the page only reads the results.
@@ -256,7 +257,7 @@ function objectives(owner,through){
     if(owner&&a.owner!==owner)return;
     // A team event (a workshop, a class) has no agent record: it is listed by its own name until it is marked done.
     if(isEvent(a)){items.push({g:'meeting',event:true,slot:'event|'+a.id,agent:a.agent_name,key:a.agent_key,reason:GROUP_LABEL.meeting,objective:a.title,detail:a.detail,owner:a.owner,due:a.due_date,status:a.status,action:a,need:'explicit',at:at(a.created_at),far:a.due_date>soon});return;}
-    const s=S.byKey.get(a.agent_key), c=S.caseBy.get(key(a.agent_name)), retry=RETRY.test(a.title||''), review=a.action_type==='case_review',nurture=a.action_type==='nurture_touch',soft=/^say hello/i.test(a.title||'')?'hello':/^check in/i.test(a.title||'')?'touch':'nurture';
+    const s=S.byKey.get(a.agent_key), c=S.caseBy.get(key(a.agent_name)), retry=RETRY.test(a.title||''), review=a.action_type==='case_review',nurture=a.action_type==='nurture_touch',soft=/^say hello|^thank them for the lead/i.test(a.title||'')?'hello':/^check in/i.test(a.title||'')?'touch':'nurture';
     const g=retry?'retry':nurture?soft:a.kind==='commitment'?(a.due_date<t?'overdue':'followup'):review&&c&&c.severity==='emergency'?'emergency':review&&c&&c.severity==='critical'?'critical':a.kind==='meeting'||a.kind==='introduction'?'meeting':a.kind==='planning'?'planning':a.action_type==='personal_touch'?'personal':'development';
     items.push({g,agent:a.agent_name,key:a.agent_key,tier:s&&s.tier,reason:review?caseText(c,s):a.kind==='director_request'?'Director request':GROUP_LABEL[g],
       objective:retry?'Another outreach attempt':review?'Set a recovery plan':a.title,detail:review?(s&&s.last_referral?'Last referral '+fmtD(s.last_referral):''):a.detail,owner:a.owner,due:a.due_date,status:a.status,action:a,
@@ -372,6 +373,16 @@ function carryEditor(box,q){
 }
 const shortD=d=>esc(fmtD(d).replace(/, \d{4}$/,''));
 // What to do next, in one line: the whole assignment is one contact unless only written work is left.
+// An agent who sent a lead and hasn't met Amanda yet: what they sent, who worked it, and what to ask (Nyny, Dec 30 2026).
+const briefOf=k=>(Array.isArray(S.data.briefs)?S.data.briefs:[]).find(b=>b.agent_key===k)||null;
+function briefHtml(i){
+  const b=i.owner===EMP&&i.g!=='transaction'?briefOf(i.key):null;if(!b)return '';
+  const n=Number(b.leads)||0,who=b.lp||'the loan partner';
+  return '<div class="lead27"><div><b>Last lead '+esc(fmtD(b.last_lead).replace(/, \d{4}$/,''))+'</b>'+(n?' · '+n+' lead'+(n===1?'':'s')+' in the past year':'')+(b.lp?' · worked with '+esc(b.lp):'')+(b.buyer?' · buyer '+esc(b.buyer):'')+'</div>'+
+    (b.lp?'':'<div>We don’t know which loan partner had this lead yet. Ask the team before you call.</div>')+
+    (b.no_contact?'<div class="need">No phone or email yet. Get it from the loan partner, then add it to the profile.</div>':'')+
+    '<ol><li>Thank them for the lead.</li><li>“How was your experience working with '+esc(who)+'? How was the communication?”</li><li>Book a New Realtor Meeting.</li></ol></div>';
+}
 function nextLine(i){
   const all=i.objectives||[i],talk=all.filter(ASN.isContact),first=nm(dn(i.agent)).replace(/^.*, /,'').split(' ')[0]||'them',l=i.last;
   const tried=l&&l.kind==='attempt'&&all.some(o=>o.tried)?' Last try '+shortD(l.date)+' was '+(/text/i.test(l.outcome)?'a text':/voicemail|vm/i.test(l.outcome)?'a voicemail':'not answered')+'.':'';
@@ -401,7 +412,7 @@ function taskRow(i){
   const note=i.g==='transaction'||i.g==='weekly'?clean(i.reason):clean(String(i.reason||'').replace(/\s*\[[A-Z_]+:[^\]]*\]/g,'').replace(/^(Emergency|Critical) · /,''));
   const label=labelOf(i), why=i.g==='transaction'||i.g==='weekly'?'':whyHtml(i);
   const main=i.g==='transaction'||i.g==='weekly'?'<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div>':
-    '<div class="m"><b>'+esc(label)+'</b>'+(note&&note!==label?' · '+esc(note):'')+(n===1&&!i.react&&!(i.done||[]).length&&clean(i.objective)!==label?'<br>'+esc(clean(i.objective)):'')+'</div>'+objectivesHtml(i)+'<div class="m nx"><b>Next:</b> '+nextLine(i)+'</div>';
+    '<div class="m"><b>'+esc(label)+'</b>'+(note&&note!==label?' · '+esc(note):'')+(n===1&&!i.react&&!(i.done||[]).length&&clean(i.objective)!==label?'<br>'+esc(clean(i.objective)):'')+'</div>'+objectivesHtml(i)+(briefHtml(i)||'<div class="m nx"><b>Next:</b> '+nextLine(i)+'</div>');
   return '<div class="task g-'+i.g+'" data-key="'+esc(i.key)+'">'+avatar(dn(i.agent),i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(dn(i.agent))+'</a>'+tierPill(i.tier)+(n>1?'<small class="muted"> '+n+' objectives, 1 contact</small>':'')+'</div>'+
     main+(why?'<details class="task-context"><summary>'+(RISKY.includes(i.g)?'What to try':'Outreach details')+'</summary>'+why+'</details>':'')+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':shortD(i.due))+'</b>'+(i.originalDue?'<small>Originally '+esc(fmtD(i.originalDue))+' · '+((cfgVal('holidays',[])||[]).includes(i.originalDue)?'holiday':'PTO')+'</small>':'')+'<small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div>'+(cq?carryHtml({queue:cq}):'')+'</div>';
 }
@@ -564,7 +575,7 @@ function relationshipStatusActions(s){
 }
 let dirShown=25;
 // Short next steps for the directory; the full task wording stays on the task itself.
-const NEXT_SHORT={'Reach out and set a recovery plan':'Call and make a plan','Schedule another purposeful outreach attempt':'Try reaching them again','Arrange business planning':'Set up business planning','Say hello and get to know them':'Say hello','Check in and keep in touch':'Check in'};
+const NEXT_SHORT={'Reach out and set a recovery plan':'Call and make a plan','Schedule another purposeful outreach attempt':'Try reaching them again','Arrange business planning':'Set up business planning','Say hello and get to know them':'Say hello','Thank them for the lead and book a New Realtor Meeting':'Thank them, book a meeting','Book the New Realtor Meeting':'Book the meeting','Check in and keep in touch':'Check in'};
 function vDirectory(){
   if(!S.data.signals)return '<h2>Agent Directory</h2>'+unavailable('signals');
   const sig=S.data.signals, uniq=f=>[...new Set(sig.map(f))].sort();
@@ -690,7 +701,7 @@ function openOutreach(name,opts={}){
   pad.addEventListener('click',e=>{
     const g=e.target.closest('[data-g]'),o=e.target.closest('[data-o]');
     if(g){st.group=g.dataset.g;st.outcome=null;st.actions=[];draw();}
-    else if(o){st.outcome=o.dataset.o;st.reason=REASON_FROM[st.outcome]||'';st.actions=Act.recommend({outcome:st.outcome,risk:s.category,employee:EMP,today:todayISO()}).map((a,i)=>({...a,on:i===0}));draw();}
+    else if(o){st.outcome=o.dataset.o;st.reason=REASON_FROM[st.outcome]||'';st.actions=firstTalkNext(s,st.group,st.outcome,Act.recommend({outcome:st.outcome,risk:s.category,employee:EMP,today:todayISO()})).map((a,i)=>({...a,on:i===0}));draw();}
     else if(e.target.closest('[data-addcustom]')){st.actions.push({key:'custom'+st.actions.length,type:'custom',strategy:'',title:'',detail:'',owner:EMP,due:Act.addBusinessDays(todayISO(),3),effect:Act.ACTION_TYPES.custom.effect,on:true});draw();}
     else if(e.target.closest('[data-save]'))save(e.target.closest('[data-save]'));
   });
@@ -726,7 +737,13 @@ function quickInfo(name){
   return {name:s.agent_name,display:nm(s.display_name||s.agent_name),phone:p.phone||'',quiet:quietDays(s),plan:c&&owed.some(o=>o.need==='recovery')?{severity:c.severity,strategy:c.strategy||''}:null,
     also:owed.filter(o=>o.need==='explicit'&&(o.action||o.queue)).map(o=>({id:o.action?o.action.id:o.queue.id,queue:!o.action,label:clean(o.objective),due:o.due})),reasons:window.RM27Reasons?window.RM27Reasons.CHOICES:Act.REASONS.map(r=>[r,r])};
 }
-const quickNext=(name,outcome)=>{const s=S.byName.get(key(name));return Act.recommend({outcome,risk:s&&s.category,employee:EMP,today:todayISO()})[0];};
+// After the first real conversation with an agent who sent a lead, the next step is the New Realtor Meeting. Booking or logging that meeting finishes it.
+function firstTalkNext(s,group,outcome,list){
+  if(!s||group!=='Connected'||outcome==='Already working with another NFM loan officer'||!briefOf(s.agent_key))return list;
+  return [{key:'nrm',type:'outreach',strategy:'Strengthen team connection',title:'Book the New Realtor Meeting',detail:'They sent a lead and have talked with us. Get a New Realtor Meeting on the calendar.',owner:EMP,due:Act.addBusinessDays(todayISO(),2),effect:Act.ACTION_TYPES.outreach.effect}].concat(list);
+}
+const groupOf=o=>Object.keys(Act.OUTCOMES).find(g=>Act.OUTCOMES[g].includes(o));
+const quickNext=(name,outcome)=>{const s=S.byName.get(key(name));return firstTalkNext(s,groupOf(outcome),outcome,Act.recommend({outcome,risk:s&&s.category,employee:EMP,today:todayISO()}))[0];};
 // The full form writes its next steps as tasks, so its note explains what is going on. Quick log adds only a general task, so the words have to say what happens next.
 const noteCheck=(p,quick)=>window.RM27Notes?window.RM27Notes.check({act_type:p.act_type||'Agent Talk-to',outcome:/unable to connect/i.test(p.group||'')?'Unable to connect':p.outcome,notes:p.learned,hasNext:!quick&&(p.actions||[]).length>0,follow_up_date:quick&&(p.actions||[])[0]?p.actions[0].due:''}):null;
 async function quickSave(name,o){
