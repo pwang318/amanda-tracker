@@ -57,8 +57,17 @@ const style=document.createElement('style');style.textContent=`
 const field=id=>$(id)?.closest('.field');
 function make(tag,id,html=''){const e=document.createElement(tag);if(id)e.id=id;if(html)e.innerHTML=html;return e}
 let manualFollow=false, priorOutcome='',priorType='';
+// "Positive" and "Meeting Held" both meant the meeting happened. A meeting now offers Held only, anything else offers Talked only.
+const spare={};
+function oneOutcome(){
+ const sel=$('activityOutcome'),drop=isMeeting()?'Positive':'Meeting Held',keep=isMeeting()?'Meeting Held':'Positive',was=sel.value;
+ const has=v=>[...sel.options].find(o=>o.value===v);
+ if(!has(keep)&&spare[keep])sel.insertBefore(spare[keep],sel.options[1]||null);
+ const gone=has(drop);if(gone){spare[drop]=gone;gone.remove();}
+ if(was===drop)sel.value=keep;
+}
 function sync(){
- const form=$('rmSimpleLog');if(!form)return;
+ const form=$('rmSimpleLog');if(!form)return;oneOutcome();
  const outcome=$('activityOutcome').value,type=$('activityType').value,meeting=isMeeting(),held=isHeld(),booked=outcome==='Meeting Scheduled',required=outcome==='Requires follow-up';
  const typeChanged=type!==priorType,previousHeld=/^(Meeting Held|Positive)$/.test(priorOutcome),changed=typeChanged||outcome!==priorOutcome;if(changed){manualFollow=false;priorType=type;priorOutcome=outcome;}
  const follow=$('rmLogFollowToggle'),box=$('rmLogFollowFields'),needs=booked||required||manualFollow;
@@ -87,10 +96,10 @@ function mount(){
  const wrapper=make('div','rmSimpleLog');
  // Reuse original controls (including all event listeners and database validation).
  $('activityOutcome').querySelector('option[value=""]').textContent='Choose outcome';
- for(const [value,label] of [['Meeting Held','Held'],['Meeting Scheduled','Booked']]){const opt=[...$('activityOutcome').options].find(o=>o.value===value);if(opt){opt.value=value;opt.textContent=label}}
+ for(const [value,label] of [['Positive','Talked or done'],['Meeting Held','Held'],['Meeting Scheduled','Booked']]){const opt=[...$('activityOutcome').options].find(o=>o.value===value);if(opt){opt.value=value;opt.textContent=label}}
  const name=field('agentInput'),type=field('activityType'),date=field('activityDate'),outcome=field('activityOutcome'),notes=field('activityNotes'),method=field('activityContactMethod');
  const select=$('activityType'),common=make('optgroup');common.label='Common activities';
- const commonTypes=[['Agent Talk-to','Partner conversation'],['New Realtor Meeting','New Realtor meeting'],['Break Bread','Break Bread'],['Cold Calls','Prospecting call'],['New Agent Follow-up','New partner follow-up'],['Business Planning','Business planning']];
+ const commonTypes=[['Agent Talk-to','Partner conversation'],['New Realtor Meeting','New Realtor meeting'],['Break Breads','Break Bread'],['Cold Calls','Prospecting call'],['New Agent Follow-up','New partner follow-up'],['Business Planning','Business planning']];
  const currentType=select.value;for(const [value,label] of commonTypes){const opt=[...select.options].find(o=>o.value===value);if(opt){opt.value=value;opt.textContent=label;common.append(opt)}}select.prepend(common);select.value=$('agentInput').value||$('activityOutcome').value?currentType:'Agent Talk-to';for(const group of select.querySelectorAll('optgroup'))if(!group.children.length)group.remove();
  name.querySelector('label').textContent='Partner';type.querySelector('label').textContent='Activity';
 

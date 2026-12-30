@@ -128,7 +128,7 @@ async function setup(page){
   await plan.getByRole('button',{name:'Log invitation or outcome'}).first().click();
   await page.locator('#view-log').waitFor({state:'visible'});
   assert(await page.inputValue('#agentInput'));
-  assert.equal(await page.inputValue('#activityType'),'Break Bread');
+  assert.equal(await page.inputValue('#activityType'),'Break Breads');
   console.log('PASS retired Today route, prospect list and meeting invitation log');
   await page.evaluate(()=>window.switchTab('scorecard'));
   await page.locator('#rmActualScorecard').waitFor({state:'visible'});

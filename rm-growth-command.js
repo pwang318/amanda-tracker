@@ -173,7 +173,7 @@ function rmInvitePlannerRender(){
   }
   const act=document.createElement('td');
   for(const kind of ['Book','Log']){
-   const b=document.createElement('button');b.type='button';b.className='rmGrowBtn'+(kind==='Log'?' alt':'');b.textContent=kind;b.style.margin='2px';b.onclick=()=>rmInviteOpen(kind,x);act.append(b);
+   const b=document.createElement('button');b.type='button';b.className='rmGrowBtn'+(kind==='Log'?' alt':'');b.textContent=kind;b.style.margin='2px';b.onclick=()=>kind==='Log'&&typeof prefillActivityLog==='function'?prefillActivityLog(x.p.agent_name,'Break Breads'):rmInviteOpen(kind,x);act.append(b);
   }
   tr.append(act);tbody.append(tr);
  }
@@ -600,7 +600,7 @@ faceNav.onclick=()=>{inviteDetails.open=true;invite.scrollIntoView({behavior:'sm
 top?.after(faceNav);
 
 const visitForm=document.createElement('section');visitForm.id='rmInviteForm';visitForm.className='rmGrowList';visitForm.hidden=true;
-visitForm.innerHTML='<h3 id="rmInviteAgent">Visit</h3><div class="rmGrowFilters"><label>Date <input id="rmInviteDate" type="date" required></label><label>Visit type <select id="rmInviteType"><option>Break Bread</option><option>Office Visit</option><option>Agent Lunch</option></select></label></div><label>Notes / visit outcome <textarea id="rmInviteNotes" rows="2" style="width:100%;min-height:75px" placeholder="Purpose, outcome, or next step"></textarea></label><div class="rmGrowthHomeActions"><button class="rmGrowBtn" type="button" id="rmInviteSave">Save</button><button class="rmGrowBtn alt" type="button" id="rmInviteCancel">Cancel</button></div><p id="rmInviteResult" role="status" class="rmGrowHelp"></p>';
+visitForm.innerHTML='<h3 id="rmInviteAgent">Visit</h3><div class="rmGrowFilters"><label>Date <input id="rmInviteDate" type="date" required></label><label>Visit type <select id="rmInviteType"><option>Break Bread</option><option>Office Visit</option></select></label></div><label>Notes / visit outcome <textarea id="rmInviteNotes" rows="2" style="width:100%;min-height:75px" placeholder="Purpose, outcome, or next step"></textarea></label><div class="rmGrowthHomeActions"><button class="rmGrowBtn" type="button" id="rmInviteSave">Save</button><button class="rmGrowBtn alt" type="button" id="rmInviteCancel">Cancel</button></div><p id="rmInviteResult" role="status" class="rmGrowHelp"></p>';
 invite.after(visitForm);partnerLayout(page,inviteDetails,priorities);
 for(const id of ['rmInviteSearch','rmInviteFilter','rmInviteSort'])document.getElementById(id)?.addEventListener(id==='rmInviteSearch'?'input':'change',rmInvitePlannerRender);
 document.getElementById('rmInviteSave').onclick=rmInviteSave;

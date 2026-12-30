@@ -95,7 +95,7 @@ window.rmOpenMeetingPlan=async function(){
   if(!data.outstanding.length)add('p','No open bookings.');
   for(const a of data.outstanding){
    add('p',partnerLabel(a.agent_name)+' · '+a.act_type+' · '+(a.follow_up_date||'Date pending'));
-   add('button','Log outcome',()=>window.prefillActivityLog(a.agent_name,meetingFamily(a)==='break bread'?'Break Bread':a.act_type));
+   add('button','Log outcome',()=>window.prefillActivityLog(a.agent_name,meetingFamily(a)==='break bread'?'Break Breads':a.act_type));
   }
   for(const [type,list] of Object.entries(data.lists)){
    add('h3',type);

@@ -71,7 +71,8 @@ async function save(e,ui){
   if(isNewRealtorMeeting)root._rmLastMeetingProfileMissing=[];
   try{
     const existing=await root.sbFetch('amanda_activities?agent_name=ilike.'+encodeURIComponent(agentName)+'&act_type=eq.'+encodeURIComponent(activityType)+'&act_date=eq.'+date+'&limit=1');
-    if(existing.length>0&&!confirmFn('⚠️ '+activityType+' is already logged for '+agentName+' on '+date+'.\n\nIf this is the SAME meeting, cancel and edit the existing record to add RM/LP attendees instead of creating a duplicate.\n\nLog a separate activity anyway?'))return {ok:false,saved:false,silent:true,cancelled:true};
+    // A meeting that is already logged is refused by the database, with the reason. Everything else asks first.
+    if(existing.length>0&&!/^(break breads?|business planning|team meeting|new realtor meeting|strategic partner meeting)$/i.test(activityType)&&!confirmFn('⚠️ '+activityType+' is already logged for '+agentName+' on '+date+'.\n\nIf this is the SAME meeting, cancel and edit the existing record to add RM/LP attendees instead of creating a duplicate.\n\nLog a separate activity anyway?'))return {ok:false,saved:false,silent:true,cancelled:true};
   }catch(err){console.warn('Duplicate check failed (non-critical):',err);}
   let finalNotes=notes;
   if(isNewRealtorMeeting)finalNotes=intakeComplete?(notes?G.COMPLETE_TAG+'\n\n'+notes:G.COMPLETE_TAG):root.buildPendingNotes(intakeStates,notes);
@@ -117,7 +118,7 @@ async function save(e,ui){
     if(call('isNetworkFailure',err)&&!isNewRealtorMeeting){root.queueOffline(agentName,activityType,date,outcome,finalNotes,followupDate);return {ok:true,saved:false,queued:true,level:'success',message:'No connection — saved offline, will sync automatically ✓'};}
     if(msg.includes('permission')||msg.includes('policy')||msg.includes('RLS'))return {ok:false,saved:false,level:'error',banner:'Write permission denied – check RLS policy on amanda_activities table',message:'Save failed: Permission denied (RLS policy).'};
     if(msg.includes('401')||msg.includes('403'))return {ok:false,saved:false,level:'error',banner:'Authentication failed – may need to whitelist Supabase domain',message:'Save failed: Auth error. Contact IT.'};
-    return {ok:false,saved:false,level:'error',message:'Save failed: '+msg};
+    return {ok:false,saved:false,level:'error',message:(err.code==='23514'||/already (logged|saved)|this call to the note|can’t be saved as/.test(msg)?'Not saved: ':'Save failed: ')+msg};
   }
 }
 root.RM27Log={save};

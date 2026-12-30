@@ -1342,18 +1342,13 @@ body .view{margin-left:0!important;padding:12px!important;width:auto!important}
 </optgroup>
 <optgroup label="Meetings">
 <option>Business Planning</option>
-<option>Break Bread</option>
+<option value="Break Breads">Break Bread</option>
 <option>Team Meeting</option>
-<option>Partner Meeting</option>
 <option>Strategic Partner Meeting</option>
-<option>Channel Meeting</option>
-<option>Team / Office Presentation</option>
-<option>Retention Meeting</option>
 </optgroup>
 <optgroup label="Relationship Deepening">
 <option value="Agent Talk-to">Active Partner Check-In</option>
 <option>New Agent Follow-up</option>
-<option hidden>Break Breads</option>
 <option>Market Update</option>
 <option>Co-hosted Event</option>
 <option>Realtor Buddy Referral Ask</option><option>Buddy Intro Received</option>
@@ -2373,7 +2368,7 @@ function rmCountsAsTalkTo(a){
 }
 window.rmCountsAsTalkTo=rmCountsAsTalkTo;
 function cntTalkTo(acts){return(acts||[]).filter(rmCountsAsTalkTo).length;}
-const ACT_TYPE_OPTIONS='<optgroup label="New Relationships"><option value="Cold Calls">New Realtor Outreach</option><option>New Realtor Meeting</option></optgroup><optgroup label="Relationship Deepening"><option value="Agent Talk-to">Active Partner Check-In</option><option>New Agent Follow-up</option><option>Break Breads</option><option>Partner Meeting</option><option>Strategic Partner Meeting</option><option>Channel Meeting</option><option>Team / Office Presentation</option><option>Retention Meeting</option><option>Market Update</option><option>Co-hosted Event</option><option>Realtor Buddy Referral Ask</option><option>Buddy Intro Received</option></optgroup><optgroup label="Relationship Recovery"><option>Reconnect Outreach</option></optgroup><optgroup label="Retention and Referrals"><option>CTC Call</option><option>Under Contract Call</option><option>Birthday Outreach</option><option>Holiday Outreach</option><option>Agent Appreciation</option></optgroup><optgroup label="Formal Meetings"><option>Partner Meeting</option></optgroup><optgroup label="Experience Monitoring"><option>New Lead Received</option><option>Pre-Approval Issued</option><option>New Contract</option><option>Clear to Close</option></optgroup><optgroup label="Service &amp; Feedback"><option>Service Recovery</option><option>Partner Feedback</option></optgroup>';
+const ACT_TYPE_OPTIONS='<optgroup label="New Relationships"><option value="Cold Calls">New Realtor Outreach</option><option>New Realtor Meeting</option></optgroup><optgroup label="Relationship Deepening"><option value="Agent Talk-to">Active Partner Check-In</option><option>New Agent Follow-up</option><option value="Break Breads">Break Bread</option><option>Business Planning</option><option>Team Meeting</option><option>Strategic Partner Meeting</option><option>Market Update</option><option>Co-hosted Event</option><option>Realtor Buddy Referral Ask</option><option>Buddy Intro Received</option></optgroup><optgroup label="Relationship Recovery"><option>Reconnect Outreach</option></optgroup><optgroup label="Retention and Referrals"><option>CTC Call</option><option>Under Contract Call</option><option>Birthday Outreach</option><option>Holiday Outreach</option><option>Agent Appreciation</option></optgroup><optgroup label="Service &amp; Feedback"><option>Service Recovery</option><option>Partner Feedback</option></optgroup>';
 function badgeEmoji(type){return rmIsPartnerCheckInType(type)?"Active Partner Check-In":(type||"");}
 const NEXT_CALL_DAYS={
   "Cold Calls":4,
@@ -3630,6 +3625,8 @@ function prefillActivityLog(agentName,activityType){
   const type=document.getElementById("activityType");
   if(agent)agent.value=agentName||"";
   if(type&&activityType){
+    // Older names for a meeting open the one choice that replaced them.
+    activityType={'Break Bread':'Break Breads','Partner Meeting':'Break Breads','Retention Meeting':'Break Breads','Channel Meeting':'Break Breads','Team / Office Presentation':'Team Meeting'}[activityType]||activityType;
     type.value=activityType;
     type.dispatchEvent(new Event("change",{bubbles:true}));
   }
@@ -4110,12 +4107,14 @@ async function logActivity(){
   if(!window.RM27Log){toast("The save service did not load. Refresh the page.","error");return;}
   const btn=document.getElementById("logBtn");
   if(btn.disabled)return;
+  // The reason a save was refused stays above the button until the next try.
+  const say=m=>{let e=document.getElementById("rmLogSaid");if(!e){e=document.createElement("p");e.id="rmLogSaid";e.setAttribute("role","alert");e.style.cssText="margin:4px 0;color:#9b1c4a;font-weight:700;font-size:14px;line-height:1.45";(document.getElementById("rmLogFooter")||btn).before(e);}e.textContent=m||"";e.hidden=!m;if(m)e.scrollIntoView({block:"center"});};say("");
   let r;
   try{btn.disabled=true;btn.textContent="Saving...";r=await window.RM27Log.save(entry,{gate:"full"});}
   finally{btn.disabled=false;if(!openIntake)btn.textContent="Log activity";}
   if(r.silent)return;
   if(r.banner)showLogErrorBanner(r.banner);
-  if(!r.ok&&!r.partial){toast(r.message,"error");return;}
+  if(!r.ok&&!r.partial){say(r.message);toast(r.message,"error",7000);return;}
   if(r.partial){toast(r.message,"warning",8000);document.getElementById("agentInput").value="";document.getElementById("activityNotes").value="";return;}
   if(r.queued){
       document.getElementById("agentInput").value="";
@@ -10533,12 +10532,12 @@ window.rm494CallBrief=function(r,kind){
 
 <!-- RM live Velocify referral counter: refresh independently of Power BI imports. -->
 
-<script src="./rm-growth-command.js?v=20261230-clean1"></script>
+<script src="./rm-growth-command.js?v=20261230-one1"></script>
 <script src="./rm-growth-deep-dive.js?v=20261222-leads"></script>
 <script src="./rm-daily-relationship-audit.js?v=20261109c"></script>
 
 <script defer src="./ui/rm-name-display.js?v=20261204-first-name"></script><script defer src="./ui/compact-workspace.js?v=20261230-clean1"></script><script defer src="./ui/rm-daily-outcomes.js?v=20261221-2"></script>
-<script defer src="./ui/rm-meeting-plan-2027.js?v=20261221-2"></script>
+<script defer src="./ui/rm-meeting-plan-2027.js?v=20261230-one1"></script>
 <script defer src="./ui/powerbi-reactivation.js?v=20261223-heather"></script><script defer src="./ui/reactivation-portfolio.js?v=20261230-one1"></script><script defer src="./ui/fast-activity-workflow.js?v=20261222-audit1"></script><script defer src="./ui/relationship-funnel.js?v=20261222-audit1"></script><script defer src="./ui/scorecard-source-summary.js?v=20261230-clean1"></script>
 
 <script defer src="./ui/core-weekly-review.js?v=20261215-final"></script>
@@ -10548,7 +10547,7 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/director-session-2027.js?v=20261218a"></script>
 <script defer src="./ui/core-team-sync.js?v=20261207-performance-only"></script>
 
-<script defer src="./ui/relationship-activity-fields.js?v=20261208-minimal-log2"></script>
+<script defer src="./ui/relationship-activity-fields.js?v=20261230-one1"></script>
 <script defer src="./ui/retention-risk-2027.js?v=20261230-plain1"></script>
 <script defer src="./ui/retention-actions-2027.js?v=20261230-own1"></script>
 <script defer src="./ui/rm-language-2027.js?v=20261222-audit1"></script>
@@ -10557,7 +10556,7 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/rm-b-path-2027.js?v=20261224-lanes"></script>
 <script defer src="./ui/rm-workspace-sections-2027.js?v=20261230-ready1"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261230-one1"></script>
-<script defer src="./ui/rm-log-service-2027.js?v=20261230-cold1"></script>
+<script defer src="./ui/rm-log-service-2027.js?v=20261230-one1"></script>
 <script defer src="./ui/rm-tuesday-2027.js?v=20261230-guard1"></script>
 <script defer src="./ui/rm-reconnect-2027.js?v=20261230-note2"></script>
 <script defer src="./ui/rm-contacts-2027.js?v=20261229-relsort"></script>
@@ -10565,7 +10564,7 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/rm-more-lists-2027.js?v=20261221-ml1"></script>
 <script defer src="./ui/rm-availability-2027.js?v=20261230-cover1"></script>
 <script defer src="./ui/rm-arsenal-2027.js?v=20261222-a2"></script>
-<script defer src="./ui/rm-recap-2027.js?v=20261230-prosp2"></script>
+<script defer src="./ui/rm-recap-2027.js?v=20261230-sent1"></script>
 <script defer src="./ui/rm-reasons-2027.js?v=20261230-else1"></script>
 <script defer src="./ui/rm-assignments-2027.js?v=20261230-event1"></script>
 <script defer src="./ui/rm-note-standard-2027.js?v=20261230-ready1"></script>
@@ -10586,7 +10585,7 @@ window.rm494CallBrief=function(r,kind){
  window.prefillActivityLog=function(agent,type){return isTxn(type)?open(type,agent):prefill.apply(this,arguments)};
  // Director leadership types show only when Nyny is on the activity.
  const nyny=document.getElementById('activityRmNyny'),own=document.getElementById('activityDirectorTypes');
- if(nyny&&own){const sync=()=>{own.hidden=!nyny.checked};nyny.addEventListener('change',sync);window.addEventListener('rm-workspace-changed',sync);sync();}
+ if(nyny&&own){const home=own.parentNode,sync=()=>{own.hidden=false;if(nyny.checked)home.append(own);else if(!own.contains(home.selectedOptions[0]||null))own.remove();};nyny.addEventListener('change',sync);window.addEventListener('rm-workspace-changed',sync);sync();}
  const type=document.getElementById('activityType');
  if(type)type.addEventListener('change',function(){if(!isTxn(this.value))return;const picked=this.value,agent=(document.getElementById('agentInput')?.value||'').trim();this.value='Agent Talk-to';this.dispatchEvent(new Event('change',{bubbles:true}));open(picked,agent)});
 })();

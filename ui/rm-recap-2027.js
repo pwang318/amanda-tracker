@@ -50,17 +50,20 @@ const host=()=>gateHost()||doc.getElementById('rm27Recap');
 function html(){return '<div class="card" id="rm27Recap"></div>';}
 async function load(){
   if(R.loading||R.busy)return;R.loading=true;
-  try{R.rows=await root.sbFetch('rm_daily_recaps?owner=eq.Amanda&work_date=gte.'+back(today(),7)+'&select=work_date,did,needs,revision,updated_at&order=work_date.desc');R.err='';R.at=Date.now();}
+  try{R.rows=await root.sbFetch('rm_daily_recaps?owner=eq.Amanda&work_date=gte.'+back(today(),7)+'&select=work_date,did,needs,revision,created_at,updated_at&order=work_date.desc');R.err='';R.at=Date.now();}
   catch(e){R.err='1';}
   R.loading=false;paint();changed();checkGate();
 }
 function paint(){
   const h=host();if(!h)return;const a=doc.activeElement;if(h.contains(a)&&/TEXTAREA|SELECT/.test(a.tagName)&&!R.force)return;R.force=false;
   if(!R.rows){h.innerHTML='<div class="cardhead"><h3>Daily recap</h3></div>'+(R.err?'<p class="warn">Your recap could not load. <button type="button" class="lnk" data-rr="load">Retry</button></p>':'<p class="muted">Loading…</p>');return;}
-  const t=today(),s=saved(),v=values(),dirty=!!R.drafts[R.day],at=s&&new Date(s.updated_at).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'});
+  const t=today(),s=saved(),v=values(),dirty=!!R.drafts[R.day],
+    // Sent is when the recap was first submitted. A later edit is shown beside it and never moves it.
+    stamp=x=>{const d=new Date(x),day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(d);return day===R.day?d.toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}):nice(day);},
+    sentAt=s&&stamp(s.created_at||s.updated_at),editAt=s&&s.created_at&&stamp(s.updated_at);
   let days='';for(let i=0;i<=7;i++){const d=back(t,i);if(i>0&&!R.rows.some(r=>r.work_date===d)&&(d<START||off(d)))continue;days+='<option value="'+d+'"'+(d===R.day?' selected':'')+'>'+(i===0?'Today':i===1?'Yesterday':esc(nice(d)))+'</option>';}
   const miss=missing(),late=miss.filter(d=>d<t);if(!gateHost()&&late.length&&h.parentNode.firstElementChild!==h)h.parentNode.prepend(h);
-  h.innerHTML='<div class="cardhead"><h3>Daily recap</h3><span class="'+(s?'r27ok':miss.includes(R.day)?'r27miss':'muted')+'">'+(s?'Sent '+(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(s.updated_at))===R.day?at:nice(String(s.updated_at).slice(0,10))):miss.includes(R.day)?'Required · not sent yet':'Not required this day')+'</span></div>'+
+  h.innerHTML='<div class="cardhead"><h3>Daily recap</h3><span class="'+(s?'r27ok':miss.includes(R.day)?'r27miss':'muted')+'">'+(s?'Sent '+sentAt+(editAt&&editAt!==sentAt?'<small style="display:block;font-weight:400;color:#6b6478">Edited '+editAt+'</small>':''):miss.includes(R.day)?'Required · not sent yet':'Not required this day')+'</span></div>'+
     (!gateHost()&&late.length?'<div class="recapLate"><b>Missing recap'+(late.length===1?'':'s')+'</b><div class="row">'+late.map(d=>'<button type="button" class="btn ghost sm" data-rr="day:'+d+'">'+esc(nice(d))+'</button>').join('')+'</div></div>':'')+
     '<label>Day<select data-rr-day'+(gateHost()||R.busy?' disabled':'')+'>'+days+'</select></label>'+
     (s&&!parts(s)?'<label>What did you work on?<textarea data-rr-did maxlength="4000">'+esc(v.did)+'</textarea></label><label>Stuck or needs from Nyny<textarea data-rr-needs maxlength="2000">'+esc(v.needs)+'</textarea></label>':
