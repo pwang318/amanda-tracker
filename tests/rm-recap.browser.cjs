@@ -25,6 +25,10 @@ await gate.locator('[data-rr-did]').fill('Waiting for the agent');
 await gate.locator('[data-rr-needs]').fill('Call Tuesday morning');
 await gate.getByRole('button',{name:'Submit recap to Daniel'}).click();
 await gate.waitFor({state:'hidden'});assert.equal(row.work_date,'2027-01-04');
+// Counts read as two short lists; the total line is not shown as extra work, and old saved recaps read the same way.
+row=null;await p.clock.setFixedTime(new Date('2027-01-04T20:00:00Z'));await p.reload({waitUntil:'domcontentloaded'});await open(['Tuesday listing-agent updates — 17 open','New-contract calls — 2 open','Critical relationship recovery — 13 open','4-week campaign touches — 8 open','Agents to contact — 21 in total']);
+await c.getByText('Agents to reach').waitFor();assert.deepEqual(await c.locator('.rrHead').allInnerTexts().then(x=>x.map(t=>t.replace(/\s+/g,' '))),['Loan calls 19','Agents to reach 21']);assert.equal(await c.locator('.rrRow').count(),4);assert.doesNotMatch(await c.innerText(),/objectives|in total/);if(process.env.SHOT2)await c.screenshot({path:process.env.SHOT2});
+await c.locator('[data-rr-did]').fill('Typing');await open(['New-contract calls — 1 open','Agent outreach in total — 2 agents to contact, covering 3 objectives']);assert.equal(await c.locator('[data-rr-did]').inputValue(),'Typing');assert.match((await c.locator('.rrHead').innerText()).replace(/\s+/g,' '),/Loan calls 1/);assert.equal(await c.locator('.rrRow').count(),1);
 // Everything done: a plain confirmation and one button, no questions.
 row=null;await p.clock.setFixedTime(new Date('2027-01-04T20:00:00Z'));await p.reload({waitUntil:'domcontentloaded'});await open(['No outstanding items.']);
 await c.getByText('All assigned work is complete.').waitFor();assert.equal(await c.locator('textarea').count(),0);await c.getByRole('button',{name:'Submit recap to Daniel'}).click();await c.getByText('Submitted to Daniel’s daily recap view.').waitFor();assert.match(row.did,/^Submitted to Daniel · Outstanding at closeout\nNo outstanding items\./);

@@ -25,6 +25,20 @@ function parts(row){
 }
 const values=()=>R.drafts[R.day]||parts(saved())||{did:(saved()||{}).did||'',needs:(saved()||{}).needs||''};
 const snapshot=()=>parts(saved())?.snapshot||(root.RM2027?.recapOutstanding?.(R.day)||['Outstanding counts unavailable.']).join('\n');
+// Show the saved text as two short lists with their totals. The saved wording itself is not changed.
+const LOAN=/^(Tuesday listing-agent updates|New-contract calls|Clear-to-close calls)$/;
+function countsHtml(text){
+  const groups=[['Loan calls',[]],['Agents to reach',[]],['Quick answers',[]]],notes=[];
+  String(text).split('\n').forEach(line=>{
+    const m=/^(.+) — (?:(\d+) open|(unavailable))$/.exec(line);
+    if(m)groups[LOAN.test(m[1])?0:/go quiet/.test(m[1])?2:1][1].push([m[1],m[2]==null?null:Number(m[2])]);
+    else if(line.trim()&&!/^(Agent outreach in total|Agents to contact) — /.test(line))notes.push(line);
+  });
+  return groups.filter(g=>g[1].length).map(([name,rows])=>{
+    const known=rows.every(r=>r[1]!=null),sum=rows.reduce((n,r)=>n+(r[1]||0),0);
+    return '<div class="rrGroup"><div class="rrHead"><span>'+name+'</span><b>'+(known?sum:'—')+'</b></div>'+rows.map(r=>'<div class="rrRow"><span>'+esc(r[0])+'</span><span>'+(r[1]==null?'unavailable':r[1])+'</span></div>').join('')+'</div>';
+  }).join('')+notes.map(n=>'<p class="muted">'+esc(n)+'</p>').join('');
+}
 const allComplete=()=>snapshot()==='No outstanding items.';
 const gateHost=()=>doc.querySelector('#rrCloseout[open] .card');
 const host=()=>gateHost()||doc.getElementById('rm27Recap');
@@ -45,7 +59,7 @@ function paint(){
     (!gateHost()&&late.length?'<div class="recapLate"><b>Missing recap'+(late.length===1?'':'s')+'</b><div class="row">'+late.map(d=>'<button type="button" class="btn ghost sm" data-rr="day:'+d+'">'+esc(nice(d))+'</button>').join('')+'</div></div>':'')+
     '<label>Day<select data-rr-day'+(gateHost()||R.busy?' disabled':'')+'>'+days+'</select></label>'+
     (s&&!parts(s)?'<label>What did you work on?<textarea data-rr-did maxlength="4000">'+esc(v.did)+'</textarea></label><label>Stuck or needs from Nyny<textarea data-rr-needs maxlength="2000">'+esc(v.needs)+'</textarea></label>':
-    '<h4>Still outstanding</h4><p data-rr-counts style="white-space:pre-line">'+esc(snapshot())+'</p>'+
+    '<h4>'+(parts(s)?'Open when you sent this':R.day===t?'Still open today':'Still open that day')+'</h4>'+(parts(s)||allComplete()||R.day!==t?'':'<p class="muted rrHint">This is today’s list added up. It isn’t extra work.</p>')+'<div data-rr-counts data-text="'+esc(snapshot())+'">'+countsHtml(snapshot())+'</div>'+
     (allComplete()?'<p>All assigned work is complete. Submit to confirm your daily recap.</p><input type="hidden" data-rr-did value="All assigned work completed."><input type="hidden" data-rr-needs value="None">':'<label>Why is this work still open?<textarea data-rr-did rows="3" maxlength="2400">'+esc(v.did)+'</textarea></label>'+
     '<label>What will you do next, and by when?<textarea data-rr-needs rows="2" maxlength="2000">'+esc(v.needs)+'</textarea></label>'))+
     '<button type="button" class="btn sm" data-rr="save"'+(R.busy?' disabled':'')+'>'+(R.busy?'Submitting…':s?'Update recap for Daniel':'Submit recap to Daniel')+'</button>'+
@@ -100,7 +114,7 @@ function checkGate(){
   R.day=day;if(!gate.open)gate.showModal();R.force=true;paint();
   const picker=gate.querySelector('[data-rr-day]');if(picker)picker.disabled=true;
 }
-root.addEventListener('rm-tuesday-count',()=>{const data=host()?.querySelector('[data-rr-counts]');if(data){const wasComplete=data.textContent==='No outstanding items.';if(wasComplete!==allComplete()){R.force=true;paint();}else data.textContent=snapshot();}});
+root.addEventListener('rm-tuesday-count',()=>{const data=host()?.querySelector('[data-rr-counts]');if(data){const now=snapshot();if((data.dataset.text==='No outstanding items.')!==allComplete()){R.force=true;paint();}else if(data.dataset.text!==now){data.dataset.text=now;data.innerHTML=countsHtml(now);}}});
 root.RM27Recap={html,attach,due,missing};
 root.setInterval(()=>{if(doc.hidden||today()<START||!root.RM2027?.state?.loaded)return;
 
