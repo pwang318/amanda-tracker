@@ -410,7 +410,7 @@ function recapOutstanding(day){
   if(day!==todayISO())return ['No outstanding snapshot was saved for this past date.'];
   if(!S.loaded)return ['Outstanding work is still loading.'];
   const m=S.data.morning, due=plannedToday(day).filter(i=>dailyDue(i,day,EMP));
-  const lines=[], add=(label,count)=>lines.push(label+' — '+(count==null?'unavailable':count+' open'));
+  const lines=[], add=(label,count)=>{if(count==null||count>0)lines.push(label+' — '+(count==null?'unavailable':count+' open'));};
   const tue=document.querySelector('#rm27Tuesday summary .n');
   const weekday=new Date(day+'T12:00:00Z').getUTCDay();
   if(weekday>=2&&weekday<=5)add('Tuesday listing-agent updates',tue&&/^\d+$/.test(tue.textContent.trim())?Number(tue.textContent):null);
@@ -424,7 +424,7 @@ function recapOutstanding(day){
   }
   for(const [label,count] of byGroup)add(label,count);
   if(S.err.actions||S.err.morning||!m||!m.exec||m.exec.complete===false)lines.push('Some worklist sources are unavailable.');
-  return lines;
+  return lines.length?lines:['No outstanding items.'];
 }
 /* ---------- Home ---------- */
 function vHome(){
