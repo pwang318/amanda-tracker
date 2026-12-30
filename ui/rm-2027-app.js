@@ -651,7 +651,7 @@ function prefForm(s,p){
 // Quiet = no lead or closing in 60 days and nothing in process. A conversation with a quiet agent needs a reason; slower but active agents don't.
 function quietDays(s){const last=[s.last_referral,s.latest_close].filter(Boolean).map(d=>String(d).slice(0,10)).sort().pop(),p=pipeMap().get(s.agent_key)||{};if(!s.eligible||!last||Number(p.active_contracts)||Number(p.preapproved))return 0;const n=Math.round((Date.parse(todayISO())-Date.parse(last))/864e5);return n>=60?n:0;}
 const REASON_FROM={'Working with another lender':'Working with another lender','Working exclusively with another lender':'Working with another lender','Personal circumstances':'Personal circumstances','Reduced production or part-time':'Reduced production or part-time status','Retired or left industry':'Retirement or career change'};
-const needsReason=(s,st)=>!!quietDays(s)&&st.group!=='Unable to connect'&&!/^(Requested no further outreach|Relationship re-established|Already working with another NFM loan officer|Covered through their team lead)$/.test(st.outcome||'');
+const needsReason=(s,st)=>!!quietDays(s)&&st.group!=='Unable to connect'&&!/^(Requested no further outreach|Relationship re-established|Already working with another NFM loan officer)$/.test(st.outcome||'');
 function openOutreach(name,opts={}){
   const s=S.byName.get(key(name))||(S.data.signals||[]).find(x=>x.agent_key===key(name));
   if(!s){toast_('Agent not found','error');return;}

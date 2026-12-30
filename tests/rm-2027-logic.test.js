@@ -30,7 +30,7 @@ t('display filter drops caveat sentences, keeps the facts',()=>{assert.strictEqu
 t('no compliance or caveat wording in 2027 modules',()=>{const fs=require('fs');const src=['retention-actions-2027.js','retention-risk-2027.js','rm-2027-app.js'].map(f=>fs.readFileSync(__dirname+'/../ui/'+f,'utf8')).join('');assert.ok(!/compliance review|not proof|never guess|voluntarily/i.test(src));});
 t('outcome groups match spec',()=>{assert.deepStrictEqual(Object.keys(Act.OUTCOMES),['Connected','Unable to connect','Meeting or engagement','Relationship status changed']);
   assert.strictEqual(Act.OUTCOMES['Connected'].length,8);assert.strictEqual(Act.OUTCOMES['Meeting or engagement'].length,7);
-  for(const [o,ty] of [['Already working with another NFM loan officer','with_nfm'],['Covered through their team lead','team_covered']]){assert.ok(Act.OUTCOMES['Relationship status changed'].includes(o));const r=Act.recommend({outcome:o,risk:'critical',today:'2026-12-30'});assert.deepStrictEqual([r.length,r[0].type,r[0].owner],[1,ty,'Amanda']);}});
+  for(const [o,ty] of [['Already working with another NFM loan officer','with_nfm']]){assert.ok(Act.OUTCOMES['Relationship status changed'].includes(o));const r=Act.recommend({outcome:o,risk:'critical',today:'2026-12-30'});assert.deepStrictEqual([r.length,r[0].type,r[0].owner],[1,ty,'Amanda']);}});
 t('six strategy categories',()=>assert.strictEqual(Act.STRATEGIES.length,6));
 t('recommendations change with outcome',()=>{
   const a=Act.recommend({outcome:'Business has slowed',today:'2026-12-17'}).map(x=>x.title), b=Act.recommend({outcome:'Working with another lender',today:'2026-12-17'}).map(x=>x.title);
