@@ -78,13 +78,15 @@ const SOURCES={
   feedback:()=>all('rm_agent_feedback?select=*&order=feedback_date.desc,created_at.desc'),
   rampMeetings:()=>all('amanda_activities?act_type=eq.New%20Realtor%20Meeting&act_date=gte.'+new Date(Date.now()-200*864e5).toISOString().slice(0,10)+'&select=agent_name,act_date'),
   coldToday:()=>api('amanda_activities?act_type=eq.Cold%20Calls&act_date=eq.'+todayISO()+'&select=id'),
+  // Earlier days a late recap can still be sent for (the recap goes back 7 days).
+  coldWeek:()=>all('amanda_activities?act_type=eq.Cold%20Calls&act_date=gte.'+new Date(Date.parse(todayISO()+'T12:00:00Z')-7*864e5).toISOString().slice(0,10)+'&act_date=lt.'+todayISO()+'&select=id,act_date'),
   dailyActivities:()=>all('amanda_activities?act_date=eq.'+todayISO()+'&select=id,agent_name,act_type,act_date,outcome,notes'),
   coreCounts:()=>api('rm_core_monthly_counts?select=*&order=month.asc'),
   prospecting:()=>api('rm_prospecting_time?select=*&day=gte.'+new Date(Date.now()-40*864e5).toISOString().slice(0,10)),
   monthMembers:()=>all('rm_tier_month_members?select=month,agent_key,tier,owner&month=gte.'+RM27Tiers.addMonths(monthStart(todayISO()),-13))
 };
 // Today needs only these; everything else loads when a screen or profile that shows it is opened.
-const TODAY_SOURCES=['aliases','signals','cases','actions','outreach','config','coverage','availability','batches','velocity','profiles','queue','morning','recentActs','tierPortfolio','pipeline','coldToday','dailyActivities','prospecting','growthWeek','ownerKeeps'];
+const TODAY_SOURCES=['aliases','signals','cases','actions','outreach','config','coverage','availability','batches','velocity','profiles','queue','morning','recentActs','tierPortfolio','pipeline','coldToday','coldWeek','dailyActivities','prospecting','growthWeek','ownerKeeps'];
 const DETAIL_SOURCES=Object.keys(SOURCES).filter(n=>!TODAY_SOURCES.includes(n));
 // Recovery cases, first steps, tier actuals and monthly snapshots are kept current by the database's own schedule
 // (every 15 minutes on working days), so the page only reads the results.
@@ -444,7 +446,10 @@ function coreStatus(list){
 }
 // Use the same worklist and transaction source as Today's Work.
 function recapOutstanding(day){
-  if(day!==todayISO())return ['No outstanding snapshot was saved for this past date.'];
+  if(day!==todayISO()){ // a late recap: prospecting is still on record for that day, the rest of the list is not
+    const g=prospGoal(day),past=['No outstanding snapshot was saved for this past date.'];if(!g.calls)return past;if(!S.loaded)return ['Outstanding work is still loading.'];
+    return past.concat(S.data.coldWeek&&S.data.prospecting?'Prospecting: '+S.data.coldWeek.filter(a=>String(a.act_date).slice(0,10)===day).length+' of '+g.calls+' calls, '+(prospMin(day)||0)+' of '+g.min+' minutes.':'Prospecting count unavailable.');
+  }
   if(!S.loaded)return ['Outstanding work is still loading.'];
   const m=S.data.morning, due=plannedToday(day).filter(i=>dailyDue(i,day,EMP));
   const lines=[], add=(label,count)=>{if(count==null||count>0)lines.push(label+' — '+(count==null?'unavailable':count+' open'));};

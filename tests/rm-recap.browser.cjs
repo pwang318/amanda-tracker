@@ -6,6 +6,7 @@ await p.route('**/*',async rt=>{const u=new URL(rt.request().url());if(u.origin=
  const t=u.pathname.split('/rest/v1/')[1],json=(d,s=200)=>rt.fulfill({status:s,headers:h,contentType:'application/json',body:JSON.stringify(d)});
  if(t==='rm_daily_recaps')return json(row?[row]:[]);if(t==='rpc/rm2027_save_recap'){const q=rt.request().postDataJSON().p;sent.push(q);if(fail){fail=false;return json({message:'server busy'},400)}row={owner:'Amanda',work_date:q.work_date,did:q.did.trim(),needs:q.needs||null,revision:q.revision+1,updated_at:'2027-01-04T20:00:00Z'};return json(row)}
  if(t==='rm_retention_config')return json([{key:'holidays',value:['2026-12-25','2027-01-01']}]);
+ if(t==='amanda_activities'&&/act_type=eq\.Cold/.test(u.search)&&/act_date=lt\./.test(u.search))return json([{id:1,act_date:'2027-01-05'},{id:2,act_date:'2027-01-05'},{id:3,act_date:'2027-01-04'}]);if(t==='rm_prospecting_time')return json([{day:'2027-01-05',rm:'Amanda',minutes:35},{day:'2027-01-06',rm:'Amanda',minutes:10}]);
  return json([])});
 await p.addInitScript(()=>localStorage.setItem('team-gate-session-v1',JSON.stringify({session:'local-test',expires:'2030-01-01T00:00:00Z'})));
 await p.goto(o,{waitUntil:'domcontentloaded'});const c=p.locator('#rm27Recap'),open=async l=>{await p.waitForFunction(()=>window.RM2027&&RM2027.state.loaded);await p.evaluate(l=>{RM2027.recapOutstanding=()=>l;dispatchEvent(new Event('rm-tuesday-count'));},l);};await open(['New-contract calls — 2 open']);await c.getByText('Required · not sent yet').waitFor({timeout:60000});assert.deepEqual(await p.evaluate(()=>RM27Recap.missing()),['2027-01-04'],'nothing before January 4, 2027 is required');assert.equal(await c.locator('[data-rr-day]').inputValue(),'2027-01-04','defaults to today');assert.equal(await c.locator('[data-rr-day] option').count(),1,'no days before the start date');
@@ -32,5 +33,10 @@ await c.locator('[data-rr-did]').fill('Typing');await open(['New-contract calls 
 // Everything done: a plain confirmation and one button, no questions.
 row=null;await p.clock.setFixedTime(new Date('2027-01-04T20:00:00Z'));await p.reload({waitUntil:'domcontentloaded'});await open(['No outstanding items.']);
 await c.getByText('All assigned work is complete.').waitFor();assert.equal(await c.locator('textarea').count(),0);await c.getByRole('button',{name:'Submit recap to Daniel'}).click();await c.getByText('Submitted to Daniel’s daily recap view.').waitFor();assert.match(row.did,/^Submitted to Daniel · Outstanding at closeout\nNo outstanding items\./);
+// Sent a day late: that day's own prospecting shows, not today's.
+row={owner:'Amanda',work_date:'2027-01-04',did:'x',needs:'None',revision:1,updated_at:'2027-01-04T20:00:00Z'};await p.clock.setFixedTime(new Date('2027-01-06T15:00:00Z'));await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.RM2027&&RM2027.state.loaded);
+await gate.waitFor();assert.equal(await gate.locator('[data-rr-day]').inputValue(),'2027-01-05');await gate.getByText('2 of 25').waitFor();await gate.getByText('35 of 60').waitFor();
+await gate.locator('[data-rr-did]').fill('Out at meetings');await gate.locator('[data-rr-needs]').fill('Call block Thursday at 9');await gate.getByRole('button',{name:'Submit recap to Daniel'}).click();await gate.waitFor({state:'hidden'});
+assert.equal(row.work_date,'2027-01-05');assert.match(row.did,/Prospecting: 2 of 25 calls, 35 of 60 minutes\./);
 assert.deepEqual(errs,[]);console.log('Daily recap browser passed');
 }finally{await b.close();srv.close()}})().catch(e=>{console.error(e);process.exit(1)});
