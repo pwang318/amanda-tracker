@@ -354,11 +354,14 @@ function workKind(r){const t=clean(r.act_type),o=clean(r.outcome).toLowerCase();
   if(/reconnect|reactivat|needs attention|recovery/i.test(t))return 'react';
   if(t==='Follow-up')return 'follow';
   return 'other';}
+// Quick log and the guided form save who did it beside the activity (rm_outreach_log), not in the note text.
+const LOGGED_BY=new Map();
 function recordedRms(row){
+  const by=LOGGED_BY.get(String(row.id));
   const notes=String(row.notes||'');
   if(typeof stripRmMeta==='function'&&stripRmMeta(notes)!==notes&&typeof getRmAttendees==='function')return getRmAttendees(row);
   const tag=notes.match(/\[RM_ATTENDEES:([^\]]+)\]/i)||notes.match(/\[RM_OWNER:([^\]]+)\]/i)||notes.match(/\[TUESDAY_EXECUTOR:([^\]]+)\]/i);
-  return tag?tag[1].split(/[+,;]/).map(clean).filter(Boolean):[];
+  return tag?tag[1].split(/[+,;]/).map(clean).filter(Boolean):by?[by]:[];
 }
 async function loadActivity(from,to){
   const [rows,prosp,commit]=await Promise.all([
@@ -367,6 +370,8 @@ async function loadActivity(from,to){
     api('rm_next_actions?select=id,owner,status,due_date&owner=eq.'+EMP+'&status=in.(open,in_progress)').catch(()=>null)
   ]);
   const logged=rows.filter(r=>!SYSTEM_TYPE.test(r.act_type||'')&&!/\[TXN_TRIGGER\]/.test(r.notes||'')&&!['New Contract','Clear to Close'].includes(r.act_type));
+  const ask=logged.filter(row=>!recordedRms(row).length).map(row=>row.id);
+  for(let i=0;i<ask.length;i+=150)(await api('rm_outreach_log?select=activity_id,employee&activity_id=in.('+ask.slice(i,i+150).join(',')+')').catch(()=>[])).forEach(x=>{if(x.employee)LOGGED_BY.set(String(x.activity_id),clean(x.employee));});
   const mine=[],unassigned=[];
   logged.forEach(row=>{
     const people=recordedRms(row);
@@ -395,7 +400,9 @@ function historyRows(rows){
 }
 function summary(rows){const c={live:0,voicemail:0,attempt:0,other:0,txn:0,newRealtor:0,react:0,mtgDone:0,mtgSched:0,follow:0,cold:0};
   rows.forEach(r=>{c[contactKind(r)]++;const w=workKind(r);if(w!=='other')c[w]++;if(r.act_type==='Cold Calls')c.cold++;});return c;}
-function cleanNote(n){return clean(String(n||'').replace(/\[[A-Z0-9_]+(?::[^\]]*)?\]/g,'')).replace(/\s{2,}/g,' ');}
+function cleanNote(n){return clean(String(n||'').replace(/\[2027 guided outreach\]\s*(?:Outcome:\s*)?/i,'').replace(/Reason documented:\s*Unknown\b/i,'').replace(/\[[A-Z0-9_]+(?::[^\]]*)?\]/g,'')).replace(/\s{2,}/g,' ');}
+const TILE_PICK={calls:r=>['live','voicemail','attempt'].includes(contactKind(r)),cold:r=>r.act_type==='Cold Calls'};
+function tileRows(k,rows){return rows.filter(TILE_PICK[k]||(['live','voicemail','attempt'].includes(k)?r=>contactKind(r)===k:r=>workKind(r)===k));}
 async function vActivity(){
   const t=todayISO();A.from=A.from||t;A.to=A.to||t;
   let log;
@@ -403,7 +410,10 @@ async function vActivity(){
   const c=summary(log.mine);
   const pm=log.prosp?log.prosp.filter(x=>x.rm===EMP).reduce((a,x)=>a+Number(x.minutes||0),0):null;
   const commits=log.commit?log.commit.length:null;
-  const tile=(n,l,sub)=>'<div class="tile static"><b>'+n+'</b><span>'+l+'</span>'+(sub?'<span class="muted sm">'+sub+'</span>':'')+'</div>';
+  // Each number opens the entries behind it, right under the tiles.
+  const inner=(n,l,sub)=>'<b>'+n+'</b><span>'+l+'</span>'+(sub?'<span class="muted sm">'+sub+'</span>':'');
+  const tile=(n,l,sub,pick)=>pick?'<button type="button" class="tile" data-acttile="'+pick+'" aria-expanded="false">'+inner(n,l,sub)+'</button>':'<div class="tile static">'+inner(n,l,sub)+'</div>';
+  A.mine=log.mine;
   let goalCold=0,goalMin=0,goalsKnown=true;
   // Use the same approved availability and holiday calendar as Today, including partial days.
   if(window.RM2027&&window.RM2027.state&&!window.RM2027.state.loaded)await window.RM2027.load();
@@ -412,10 +422,10 @@ async function vActivity(){
   return '<section class="hero slim"><div><h2>Activity History</h2><p class="sub">Recorded work for the selected dates.</p></div></section>'+
    '<div class="card"><div class="filters act-filters"><button class="btn ghost sm" data-actday="-1" aria-label="Previous day">‹</button><label>From <input type="date" data-actf="from" value="'+A.from+'" max="'+t+'"></label><label>To <input type="date" data-actf="to" value="'+A.to+'" max="'+t+'"></label><button class="btn ghost sm" data-actday="1" aria-label="Next day"'+(A.to>=t?' disabled':'')+'>›</button><button class="btn ghost sm" data-actday="0">Today</button></div></div>'+
    '<section class="card"><h3>Amanda’s logged activity ('+log.mine.length+')</h3>'+(historyRows(log.mine)||'<p>No activity attributed to Amanda for these dates.</p>')+'</section>'+
-   (log.unassigned.length?'<details class="card"><summary>Performer not recorded ('+log.unassigned.length+')</summary>'+historyRows(log.unassigned)+'</details>':'')+
-   '<div class="card activity-summary"><h3 class="sec">Contact results</h3><div class="grid4">'+tile(c.live,'Live conversations')+tile(c.voicemail,'Voicemails')+tile(c.attempt,'No answer / text only')+tile(c.live+c.voicemail+c.attempt,'Total call attempts','live + voicemail + no answer')+'</div>'+
-   '</div><details class="card"'+(c.mtgDone||c.mtgSched?' open':'')+'><summary>Work completed and prospecting</summary><div class="grid4">'+tile(c.newRealtor,'New Realtor outreach')+tile(c.react,'Reactivation outreach')+tile(c.txn,'Transaction outreach')+tile(c.follow,'Follow-ups completed')+tile(c.mtgSched,'Meetings scheduled')+tile(c.mtgDone,'Meetings completed')+
-     tile(c.cold+target(goalCold),'Cold-call attempts',goalsKnown?'Adjusted working-day goal':'Goal unavailable')+tile(pm==null?'—':pm+target(goalMin),'Prospecting minutes',goalsKnown?'Adjusted working-day goal':'Goal unavailable')+'</div></details>'+
+   (log.unassigned.length?'<details class="card"><summary>We can’t tell who logged these ('+log.unassigned.length+')</summary>'+historyRows(log.unassigned)+'</details>':'')+
+   '<div class="card activity-summary"><h3 class="sec">Contact results</h3><div class="grid4">'+tile(c.live,'Live conversations','','live')+tile(c.voicemail,'Voicemails','','voicemail')+tile(c.attempt,'No answer / text only','','attempt')+tile(c.live+c.voicemail+c.attempt,'Total call attempts','live + voicemail + no answer','calls')+'</div><div data-acttilelist></div>'+
+   '</div><details class="card"'+(c.mtgDone||c.mtgSched?' open':'')+'><summary>Work completed and prospecting</summary><div class="grid4">'+tile(c.newRealtor,'New Realtor outreach','','newRealtor')+tile(c.react,'Reactivation outreach','','react')+tile(c.txn,'Transaction outreach','','txn')+tile(c.follow,'Follow-ups completed','','follow')+tile(c.mtgSched,'Meetings scheduled','','mtgSched')+tile(c.mtgDone,'Meetings completed','','mtgDone')+
+     tile(c.cold+target(goalCold),'Cold-call attempts',goalsKnown?'Adjusted working-day goal':'Goal unavailable','cold')+tile(pm==null?'—':pm+target(goalMin),'Prospecting minutes',goalsKnown?'Adjusted working-day goal':'Goal unavailable')+'</div><div data-acttilelist></div></details>'+
    (commits!=null?'<p class="muted sm">Outstanding commitments right now: <b>'+commits+'</b> <button class="lnk" data-go27="today">Open Today\'s Work</button></p>':'');
 }
 
@@ -448,6 +458,12 @@ document.addEventListener('click',async e=>{
   if(t.closest('[data-txmore]')){T.limit=(T.limit||40)+40;renderList();return;}
   if(t.closest('[data-txreload]')){T.groups=null;rerenderSelf('transactions');return;}
   if(t.closest('[data-actreload]')){A.rows=null;rerenderSelf('activity');return;}
+  const at=t.closest('[data-acttile]');if(at){
+    const card=at.closest('.card'),list=card.querySelector('[data-acttilelist]'),open=at.getAttribute('aria-expanded')==='true';
+    card.querySelectorAll('[data-acttile]').forEach(x=>x.setAttribute('aria-expanded','false'));
+    if(open){list.innerHTML='';return;}
+    at.setAttribute('aria-expanded','true');const rows=tileRows(at.dataset.acttile,A.mine||[]);
+    list.innerHTML='<h3 style="margin:14px 0 8px">'+esc(at.querySelector('span').textContent)+' ('+rows.length+')</h3>'+(historyRows(rows)||'<p class="muted">None for these dates.</p>');list.scrollIntoView({behavior:'smooth',block:'nearest'});return;}
   const ad=t.closest('[data-actday]');if(ad){const n=+ad.dataset.actday,today=todayISO();if(n===0){A.from=A.to=today;}else{const d=addDays(A.from,n);if(d>today)return;A.from=A.to=d;}A.rows=null;rerenderSelf('activity');return;}
   const g27=t.closest('[data-go27]');if(g27){window.RM2027.go(g27.dataset.go27);return;}
 },true);
