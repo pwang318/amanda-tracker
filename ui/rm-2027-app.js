@@ -339,7 +339,7 @@ function worklist(owner,through){return assignmentSet(owner,through).assignments
 // Everything open for one agent, whatever the date, so one logged conversation can answer all of it.
 function assignmentFor(name){const s=S.byName.get(key(name)),k=s?s.agent_key:key(name);return worklist(EMP,AV.add(todayISO(),730)).find(i=>i.key===k&&i.g!=='transaction')||null;}
 // Counts kept by their own sections: Tuesday updates and required daily recaps.
-const tuesdayDue=()=>(window.RM27Tuesday&&window.RM27Tuesday.dueToday?window.RM27Tuesday.dueToday():0)+(window.RM27Recap&&window.RM27Recap.due?window.RM27Recap.due():0)+(window.RM27Reasons?window.RM27Reasons.due():0);
+const tuesdayDue=()=>(window.RM27Tuesday&&window.RM27Tuesday.dueToday?window.RM27Tuesday.dueToday():0)+(window.RM27Recap&&window.RM27Recap.due?window.RM27Recap.due():0)+(window.RM27Reasons?window.RM27Reasons.due():0)+(prospNeed()?.open?1:0);
 function headline(n){return S.scope!=='team'&&availability(todayISO())===0?'Out of office · '+n+' coverage items':n?n+' thing'+(n===1?'':'s')+' need'+(n===1?'s':'')+' you today':'You\'re all caught up';}
 window.addEventListener('rm-tuesday-count',()=>{updateBadge();const h=document.getElementById('rm27Headline');if(h&&S.loaded&&S.scope!=='team')h.textContent=headline(Number(h.dataset.n)+tuesdayDue());});
 function updateBadge(){const el=document.getElementById('rm27DailyCount');if(!el||!S.loaded)return;const n=plannedToday(todayISO()).filter(i=>dailyDue(i,todayISO(),EMP)).length+tuesdayDue();el.hidden=!n;el.textContent=n;}
@@ -440,7 +440,7 @@ function coreStatus(list){
   const n=g=>list.filter(i=>i.g===g&&i.due<=t).length; // same rule as Today's sections and the recap
   const calls=k=>M&&M.tx?M.tx.calls.filter(c=>c.kind===k).length:null;
   const part=(id,label,open,ok)=>'<button type="button" data-cadence="'+id+'" class="cs'+(open?' open':!ok?' wait':'')+'">'+esc(label)+' '+(open?'<b>'+open+' open</b>':ok?'✓':'· unavailable')+'</button>';
-  return '<div class="corestat">'+part('nc','New contract calls',calls('contract'),!!(M&&M.tx))+part('ctc','CTC calls',calls('ctc'),!!(M&&M.tx))+part('campaign','4-week campaigns',n('campaign'),verified)+part('followup','Follow-ups',n('followup')+n('retry'),verified)+'</div>';
+  return '<div class="corestat">'+part('nc','New contract calls',calls('contract'),!!(M&&M.tx))+part('ctc','CTC calls',calls('ctc'),!!(M&&M.tx))+part('campaign','4-week campaigns',n('campaign'),verified)+part('followup','Follow-ups',n('followup')+n('retry'),verified)+(availability(t)===0?'':(p=>'<button type="button" data-daily="prospecting" class="cs'+(!p?' wait':p.open?' open':'')+'">Prospecting '+(!p?'· unavailable':p.open?'<b>'+p.calls+' of '+p.goalCalls+'</b>':'✓')+'</button>')(prospNeed()))+'</div>';
 }
 // Use the same worklist and transaction source as Today's Work.
 function recapOutstanding(day){
@@ -462,6 +462,8 @@ function recapOutstanding(day){
   const sum=ASN.totals(due.filter(i=>i.g!=='transaction'));
   for(const [label,count] of byGroup)add(label,count);
   add('“Why did they go quiet?” answers',window.RM27Reasons?window.RM27Reasons.due():0);
+  const pn=prospNeed();if(pn&&pn.open)lines.push('Prospecting: '+pn.calls+' of '+pn.goalCalls+' calls, '+pn.min+' of '+pn.goalMin+' minutes.');
+  else if(!pn&&S.scope!=='team')lines.push('Prospecting count unavailable.');
   if(sum.assignments>1)lines.push('Agents to contact — '+sum.assignments+' in total');
   if(S.err.actions||S.err.morning||!m||!m.exec||m.exec.complete===false)lines.push('Some worklist sources are unavailable.');
   return lines.length?lines:['No outstanding items.'];
@@ -472,7 +474,7 @@ function workloadToday(){
   const due=plannedToday(t).filter(i=>dailyDue(i,t,EMP)),people=due.filter(i=>i.g!=='transaction'),sum=ASN.totals(people),calls=k=>M&&M.tx?M.tx.calls.filter(c=>c.kind===k).length:null;
   const slim=i=>({agent:dn(i.agent),name:i.agent,label:labelOf(i),due:i.due,late:i.due<t,objectives:(i.objectives||[i]).map(o=>clean(o.objective)),next:(i.event?esc(i.detail||''):nextLine(i)).replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&'),last:i.last?{kind:i.last.kind,date:i.last.date}:null});
   return {date:t,ready:!S.err.morning&&!S.err.actions&&!S.err.signals&&!!(M&&M.exec&&M.exec.complete!==false&&M.tx)&&!!(T&&T.ready&&T.ready()),total:due.length+tuesdayDue(),tuesday:T&&T.dueToday?T.dueToday():null,contract:calls('contract'),ctc:calls('ctc'),
-    reasons:window.RM27Reasons?window.RM27Reasons.due():0,recaps:window.RM27Recap?window.RM27Recap.due():0,assignments:sum.assignments,objectives:sum.objectives,combined:sum.combined,overdue:people.filter(i=>i.due<t).length,
+    reasons:window.RM27Reasons?window.RM27Reasons.due():0,recaps:window.RM27Recap?window.RM27Recap.due():0,prospecting:prospNeed(),assignments:sum.assignments,objectives:sum.objectives,combined:sum.combined,overdue:people.filter(i=>i.due<t).length,
     groups:[...people.reduce((m,i)=>m.set(labelOf(i),(m.get(labelOf(i))||0)+1),new Map())].map(([label,n])=>({label,n})),deferred:plannedToday(t).filter(i=>i.availabilityDeferred&&i.due>t).map(i=>dn(i.agent)),weekly:plannedToday(t).filter(i=>i.g==='weekly').length,list:people.map(slim)};
 }
 /* ---------- Home ---------- */
@@ -1032,6 +1034,13 @@ function scopeLabel(){return S.goalScope==='team'?'CORE Team':S.goalScope+'’s 
 /* --- Today's Work --- */
 const AV=window.RM27Availability;
 function availabilityDates(){return AV.map(cfgVal('amanda_availability',{}),S.data.availability||[]);}
+// Prospecting is required every working day: both the calls and the minutes, scaled for partial days off.
+function prospNeed(){
+  if(S.scope==='team'||!S.data.coldToday||!S.data.prospecting)return null;
+  const a=availability(todayISO())||0,goalCalls=Math.ceil(25*a),goalMin=Math.round(60*a),calls=S.data.coldToday.length,min=prospMin()||0;
+  return {calls,min,goalCalls,goalMin,open:a>0&&(calls<goalCalls||min<goalMin)};
+}
+const prospText=p=>p.calls+' of '+p.goalCalls+' calls · '+p.min+' of '+p.goalMin+' min';
 function availability(day){return AV.available(day,availabilityDates(),cfgVal('holidays',[]));}
 // First working day after an absence, even when a weekend or company holiday sits in between.
 function backFromAbsence(t){const dates=availabilityDates();let d=AV.add(t,-1);for(let n=0;n<10;n++,d=AV.add(d,-1)){if(dates[d]===0)return true;if(AV.available(d,dates,cfgVal('holidays',[]))>0)return false;}return false;}
@@ -1118,7 +1127,7 @@ function vToday(){
   return '<section class="hero'+(joy?' joyful':'')+'"><div><p class="hello">'+(joy?esc(joy.hello()):'Today’s Work')+'</p><h2 id="rm27Headline" data-n="'+dueNow+'">'+headline(dueNow+(S.scope==='team'?0:tuesdayDue()))+'</h2>'+(joy?joy.html():'')+'</div><div class="row">'+scopeToggle()+'<button type="button" class="btn ghost sm" data-availability>Manage availability</button></div></section>'+(S.scope!=='team'&&availability(t)===0?'<p class="muted">Out of office. Time-sensitive commitments remain visible for coverage.</p>':S.scope!=='team'&&availability(t)>0&&backFromAbsence(t)?'<p class="muted">Welcome back. Flexible work from your absence is spread across available working days.</p>':'')+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
    '<div class="rm27-today-layout"><div class="rm27-today-main"><div class="card daily-focus"><h3 class="sec">Today’s priorities</h3>'+(sum.combined?'<p class="muted sm" id="rm27Combined">'+sum.assignments+' agent'+(sum.assignments===1?'':'s')+' to reach. Each one is listed once, with everything to cover on that call.</p>':'')+(S.scope==='team'?'':coreStatus(all.filter(i=>i.due<=t)))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+(window.RM27Reasons&&S.scope!=='team'?window.RM27Reasons.html():'')+(window.RM27Recap&&S.scope!=='team'?window.RM27Recap.html():'')+growthCard()+(upcomingBody?'<div class="card upcoming-focus"><h3 class="sec">Coming up</h3>'+upcomingBody+'</div>':'')+'</div><aside class="rm27-today-side">'+
-   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">'+(availability(t)===0?'No daily requirement today':availability(t)===1?'60 min a day · 25+ cold-call attempts':Math.round(60*availability(t))+' min · '+Math.ceil(25*availability(t))+' attempts')+(cold==null?'':' · '+cold+' logged today')+(live==null?'':' · '+live+' live relationship calls')+(prospMin()==null?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
+   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">'+(prospNeed()?.goalCalls?'<b class="'+(prospNeed().open?'r27miss':'r27ok')+'">'+prospText(prospNeed())+'</b><br>':'')+(availability(t)===0?'No daily requirement today':availability(t)===1?'60 min a day · 25+ cold-call attempts':Math.round(60*availability(t))+' min · '+Math.ceil(25*availability(t))+' attempts')+(cold==null||prospNeed()?.goalCalls?'':' · '+cold+' logged today')+(live==null?'':' · '+live+' live relationship calls')+(prospMin()==null||prospNeed()?.goalCalls?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
    '</aside></div>'+(window.RM27Prospecting?window.RM27Prospecting.html():'')+
    (window.RM27MoreLists&&S.scope!=='team'?'<details class="card"><summary>Calendar and additional worklists</summary>'+window.RM27MoreLists.calHtml()+window.RM27MoreLists.html()+'</details>':'')+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>'+
