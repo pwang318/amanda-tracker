@@ -51,21 +51,20 @@ const small=n=>clock(n).replace(':00 ',' ');
 let viewDay=null;
 const nextOpen=(a,d)=>{let x=a.add(d,1);for(let k=0;k<14&&(a.off(x)||dow(x)%6===0);k++)x=a.add(x,1);return x;};
 function meetRow(x,a,t){const e=a.esc,m=x.meeting||x,done=m.status==='completed',ask=!done&&m.date<=t&&(m.date<t||mins(m.time||'0:0')<=a.nowMin()),task=!m.agents.length&&ask?a.eventTask(m.group):null;
-  const sub=[m.time?small(mins(m.time))+' to '+small(mins(m.time)+m.minutes):'Time not set',shortPlace(m.place)&&(atOffice(m.place)?'Our office':shortPlace(m.place)),m.lp&&'with '+m.lp].filter(Boolean).join(' · ');
+  const sub=[m.time?'Until '+small(mins(m.time)+m.minutes):'Time not set',shortPlace(m.place)&&(atOffice(m.place)?'Our office':shortPlace(m.place)),m.lp&&'with '+m.lp].filter(Boolean).join(' · ');
   return '<div class="cal-row is-meeting'+(done?' done':'')+'"><span class="cal-t">'+(m.time?small(mins(m.time)):'')+'</span><div class="cal-b">'+(done?'<b>'+e(m.title)+'</b>':'<button type="button" class="cal-open" data-cal-edit="'+e(m.group)+'" aria-label="Change '+e(m.title)+'"><b>'+e(m.title)+'</b></button>')+'<small>'+e(sub)+(done?' · done':'')+'</small>'+(x.tight!=null?'<small class="r27miss">Only '+x.tight+' minutes to get here from the last one.</small>':'')+
     (ask?'<small>'+(m.agents.length?m.agents.map(n=>'<button type="button" class="lnk" data-outreach="'+e(n)+'">Log '+e(a.dn(n).split(' ')[0])+'</button>').join(' '):task?'<button type="button" class="lnk" data-done="'+e(task.id)+'">Mark done</button>':'')+'</small>':'')+'</div></div>';}
 function dayView(d,a,t,list,info){
   const e=a.esc,ms=list.filter(m=>m.date===d),x=info.by[d]||{calls:[],moved:[]},off=a.holiday(d)||(a.off(d)?'Day off':''),title='<div class="cal-head"><b>'+(d===t?'Today':e(dayName(d)))+'</b><span>';
   if(d<t||off||dow(d)%6===0)return title+e(off||'')+'</span></div>'+(ms.length?ms.map(m=>meetRow(m,a,t)).join(''):off?'':'<p class="muted sm">No meetings.</p>');
   const now=d===t?a.nowMin():0,needs=a.needs(d,true),P=plan({...needs,meetings:ms,now,calls:x.calls}),n=x.calls.length,spare=P.over.length?0:Math.min(3,P.slots-1);
-  const offers=spare>0?info.offers(d,spare,new Set(list.filter(m=>m.status==='scheduled'&&m.date>=t).flatMap(m=>m.agents.map(a.key)))):[],who=l=>l.map((c,i)=>'<button type="button" class="cal-name" data-agent="'+e(c.agent)+'">'+e(c.name)+(i<l.length-1&&!c.early?',':'')+'</button>'+(c.early?' <button type="button" class="lnk" data-cal-back="'+e(c.key)+'">put back</button>':'')).join(' ');
-  const row=r=>r.kind==='meeting'?meetRow(r,a,t):'<div class="cal-row is-'+r.kind+'"><span class="cal-t">'+small(r.from)+'</span><div class="cal-b">'+e(r.label)+(r.kind==='calls'?'<small>'+who(r.calls)+'</small>':'<small>'+(r.to-r.from)+' minutes</small>')+'</div></div>';
-  const meets=ms.filter(m=>!m.time).map(m=>meetRow(m,a,t)).join('');
-  return title+[ms.length+(ms.length===1?' meeting':' meetings'),n+(n===1?' call':' calls')+(d===t?' left':'')].join(' · ')+'</span></div>'+
-    (d===t&&now>=1020?ms.map(m=>meetRow(m,a,t)).join('')+'<p class="muted sm">That’s the workday.'+(n?' '+n+(n===1?' call is':' calls are')+' still open.':'')+'</p>':meets+P.rows.map(row).join('')+
-    (P.over.length?'<p class="cal-note">'+P.over.length+(P.over.length===1?' call doesn’t':' calls don’t')+' fit around everything else: '+who(P.over)+'.</p>':'')+
-    (offers.length?'<div class="cal-more"><span>Room for '+(offers.length===1?'one more':'a few more')+' if you want:</span>'+offers.map(o=>'<button type="button" class="cal-take" data-cal-take="'+e(o.key)+'" data-from="'+o.from+'" data-to="'+d+'">+ '+e(o.name)+'</button>').join('')+'</div>':''))+
-    (x.moved.length&&ms.length?'<p class="cal-note">Moved to make room: '+x.moved.map(q=>e(q.name)+' ('+e(dayName(q.to,{weekday:undefined,month:'short'}))+')').join(', ')+'</p>':'');}
+  const offers=spare>0?info.offers(d,spare,new Set(list.filter(m=>m.status==='scheduled'&&m.date>=t).flatMap(m=>m.agents.map(a.key)))):[],early=x.calls.filter(c=>c.early),closed=d===t&&now>=1020;
+  // Only her meetings show. Drives, prospecting and calls are still worked out behind it, to size the day and warn when it's tight.
+  const tight=new Map(P.rows.filter(r=>r.kind==='meeting').map(r=>[r.meeting,r.tight])),calls=n+(n===1?' call':' calls'),over=P.over.length;
+  const line=closed?(n?calls+' still open':''):!n?'No calls planned':over?calls+(d===t?' left':'')+', '+over+' more than '+(d===t?'the time left':'the day')+' allows':calls+(d===t?' left':'')+(ms.length?', fit around your meetings':'');
+  return title+(ms.length?ms.length+(ms.length===1?' meeting':' meetings'):'')+'</span></div>'+(ms.length?ms.map(m=>meetRow({meeting:m,tight:tight.get(m)},a,t)).join(''):'<p class="muted sm">No meetings.</p>')+
+    (line?'<p class="cal-note">'+line+'.</p>':'')+
+    (!closed&&(offers.length||early.length)?'<details class="cal-extra"><summary>'+(offers.length?'Room for '+offers.length+' more':'Calls you added')+'</summary><div class="cal-more">'+early.map(c=>'<button type="button" class="cal-take on" data-cal-back="'+e(c.key)+'" aria-label="Put '+e(c.name)+' back">'+e(c.name)+' ✕</button>').join('')+offers.map(o=>'<button type="button" class="cal-take" data-cal-take="'+e(o.key)+'" data-from="'+o.from+'" data-to="'+d+'">+ '+e(o.name)+'</button>').join('')+'</div></details>':'');}
 function html(){
   const a=A();if(!a)return '';const e=a.esc,t=a.today(),head='<div class="cal-top"><h3 class="sec">My calendar</h3><span class="noprint"><button type="button" class="cal-link" data-availability>Time off</button><button type="button" class="cal-add" data-cal-add>+ Meeting</button></span></div>';
   if(a.failed())return '<div class="card" id="rm27Calendar">'+head+'<p class="warn">Your meetings could not load. <button class="lnk" data-act="reload">Retry</button></p></div>';
