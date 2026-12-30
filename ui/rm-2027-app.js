@@ -273,7 +273,7 @@ function worklist(owner,through){
       items.push({g:'transaction',agent:c.agent,key:key(c.agent),tier:sk&&sk.tier,txq:c.property||c.client||c.agent,objective:(c.kind==='ctc'?'CTC call':'New contract call')+' · '+c.role+' agent',reason:[c.property,c.closeDate?'closing '+fmtD(c.closeDate).replace(/, \d{4}$/,''):''].filter(Boolean).join(' · '),owner:EMP,due:todayISO(),status:'open',legacy:true});});
     if(M&&M.exec){
       const E=M.exec, t0=todayISO();
-      const put=(q,forced)=>{const type=String(q.Category||q.activity_type||'');const name=q.agent_name||q['Agent / Item']||'';
+      const put=(q,forced)=>{if(/NEWBUILD_TOUCH|LP New Build Client Touch/i.test([q.reason,q.activity_type,q.Category,q.source,q['Next Action']].join(' ')))return;const type=String(q.Category||q.activity_type||'');const name=q.agent_name||q['Agent / Item']||'';
         const g=forced||(/4.week|campaign|conversion/i.test(type)?'campaign':/weekly realtor|weekly.*call/i.test(type)?'weekly':/reconnect|reactivation/i.test(type+' '+(q.source||''))?'development':/follow.up|partner touch/i.test(type)?'followup':'operational');
         let obj=q['Next Action']||type||'Scheduled relationship work';
         if(g==='campaign'){const w=/Week (\d)/.exec(obj+' '+(q.reason||''));obj=w?'Week '+w[1]+' relationship touch':'4-week campaign touch';}
