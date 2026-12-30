@@ -71,3 +71,21 @@ body.rm27-on #toast{bottom:calc(92px + env(safe-area-inset-bottom))!important;z-
 @media(min-width:761px){.rm27 .tue-row{grid-template-columns:52px minmax(0,1fr) auto auto}.rm27 .tue-act{align-items:center}.rm27 .tue-nb{white-space:nowrap}}
 /* the page has its own small button text; the phone sheet needs real thumb-size labels */
 #rm27QL .qlChips button{font-size:15px!important}#rm27QL .qlSave{font-size:18px!important}#rm27QL .qlGhost{font-size:16px!important}#rm27QL .lnk{font-size:14.5px!important}#rm27QLBtn{font-size:16px!important}.qlMic{font-size:14px!important}
+
+/* Agent directory: names first, one quiet line of status, no wall of badges */
+.rm27 .leadSt{display:inline-flex;align-items:center;gap:7px;color:#5f5273;font-size:13px;font-weight:500}
+.rm27 .leadSt:before{content:"";flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:#cfc6dd}
+.rm27 .leadSt.emergency:before{background:#d9828f}.rm27 .leadSt.critical:before{background:#e6a978}.rm27 .leadSt.needs_attention:before{background:#e8cf7c}.rm27 .leadSt.early_warning:before{background:#9db4e6}.rm27 .leadSt.healthy:before{background:#8cc7a1}
+html body .rm27 .tile[class*="band-"] b{color:var(--pl-deep)!important}
+.rm27 .dirCount{margin:2px 0 8px;font-size:13px}.rm27 .dirMore{display:block;width:100%;min-height:46px;margin:0 0 14px}
+#view-rm27portfolio #rm27DirBody .filters>label{display:inline-flex;align-items:center;gap:8px}
+@media(max-width:760px){
+ #view-rm27portfolio #rm27DirBody .filters>input[type=search]{flex:1 0 100%;min-height:44px}
+ #view-rm27portfolio #rm27DirBody .filters>select,#view-rm27portfolio #rm27DirBody .filters>label{flex:1 1 0;min-width:0;font-size:0;gap:0}
+ #view-rm27portfolio #rm27DirBody .filters>select,#view-rm27portfolio #rm27DirBody .filters>label select{width:100%;min-width:0;min-height:44px;font-size:14.5px;font-weight:500;text-overflow:ellipsis}
+ #view-rm27portfolio #rm27DirBody tr{padding:13px 14px;gap:2px 10px;align-items:center;border-bottom:1px solid #f0eaf8}
+ #view-rm27portfolio #rm27DirBody td:nth-child(1){grid-column:1;grid-row:1}#view-rm27portfolio #rm27DirBody td:nth-child(2){grid-column:2;grid-row:1}
+ #view-rm27portfolio #rm27DirBody td:nth-child(3){grid-column:1/-1;grid-row:2;padding-left:40px}#view-rm27portfolio #rm27DirBody td:nth-child(5){grid-column:1/-1;grid-row:3;padding-left:40px;font-size:13px;color:#5f5273}
+ #view-rm27portfolio #rm27DirBody td:nth-child(4){grid-column:1/-1;grid-row:4;padding-left:40px;font-size:13px;color:#5f5273}#view-rm27portfolio #rm27DirBody td:nth-child(4):before{content:"With "}
+ #view-rm27portfolio #rm27DirBody td.mine,#view-rm27portfolio #rm27DirBody td.none{display:none}
+}

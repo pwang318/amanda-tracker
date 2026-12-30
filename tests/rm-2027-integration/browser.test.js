@@ -111,7 +111,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   // Daily work shows the new tasks and completion persists
   await p.click('#rm27Drawer [data-close]');await p.click('[data-rm27tab="today"]');await p.waitForTimeout(400);
   await p.$$eval('#view-rm27today details.grp',d=>d.forEach(x=>x.open=true));const dailyTxt=await p.$eval('#view-rm27today',e=>e.innerText);
-  check("Today's Work lists a recovery task with reason/objective/owner/due",/(High-priority retention|High-priority recovery|Critical relationship recovery)/i.test(dailyTxt)&&/days since last referral/.test(dailyTxt)&&/Amanda · Open/.test(dailyTxt)&&/(Overdue|[A-Z][a-z]{2} \d{1,2})/.test(dailyTxt));
+  check("Today's Work lists a recovery task with reason/objective/owner/due",/(No lead in 60–89 days|No lead in 90\+ days)/i.test(dailyTxt)&&/days since last referral/.test(dailyTxt)&&/Amanda · Open/.test(dailyTxt)&&/(Overdue|[A-Z][a-z]{2} \d{1,2})/.test(dailyTxt));
   check("Today's Work keeps prospecting requirements",/60 min a day/.test(dailyTxt)&&/25\+ cold-call attempts/.test(dailyTxt));
   const doneBtn=await p.$('#view-rm27today [data-done]');const doneId=await doneBtn.getAttribute('data-done');await doneBtn.click();await p.waitForTimeout(1500);
   const d=(await pool.query('select status,completion_evidence from rm_next_actions where id=$1',[doneId])).rows[0];
@@ -233,7 +233,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   check('team-wide production labelled as team',await p.$eval('#view-rm27scorecard',e=>/Monthly referred leads \(team\)/.test(e.textContent)));
   // recovery labels and statuses
   const lbl=await p.evaluate(()=>['needs_attention','critical','emergency'].map(k=>window.RetentionRisk2027?'':'')&&[...document.querySelectorAll('#view-rm27scorecard .tile span')].map(x=>x.textContent).slice(0,3));
-  check('three inactivity levels labelled 30–59 / 60–89 / 90+',lbl.join('|')==='Proactive relationship outreach|High-priority recovery|Critical relationship recovery',lbl.join('|'));
+  check('three inactivity levels labelled 30–59 / 60–89 / 90+',lbl.join('|')==='No lead in 30–59 days|No lead in 60–89 days|No lead in 90+ days',lbl.join('|'));
   await p.evaluate(()=>window.RM2027.go('portfolio'));await p.waitForTimeout(500);
   const st=await p.$eval('#view-rm27portfolio',e=>e.textContent);
   check('recovery statuses use the agreed names',['Outreach needed','Awaiting response','Conversation completed','Recovery plan established','Referral received','Repeat business restored'].every(x=>st.includes(x)));

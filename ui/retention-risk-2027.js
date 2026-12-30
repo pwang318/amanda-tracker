@@ -9,13 +9,13 @@
   const DEFAULTS=Object.freeze({early_warning_days:14,needs_attention_days:30,critical_days:60,emergency_days:90,
     early_warning_min_prior_referrals:4,early_warning_gap_multiplier:1.5,decline_threshold:0.5,slowdown_min_prior_referrals:3});
   const CATEGORIES=Object.freeze({
-    emergency:{label:'Critical relationship recovery',range:'90+ days',rank:1},
-    critical:{label:'High-priority recovery',range:'60–89 days',rank:2},
-    needs_attention:{label:'Proactive relationship outreach',range:'30–59 days',rank:3},
-    early_warning:{label:'Unusual slowdown',range:'Below their normal referral pace',rank:4},
-    healthy:{label:'Referring normally',range:'',rank:5},
-    insufficient_history:{label:'Not enough verified history',range:'',rank:6},
-    excluded:{label:'Excluded',range:'',rank:7}
+    emergency:{label:'No lead in 90+ days',range:'',rank:1},
+    critical:{label:'No lead in 60–89 days',range:'',rank:2},
+    needs_attention:{label:'No lead in 30–59 days',range:'',rank:3},
+    early_warning:{label:'Fewer leads than usual',range:'',rank:4},
+    healthy:{label:'Sending leads',range:'',rank:5},
+    insufficient_history:{label:'No leads on record',range:'',rank:6},
+    excluded:{label:'Not being tracked',range:'',rank:7}
   });
   function day(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(s||'').slice(0,10)))return NaN;s=String(s).slice(0,10);const n=Date.parse(s+'T00:00:00Z');return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===s?n:NaN;}
   function cfgFrom(rows){const c={...DEFAULTS};(rows||[]).forEach(r=>{if(r&&r.key in c){const v=Number(typeof r.value==='string'?r.value:r.value);if(Number.isFinite(v))c[r.key]=v;}});return c;}
@@ -41,7 +41,7 @@
   function explain(s){
     if(!s)return '';
     if(s.category==='excluded')return 'Excluded from automated outreach: '+(s.exclusion||'not eligible');
-    if(s.category==='insufficient_history')return 'Not classified: '+(s.evidence||s.reason||'not enough verified referral history');
+    if(s.category==='insufficient_history')return 'No lead on record yet in Velocify or Power BI.';
     const d=s.days_since_referral??s.days, why=[];
     why.push(d+' days since the last verified referral ('+(s.last_referral||s.lastReferral)+')');
     const r30=s.referrals_30??s.referrals30, p90=s.referrals_prior_90??s.priorReferrals90;

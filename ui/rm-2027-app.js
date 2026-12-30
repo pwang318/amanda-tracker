@@ -234,7 +234,7 @@ const clean=v=>L.clean?L.clean(L.relabel(v)):L.relabel(v);
 
 /* ---------- worklist ---------- */
 
-const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'Critical relationship recovery',critical:'High-priority recovery',cooling:'Slowing down',promotion:'Closest to a tier promotion',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action',retry:'Another outreach attempt',react:'Reconnect outreach',nurture:'Nurture and reconnect'};
+const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'No lead in 90+ days',critical:'No lead in 60–89 days',cooling:'Slowing down',promotion:'Closest to a tier promotion',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action',retry:'Another outreach attempt',react:'Reconnect outreach',nurture:'Nurture and reconnect'};
 const labelOf=i=>GROUP_LABEL[i.react?'react':i.g]||GROUP_LABEL.other;
 const RETRY=/another purposeful outreach attempt|use the preferred communication channel|review previous attempts/i;
 const PORTFOLIO=/^portfolio|^missing growth plan/i;
@@ -505,7 +505,7 @@ function escClose(e){if(e.key==='Escape')closeDrawer();}
 function closeDrawer(){const d=document.getElementById('rm27Drawer');if(d)d.remove();document.removeEventListener('keydown',escClose);}
 
 /* ---------- Agent Directory ---------- */
-const DIR_SORTS=[['risk','Risk level'],['name','Agent name (A–Z)'],['name-desc','Agent name (Z–A)'],['last','Last name (A–Z)'],['last-desc','Last name (Z–A)'],['tier','Tier (Channel to C)'],['lp','Loan Partner (A–Z)'],['owner','Relationship owner (A–Z)']];
+const DIR_SORTS=[['risk','Quiet the longest'],['name','Agent name (A–Z)'],['name-desc','Agent name (Z–A)'],['last','Last name (A–Z)'],['last-desc','Last name (Z–A)'],['tier','Tier (Channel to C)'],['lp','Loan Partner (A–Z)'],['owner','Relationship owner (A–Z)']];
 const DIR_SORT_KEY='rm_relationship_directory_sort_v1';
 const validDirSort=v=>DIR_SORTS.some(([key])=>key===v)?v:'risk';
 function readDirSort(){try{return validDirSort(localStorage.getItem(DIR_SORT_KEY))}catch(e){return 'risk'}}
@@ -549,25 +549,29 @@ function relationshipStatusActions(s){
   return '<div class="muted sm">'+esc(reason)+'</div>'+(inactive?'<button type="button" class="btn ghost sm" data-reactivate-contact="'+esc(s.agent_name)+'">Reactivate relationship</button>':
     '<button type="button" class="lnk" data-edit-contact="'+esc(s.agent_name)+'">Review contact settings</button>');
 }
+let dirShown=25;
+// Short next steps for the directory; the full task wording stays on the task itself.
+const NEXT_SHORT={'Reach out and set a recovery plan':'Call and make a plan','Schedule another purposeful outreach attempt':'Try reaching them again','Arrange business planning':'Set up business planning'};
 function vDirectory(){
   if(!S.data.signals)return '<h2>Agent Directory</h2>'+unavailable('signals');
   const sig=S.data.signals, uniq=f=>[...new Set(sig.map(f))].sort();
   const rows=dirRows();
   return '<section class="hero slim"><div><h2>Agent Directory</h2></div></section><div class="filters noprint">'+
    '<input type="search" placeholder="Search agents" data-f="q" value="'+esc(F.q)+'" aria-label="Search agents">'+
-   '<select data-f="tier" aria-label="Tier">'+opt('','All tiers',F.tier)+uniq(s=>s.tier||'None').map(v=>opt(v,v,F.tier)).join('')+'</select>'+
-   '<select data-f="risk" aria-label="Relationship risk">'+opt('','All risk levels',F.risk)+Object.keys(Risk.CATEGORIES).map(k=>opt(k,Risk.CATEGORIES[k].label,F.risk)).join('')+'</select>'+
+   '<select data-f="risk" aria-label="Lead activity">'+opt('','Any lead activity',F.risk)+Object.keys(Risk.CATEGORIES).map(k=>opt(k,Risk.CATEGORIES[k].label,F.risk)).join('')+'</select>'+
    '<label>Sort by <select data-f="sort" aria-label="Sort agent directory">'+DIR_SORTS.map(([v,l])=>opt(v,l,F.sort)).join('')+'</select></label>'+
-   '<details class="more"'+(F.lp||F.owner||F.plan||F.cat||F.goal||F.active!=='current'?' open':'')+'><summary>More filters</summary><div class="filters">'+   '<select data-f="lp" aria-label="Loan Partner">'+opt('','All LPs',F.lp)+uniq(s=>s.lp||'None').map(v=>opt(v,v,F.lp)).join('')+'</select>'+
+   '<details class="more"'+(F.tier||F.lp||F.owner||F.plan||F.cat||F.goal||F.active!=='current'?' open':'')+'><summary>More filters</summary><div class="filters">'+
+   '<select data-f="tier" aria-label="Tier">'+opt('','All tiers',F.tier)+uniq(s=>s.tier||'None').map(v=>opt(v,v,F.tier)).join('')+'</select>'+
+   '<select data-f="lp" aria-label="Loan Partner">'+opt('','All LPs',F.lp)+uniq(s=>s.lp||'None').map(v=>opt(v,v,F.lp)).join('')+'</select>'+
    '<select data-f="owner" aria-label="Relationship owner">'+opt('','All RMs',F.owner)+uniq(s=>s.owner||'None').map(v=>opt(v,v,F.owner)).join('')+'</select>'+
    '<select data-f="plan" aria-label="Business planning">'+opt('','All planning statuses',F.plan)+PLAN_PICK.map(k=>opt(k,PLAN[k][0],F.plan)).join('')+'</select>'+
    '<select data-f="active" aria-label="Status">'+opt('current','Current roster',F.active)+opt('active','Active partners',F.active)+opt('inactive','Not currently active',F.active)+opt('all','Everything incl. archived',F.active)+'</select>'+
    '<select data-f="goal" aria-label="Tier goals">'+opt('','All goal statuses',F.goal)+opt('on','On track',F.goal)+opt('behind','Behind (any)',F.goal)+Object.keys(MISS_LABEL).map(k=>opt(k,'Behind: '+MISS_LABEL[k],F.goal)).join('')+'</select>'+
    '<select data-f="cat" aria-label="Partner category">'+opt('','All categories',F.cat)+uniq(s=>s.relationship_type||'realtor').map(v=>opt(v,v.replace(/_/g,' '),F.cat)).join('')+'</select></div></details></div>'+
-   '<p class="muted">'+rows.length+' agents</p><div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Agent</th><th>Tier</th><th>Relationship</th><th>Owner</th><th>Next action</th></tr></thead><tbody>'+
-   rows.slice(0,400).map(s=>{const p=S.planBy.get(s.agent_key),ps=p?p.status:'not_approached',n=S.nextBy.get(s.agent_key);
-     return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'—')+'</td><td><span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span>'+relationshipStatusActions(s)+'</td><td>'+esc(s.owner||'Unassigned')+'</td><td>'+(n?esc(L.relabel(n.title)):'—')+'</td></tr>';}).join('')+
-   '</tbody></table>'+(rows.length>400?'<p class="muted">Showing the first 400. Narrow the search to see more.</p>':'')+'</div>'+dataQualityCard()+tools('directory');
+   '<p class="muted dirCount">'+rows.length+' agent'+(rows.length===1?'':'s')+'</p><div class="card tw"><table><thead><tr><th>Agent</th><th>Tier</th><th>Last lead</th><th>Owner</th><th>Next step</th></tr></thead><tbody>'+
+   rows.slice(0,dirShown).map(s=>{const n=S.nextBy.get(s.agent_key),nt=n?L.relabel(n.title):'';
+     return '<tr class="click" data-agent="'+esc(s.agent_name)+'"><td><span class="who">'+avatar(s.display_name,s.tier)+'<b>'+esc(nm(s.display_name))+'</b></span>'+(s.do_not_contact?' <span class="chip">Do not contact</span>':'')+'</td><td>'+(tierPill(s.tier)||'')+'</td><td><span class="leadSt '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span>'+relationshipStatusActions(s)+'</td><td'+(s.owner===EMP?' class="mine"':'')+'>'+esc(s.owner||'Unassigned')+'</td><td'+(nt?'':' class="none"')+'>'+esc(NEXT_SHORT[nt]||nt)+'</td></tr>';}).join('')+
+   '</tbody></table></div>'+(rows.length>dirShown?'<button type="button" class="btn ghost dirMore" data-dirmore>Show more ('+(rows.length-dirShown)+' left)</button>':'')+dataQualityCard()+tools('directory');
 }
 
 /* ---------- Agent profile ---------- */
@@ -587,10 +591,10 @@ async function openProfile(name,openSection){
   const sec=(id,title,body)=>'<details data-sec="'+id+'"'+(openSection===id||(!openSection&&(id==='overview'||id==='contact'))?' open':'')+'><summary>'+esc(title)+'</summary>'+body+'</details>';
   const dl=pairs=>'<dl class="kv">'+pairs.filter(x=>x).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+v+'</dd>').join('')+'</dl>';
   const body='<div class="qa noprint">'+[['logact','Log activity'],['outreach','Log outreach'],['meeting','Schedule meeting'],['planning','Business planning'],['personal','Personal touchpoint'],['commitment','Add commitment'],['concern','Flag concern'],['feedback','Capture feedback']].map(([k,l])=>'<button data-qa="'+k+'" data-name="'+esc(s.agent_name)+'">'+l+'</button>').join('')+'</div>'+
-   (s.category==='excluded'?'<section><b>Relationship status · Excluded</b>'+relationshipStatusActions(s)+'</section>':'')+
+   (s.category==='excluded'?'<section><b>Not being tracked</b>'+relationshipStatusActions(s)+'</section>':'')+
    (s.do_not_contact?'<section><p class="err"><b>Do not contact.</b> '+esc(prof.outreach_suppressed_reason||'Outreach is suppressed for this agent.')+'</p></section>':'')+
    sec('contact','Contact',dl([['Phone',prof.phone?'<a href="tel:'+esc(String(prof.phone).replace(/[^0-9+]/g,''))+'">'+esc(prof.phone)+'</a>':'<span class="muted">Not on file</span>'],['Email',prof.email?'<a href="mailto:'+esc(prof.email)+'">'+esc(prof.email)+'</a>':'<span class="muted">Not on file</span>'],['Brokerage',esc(prof.brokerage||'—')],['Address',prof.address?esc(prof.address):'<span class="muted">Not on file</span>']])+'<p><button class="lnk" data-edit-contact="'+esc(s.agent_name)+'">Edit contact details</button></p>')+
-   sec('overview','Relationship overview',dl([['Relationship risk','<span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span> '+esc(s.category==='excluded'?s.exclusion:Risk.explain(s))],['Active partner',s.active_partner?'Yes':'No'],['Last verified referral',s.last_referral?esc(fmtD(s.last_referral))+' ('+s.days_since_referral+' days)':'None verified'],['Last closing (Power BI)',esc(fmtD(s.latest_close))],['Last meaningful conversation',esc(fmtD(prof.last_meaningful_contact_date))],['Relationship owner',esc(s.owner||'Unassigned')],['Assigned LP',esc(s.lp||'—')],['Category',esc((s.relationship_type||'realtor').replace(/_/g,' '))],['Documented reason for slowdown',esc(prof.reduced_activity_reason||'Not documented yet')]]))+
+   sec('overview','Relationship overview',dl([['Lead activity','<span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span> '+esc(s.category==='excluded'?s.exclusion:Risk.explain(s))],['Active partner',s.active_partner?'Yes':'No'],['Last verified referral',s.last_referral?esc(fmtD(s.last_referral))+' ('+s.days_since_referral+' days)':'None verified'],['Last closing (Power BI)',esc(fmtD(s.latest_close))],['Last meaningful conversation',esc(fmtD(prof.last_meaningful_contact_date))],['Relationship owner',esc(s.owner||'Unassigned')],['Assigned LP',esc(s.lp||'—')],['Category',esc((s.relationship_type||'realtor').replace(/_/g,' '))],['Documented reason for slowdown',esc(prof.reduced_activity_reason||'Not documented yet')]]))+
    sec('planning','Business planning',planForm(s,plan))+
    sec('goals','Goals and loan partner',goalSection(s)+lpProfileForm(s))+
    sec('production','Production and trends',dl([['Tier (Power BI)',esc(s.tier||'—')],['Closings past year',esc(prof.closes_past_year??'—')],['Leads past year',esc(prof.total_leads_past_year??'—')]])+
@@ -759,8 +763,8 @@ function vRetention(){
   const opps=plans.filter(p=>p.growth_opportunities).map(p=>[p.agent_key,p.growth_opportunities]).concat((S.data.outreach||[]).filter(o=>o.outcome==='Growth opportunity identified').map(o=>[o.agent_key,o.learned||'Growth opportunity identified']));
   return '<section class="hero slim"><div><h2>Retention & Growth</h2></div>'+scopeToggle()+'</section>'+
    '<div class="card" style="margin-top:14px"><h3>Recovery progress</h3><div class="prio">'+statusCounts+'</div>'+(S.err.cases?unavailable('cases'):'')+
-   '<h3 style="margin-top:10px">Critical relationship recovery · 90+ days <span class="muted" style="font-weight:400">— Director visibility, weekly internal review</span></h3>'+(em.length?'<div class="tw"><table>'+head+'<tbody>'+caseRows(em)+'</tbody></table></div>':'<p class="muted">None.</p>')+
-   '<h3 style="margin-top:14px">High-priority recovery · 60–89 days</h3>'+(cr.length?'<div class="tw"><table>'+head+'<tbody>'+caseRows(cr)+'</tbody></table></div>':'<p class="muted">None.</p>')+'</div>'+
+   '<h3 style="margin-top:10px">No lead in 90+ days <span class="muted" style="font-weight:400">— Director visibility, weekly internal review</span></h3>'+(em.length?'<div class="tw"><table>'+head+'<tbody>'+caseRows(em)+'</tbody></table></div>':'<p class="muted">None.</p>')+
+   '<h3 style="margin-top:14px">No lead in 60–89 days</h3>'+(cr.length?'<div class="tw"><table>'+head+'<tbody>'+caseRows(cr)+'</tbody></table></div>':'<p class="muted">None.</p>')+'</div>'+
    '<details class="card"><summary>Early warning and needs attention ('+ew.length+')</summary>'+(ew.length?ew.map(s=>'<p><a href="#" data-agent="'+esc(s.agent_name)+'">'+esc(nm(s.display_name))+'</a> <span class="chip '+s.category+'">'+esc(Risk.CATEGORIES[s.category].label)+'</span><br><span class="muted">'+esc(Risk.explain(s))+'</span></p>').join(''):'<p class="muted">None.</p>')+'</details>'+
    '<div class="card"><h3>2027 business planning</h3><div class="grid5">'+
      [['plan:completed',done,'Agents completed (unique)'],['plan:invited',inv,'Invited / awaiting response'],['plan:scheduled',sch,'Meetings scheduled'],['',eligible.length?Math.round(done/eligible.length*100)+'%':'—','Completion rate (of '+eligible.length+' eligible)'],['',approached?Math.round(done/approached*100)+'%':'—','Conversion (completed ÷ approached)']].map(([d,n,l])=>'<div class="tile"'+(d?' role="button" tabindex="0" data-drill="'+d+'"':'')+'><b>'+n+'</b><span>'+esc(l)+'</span></div>').join('')+
@@ -1149,7 +1153,7 @@ function vScorecard(){
     st('New relationships: new Realtor meetings',newMeet,meetGoal,'New Realtor meetings logged this month. Goal: '+(dg.new_meetings??1)+' per business day.')+
     st('New relationships: onboarding',onboarding,null,'New partners met in the last 90 days who have not referred yet.')+
     st('New relationships: 2027 plans completed',plansMonth,null,'Business planning meetings completed this month.');
-  const band=b=>{const n=S.data.signals?scoped().filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
+  const band=b=>{const n=S.data.signals?scoped().filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span></div>';};
   return '<section class="hero slim"><div><h2>Scorecard</h2><p class="sub">Official team scorecard · approved weights · '+esc(goalNote)+'</p></div>'+scopeToggle()+'</section>'+
    '<div class="card"><div class="scorehead"><div class="scorebig">'+score+'</div><p class="muted">Tier growth 50 (Channel 15 · A/Channel 15 · B 20) · active agent-to-lead ratio 30 · active agent count 20.</p></div>'+
    '<div class="tw"><table class="score"><thead><tr><th>Category</th><th>Actual</th><th>Goal</th><th>Remaining</th><th>Achieved</th><th>Weight</th><th>Points</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+(S.err.tierPortfolio?unavailable('tierPortfolio'):'')+'</div>'+
@@ -1216,11 +1220,11 @@ function metricTiles(){
 }
 /* --- Relationship Portfolio --- */
 function vPortfolio(){
-  const sig=scoped(),band=b=>{const n=S.data.signals?sig.filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
+  const sig=scoped(),band=b=>{const n=S.data.signals?sig.filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">—</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span></div>';};
   const ret=vRetention(),retBody=ret.slice(ret.indexOf('</section>')+10);
   const dir=vDirectory(),dirBody=dir.includes('</section>')?dir.slice(dir.indexOf('</section>')+10):dir;
   return '<section class="hero slim"><div><h2>Realtor Relationships</h2></div>'+scopeToggle()+'</section>'+
-   '<div class="card portfolio-overview"><h3 class="sec">Portfolio overview</h3>'+metricTiles()+'<h3 class="sec risk-heading">Relationship health</h3><div class="grid4">'+['needs_attention','critical','emergency','early_warning'].map(band).join('')+'</div></div>'+
+   '<div class="card portfolio-overview"><h3 class="sec">Portfolio overview</h3>'+metricTiles()+'<h3 class="sec risk-heading">Last lead from each agent</h3><div class="grid4">'+['needs_attention','critical','emergency','early_warning'].map(band).join('')+'</div></div>'+
    '<div class="rm27-relationship-tools">'+(S.scope==='team'||!window.RM27Reconnect?'':window.RM27Reconnect.html())+(window.RM27Contacts?window.RM27Contacts.html():'')+'</div>'+
    '<div class="directory-heading"><h3 class="sec">Agent directory</h3></div><div id="rm27DirBody">'+dirBody+'</div>'+
    '<details class="card"'+(S.portOpen==='retention'?' open':'')+' data-psec="retention"><summary>Retention and recovery</summary>'+retBody+'</details>'+
@@ -1257,6 +1261,7 @@ async function onClick(e){
     await renderDir();
     return;
   }
+  if(t.closest('[data-dirmore]')){e.preventDefault();dirShown+=50;return renderDir();}
   const edit=t.closest('[data-edit-contact]');
   if(edit&&edit.closest('.rm27')){
     const name=edit.dataset.editContact;
@@ -1293,13 +1298,13 @@ async function onClick(e){
 }
 document.addEventListener('change',async e=>{
   const t=e.target;if(!t.closest||!t.closest('.rm27'))return;
-  if(t.matches('[data-f]')&&t.closest('.filters')){if(t.dataset.f==='sort'){F.sort=validDirSort(t.value);try{localStorage.setItem(DIR_SORT_KEY,F.sort)}catch(e){}}else F[t.dataset.f]=t.value;return renderDir();}
+  if(t.matches('[data-f]')&&t.closest('.filters')){if(t.dataset.f==='sort'){F.sort=validDirSort(t.value);try{localStorage.setItem(DIR_SORT_KEY,F.sort)}catch(e){}}else F[t.dataset.f]=t.value;dirShown=25;return renderDir();}
   if(t.matches('[data-gmonth]')){S.goalMonth=t.value;return render('goals');}
   if(t.matches('[data-gscope]')){S.goalScope=t.value;return render('goals');}
   if(t.matches('[data-month]')){S.month=t.value?t.value+'-01':null;return render('reporting');}
   if(t.matches('[data-resched]')){try{await rpc('rm2027_update_action',{p:{id:t.dataset.resched,status:'open',due_date:t.value,by:EMP}});toast_('Due date updated','success');await load(true);rerender();}catch(err){toast_('Not saved: '+err.message,'error');}}
 });
-let qTimer;document.addEventListener('input',e=>{const t=e.target;if(t.matches&&t.matches('.filters [data-f="q"]')){clearTimeout(qTimer);qTimer=setTimeout(()=>{F.q=t.value;renderDir().then(()=>{const i=document.querySelector('.filters [data-f="q"]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}});},250);}});
+let qTimer;document.addEventListener('input',e=>{const t=e.target;if(t.matches&&t.matches('.filters [data-f="q"]')){clearTimeout(qTimer);qTimer=setTimeout(()=>{F.q=t.value;dirShown=25;renderDir().then(()=>{const i=document.querySelector('.filters [data-f="q"]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}});},250);}});
 document.addEventListener('submit',async e=>{
   const f=e.target;if(!f.closest||!f.closest('.rm27'))return;
   const btn=f.querySelector('button[type=submit]');
