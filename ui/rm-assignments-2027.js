@@ -80,7 +80,7 @@ function resolve(o,ev,today){
 }
 
 /* ---- consolidation ---- */
-const RANK=['emergency','overdue','followup','campaign','critical','reconnect','cooling','nurture','meeting','planning','personal','development','operational','prospecting','other','retry','weekly','promotion'];
+const RANK=['emergency','overdue','followup','campaign','hello','critical','reconnect','cooling','touch','nurture','meeting','planning','personal','development','operational','prospecting','other','retry','weekly','promotion'];
 // Paperwork that rides along never becomes the reason for the contact.
 const rank=o=>{if(o.attach&&o.g==='operational')return 40;const n=RANK.indexOf(o.react?'reconnect':o.g);return n<0?RANK.length:n;};
 /* items: [{g,agent,key,objective,due,need,at,attach,far,next…}]; ctx: {today,owner,signal(key),evidence,first(name)}

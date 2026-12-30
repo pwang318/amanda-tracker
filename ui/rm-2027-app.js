@@ -234,7 +234,7 @@ const clean=v=>L.clean?L.clean(L.relabel(v)):L.relabel(v);
 
 /* ---------- worklist ---------- */
 
-const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'No lead in 90+ days',critical:'No lead in 60–89 days',cooling:'Slowing down',promotion:'Closest to a tier promotion',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action',retry:'Another outreach attempt',react:'Reconnect outreach',nurture:'Nurture and reconnect'};
+const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'No lead in 90+ days',critical:'No lead in 60–89 days',cooling:'Slowing down',promotion:'Closest to a tier promotion',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action',retry:'Another outreach attempt',react:'Reconnect outreach',nurture:'Nurture and reconnect',hello:'New agents to meet',touch:'Check in and keep in touch'};
 const labelOf=i=>GROUP_LABEL[i.react?'react':i.g]||GROUP_LABEL.other;
 const RETRY=/another purposeful outreach attempt|use the preferred communication channel|review previous attempts/i;
 const PORTFOLIO=/^portfolio|^missing growth plan/i;
@@ -251,8 +251,8 @@ function objectives(owner,through){
   const logBy=new Map((S.data.outreach||[]).map(o=>[String(o.activity_id),o]));
   S.openActions.forEach(a=>{
     if(owner&&a.owner!==owner)return;
-    const s=S.byKey.get(a.agent_key), c=S.caseBy.get(key(a.agent_name)), retry=RETRY.test(a.title||''), review=a.action_type==='case_review',nurture=a.action_type==='nurture_touch';
-    const g=retry?'retry':nurture?'nurture':a.kind==='commitment'?(a.due_date<t?'overdue':'followup'):review&&c&&c.severity==='emergency'?'emergency':review&&c&&c.severity==='critical'?'critical':a.kind==='meeting'||a.kind==='introduction'?'meeting':a.kind==='planning'?'planning':a.action_type==='personal_touch'?'personal':'development';
+    const s=S.byKey.get(a.agent_key), c=S.caseBy.get(key(a.agent_name)), retry=RETRY.test(a.title||''), review=a.action_type==='case_review',nurture=a.action_type==='nurture_touch',soft=/^say hello/i.test(a.title||'')?'hello':/^check in/i.test(a.title||'')?'touch':'nurture';
+    const g=retry?'retry':nurture?soft:a.kind==='commitment'?(a.due_date<t?'overdue':'followup'):review&&c&&c.severity==='emergency'?'emergency':review&&c&&c.severity==='critical'?'critical':a.kind==='meeting'||a.kind==='introduction'?'meeting':a.kind==='planning'?'planning':a.action_type==='personal_touch'?'personal':'development';
     items.push({g,agent:a.agent_name,key:a.agent_key,tier:s&&s.tier,reason:review?caseText(c,s):a.kind==='director_request'?'Director request':GROUP_LABEL[g],
       objective:retry?'Another outreach attempt':review?'Set a recovery plan':a.title,detail:review?(s&&s.last_referral?'Last referral '+fmtD(s.last_referral):''):a.detail,owner:a.owner,due:a.due_date,status:a.status,action:a,
       need:review?'recovery':retry||nurture?'contact':a.kind==='meeting'||a.kind==='planning'?'meeting':'explicit',meetingType:a.kind==='planning'?/business planning/i:null,at:at(a.created_at),auto:review,planSaved:!!(c&&String(c.strategy||'').trim()),same:review?'risk':'',
@@ -551,7 +551,7 @@ function relationshipStatusActions(s){
 }
 let dirShown=25;
 // Short next steps for the directory; the full task wording stays on the task itself.
-const NEXT_SHORT={'Reach out and set a recovery plan':'Call and make a plan','Schedule another purposeful outreach attempt':'Try reaching them again','Arrange business planning':'Set up business planning'};
+const NEXT_SHORT={'Reach out and set a recovery plan':'Call and make a plan','Schedule another purposeful outreach attempt':'Try reaching them again','Arrange business planning':'Set up business planning','Say hello and get to know them':'Say hello','Check in and keep in touch':'Check in'};
 function vDirectory(){
   if(!S.data.signals)return '<h2>Agent Directory</h2>'+unavailable('signals');
   const sig=S.data.signals, uniq=f=>[...new Set(sig.map(f))].sort();
@@ -983,7 +983,7 @@ function openFeedback(name,src){openDrawer((src==='pulse'?'Quarterly pulse · ':
 /* ---------- Four primary sections: Today's Work · Scorecard · Monthly Goals · Relationship Portfolio ---------- */
 const TODAY_SECTIONS=[
   {id:'commit',label:'Must Do',groups:['transaction','overdue','campaign','meeting','operational']},
-  {id:'outreach',label:'Relationship Outreach',groups:['emergency','critical','cooling','nurture','promotion','planning','development','personal','prospecting','other']},
+  {id:'outreach',label:'Relationship Outreach',groups:['hello','emergency','critical','cooling','touch','nurture','promotion','planning','development','personal','prospecting','other']},
   {id:'followup',label:'Follow-ups',groups:['followup','retry']}];
 function portfolioRows(scope){const rows=S.data.tierPortfolio||[];return (scope||S.goalScope||'team')==='team'?rows:rows.filter(r=>r.owner===(scope||S.goalScope));}
 function pipeMap(){const m=new Map();((S.data.pipeline||{}).agents||[]).forEach(a=>m.set(a.agent_key,a));return m;}
