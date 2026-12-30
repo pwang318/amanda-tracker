@@ -417,15 +417,15 @@ async function vActivity(){
   let goalCold=0,goalMin=0,goalsKnown=true;
   // Use the same approved availability and holiday calendar as Today, including partial days.
   if(window.RM2027&&window.RM2027.state&&!window.RM2027.state.loaded)await window.RM2027.load();
-  for(let d=A.from;d<=A.to;d=addDays(d,1)){const f=window.RM2027?.availability?.(d);if(f==null){goalsKnown=false;break;}goalCold+=Math.ceil(25*f);goalMin+=Math.round(60*f);}
-  const target=n=>goalsKnown?' / '+n:'';
+  for(let d=A.from;d<=A.to;d=addDays(d,1)){const f=window.RM2027?.availability?.(d);if(f==null){goalsKnown=false;break;}if(d>='2027-01-05'){goalCold+=Math.ceil(25*f);goalMin+=Math.round(60*f);}}
+  const target=n=>goalsKnown&&n?' / '+n:'',goalSub=!goalsKnown?'Goal unavailable':goalCold?'Adjusted working-day goal':'No goal for these dates';
   return '<section class="hero slim"><div><h2>Activity History</h2><p class="sub">Recorded work for the selected dates.</p></div></section>'+
    '<div class="card"><div class="filters act-filters"><button class="btn ghost sm" data-actday="-1" aria-label="Previous day">‹</button><label>From <input type="date" data-actf="from" value="'+A.from+'" max="'+t+'"></label><label>To <input type="date" data-actf="to" value="'+A.to+'" max="'+t+'"></label><button class="btn ghost sm" data-actday="1" aria-label="Next day"'+(A.to>=t?' disabled':'')+'>›</button><button class="btn ghost sm" data-actday="0">Today</button></div></div>'+
    '<section class="card"><h3>Amanda’s logged activity ('+log.mine.length+')</h3>'+(historyRows(log.mine)||'<p>No activity attributed to Amanda for these dates.</p>')+'</section>'+
    (log.unassigned.length?'<details class="card"><summary>We can’t tell who logged these ('+log.unassigned.length+')</summary>'+historyRows(log.unassigned)+'</details>':'')+
    '<div class="card activity-summary"><h3 class="sec">Contact results</h3><div class="grid4">'+tile(c.live,'Live conversations','','live')+tile(c.voicemail,'Voicemails','','voicemail')+tile(c.attempt,'No answer / text only','','attempt')+tile(c.live+c.voicemail+c.attempt,'Total call attempts','live + voicemail + no answer','calls')+'</div><div data-acttilelist></div>'+
    '</div><details class="card"'+(c.mtgDone||c.mtgSched?' open':'')+'><summary>Work completed and prospecting</summary><div class="grid4">'+tile(c.newRealtor,'New Realtor outreach','','newRealtor')+tile(c.react,'Reactivation outreach','','react')+tile(c.txn,'Transaction outreach','','txn')+tile(c.follow,'Follow-ups completed','','follow')+tile(c.mtgSched,'Meetings scheduled','','mtgSched')+tile(c.mtgDone,'Meetings completed','','mtgDone')+
-     tile(c.cold+target(goalCold),'Cold-call attempts',goalsKnown?'Adjusted working-day goal':'Goal unavailable','cold')+tile(pm==null?'—':pm+target(goalMin),'Prospecting minutes',goalsKnown?'Adjusted working-day goal':'Goal unavailable')+'</div><div data-acttilelist></div></details>'+
+     tile(c.cold+target(goalCold),'Cold-call attempts',goalSub,'cold')+tile(pm==null?'—':pm+target(goalMin),'Prospecting minutes',goalSub)+'</div><div data-acttilelist></div></details>'+
    (commits!=null?'<p class="muted sm">Outstanding commitments right now: <b>'+commits+'</b> <button class="lnk" data-go27="today">Open Today\'s Work</button></p>':'');
 }
 
