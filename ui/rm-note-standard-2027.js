@@ -37,6 +37,7 @@ function check(r,day){
   const now=day||today(),did=String(r.act_date||now).slice(0,10);if((did<now?did:now)<FROM)return null;
   const type=String(r.act_type||''),raw=String(r.notes||''),out=String(r.outcome||'');
   if(coldMiss(type,out))return null;
+  if(/^no update needed$/i.test(out))return count(words(raw))+(words(raw)?1:0)>=2?null:'Say why no update is needed, like “already closed” or “Dave Summers file.”';
   if(EXEMPT.test(type)||/\[TXN_TRIGGER\]|^\s*✉️ Year-end/.test(raw)||/non-call|^updated$|^pending$|cancel|no.?show/i.test(out)||/\[RM_OWNER:Nyny\]/.test(raw)&&!/\[RM_ATTENDEES:[^\]]*Amanda/.test(raw))return null;
   const attempt=ATTEMPT.test(out);if(GREETING.test(type)&&(attempt||/sent|deliver|complete/i.test(out)))return null;
   return message(parts(raw,{attempt,follow:r.follow_up_date,hasNext:r.hasNext||/no further contact/i.test(out)}),attempt)||null;

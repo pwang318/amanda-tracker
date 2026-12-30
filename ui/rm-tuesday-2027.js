@@ -214,7 +214,7 @@ function after(){VM=null;try{if(typeof root.v350RefreshBoard==='function')root.v
 
 /* ---------- Today's Work card ---------- */
 const CLASSES=[['CALL_REQUIRED','Call required'],['FSBO','FSBO'],['NEW_BUILD','New build / builder'],['NO_LISTING_AGENT','No listing agent'],['CONTACT_ISSUE','Contact issue'],['NOT_MOVING_FORWARD','Not moving forward']];
-const OUTCOMES=['Reached / talked','Left voicemail + text sent','No answer + text sent','Follow-up needed'];
+const OUTCOMES=['Reached / talked','Left voicemail + text sent','No answer + text sent','No update needed','Follow-up needed'];
 const KINDS=['File remains on track','Processing status','Underwriting / conditions','Appraisal status','CTC / closing status'];
 const SORTS=[['close-asc','Closing date (earliest first)'],['close-desc','Closing date (latest first)'],['agent-asc','Listing agent (A–Z)'],['agent-desc','Listing agent (Z–A)'],['borrower-asc','Borrower (A–Z)'],['lp-asc','LP (A–Z)']];
 const SORT_KEY='rm_tuesday_sort_v1';
