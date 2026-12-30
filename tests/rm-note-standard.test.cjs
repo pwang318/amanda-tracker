@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),N=require('../ui/rm-note-standard-2027.js'),D='2027-01-04';
+const assert=require('node:assert/strict'),N=require('../ui/rm-note-standard-2027.js'),D='2027-01-05';
 const u=(notes,o={})=>N.check({act_type:'Listing Agent Update',outcome:'Reached / talked',notes:'[TUESDAY_LISTING][TXN_CLIENT:Mitchell, Shelly R]'+' '+notes+'[RM_OWNER:Amanda][RM_ATTENDEES:Amanda]',...o},D);
 // The notes from December 30 that Nyny could not use.
 for(const n of ['Sent to Don Grey','TT- sent update','LM and texted- sent update',"TT- need to get an appraisal, can't do waiver, touched base",'CTC- SC file'])assert.ok(u(n),n);
@@ -24,9 +24,9 @@ assert.ok(k('Cold Calls','Positive','☎️ TT- she is open to meeting'));
 assert.equal(k('Cold Calls','Left voicemail','☎️📱 Left Sam a message about our January realtor class and texted my number. Next, I will call him.',{follow_up_date:'2027-01-08'}),null);
 assert.ok(k('Holiday Outreach','Positive','TT all good'));assert.equal(k('Holiday Outreach','Left voicemail','Happy New Year text'),null);assert.equal(k('Agent Appreciation','Completed','Sent cookies'),null);
 assert.ok(k('Break Breads','Positive','Face Time completed.'));assert.ok(k('New Realtor Meeting','Meeting Held','✅ New Realtor Meeting quick checklist complete: format ✓ · Top 3 ✓ · pain point ✓ · Standards of Service ✓ · contact info ✓ · opportunity ask ✓\n\ngood'));
-assert.ok(k('Follow-up','Talked','TT',{act_date:'2026-12-29'}),'a new entry for an earlier day is covered');assert.equal(k('Follow-up','Talked','TT',{created_at:'2026-12-30T17:41:03.12'}),null,'saved before the rule');assert.ok(k('Follow-up','Talked','TT',{created_at:'2026-12-30T19:41:03.12'}));
+assert.ok(k('Follow-up','Talked','TT',{act_date:'2027-01-04'}),'a new entry for an earlier day is covered');assert.equal(k('Follow-up','Talked','TT',{created_at:'2026-12-30T17:41:03.12'}),null,'saved before the rule');assert.ok(k('Follow-up','Talked','TT',{created_at:'2027-01-05T14:41:03.12'}));
 // Not covered: entries saved before the rule, imports, contact changes and Nyny’s own entries.
-assert.equal(N.check({act_type:'Listing Agent Update',outcome:'Reached / talked',notes:'TT'},'2026-12-29'),null);
+assert.equal(N.check({act_type:'Listing Agent Update',outcome:'Reached / talked',notes:'TT'},'2027-01-04'),null);
 for(const r of [{act_type:'Transaction Snapshot',notes:''},{act_type:'New Contract',outcome:'Pending',notes:'[TXN_TRIGGER]'},{act_type:'Transaction Contact Override',outcome:'Updated',notes:'x'},{act_type:'Agent Talk-to',outcome:'Talked',notes:'[RM_OWNER:Nyny] Spoke today'}])assert.equal(N.check(r,D),null);
 assert.equal(N.plain('TT- sent update'),'Talked to them: sent update');assert.equal(N.plain('LM and texted'),'Left a message and texted');assert.equal(N.plain('TT with Dana'),'Talked with Dana');
 console.log('note standard ok');

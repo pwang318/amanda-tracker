@@ -1,9 +1,9 @@
-/* Notes that explain themselves (Nyny, Dec 30 2026). From the afternoon of December 30, 2026 a logged conversation or attempt has to say
+/* Notes that explain themselves (Nyny, Dec 30 2026). From January 5, 2027 a logged conversation or attempt has to say
  * what is going on, what happens next and when, so anyone can pick up the account without asking Amanda for an update.
  * check() is the one rule. Every save path calls it, and the checklist under each note box shows the same answer while she types. */
 (function(root){
 'use strict';
-const FROM='2026-12-30',SINCE='2026-12-30T18:50'; // UTC, the way the database saves it: anything logged before this is never sent back for a better note
+const FROM='2027-01-05',SINCE='2027-01-05T05:00'; // UTC, the way the database saves it: anything logged before this is never sent back for a better note
 // Records the tracker writes itself, plus the one-tap buddy buttons.
 const EXEMPT=/snapshot|classification|override|^new contract$|^clear to close$|buddy|new build client|missing contact|ownership|sync|power bi/i;
 // A greeting that was only sent or left as a message needs no story. If the agent talked back, it is a conversation like any other.
