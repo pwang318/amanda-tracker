@@ -47,13 +47,18 @@ function tidyNote(value){
   .replace(/^RM assignment:[^.|]*[.|]\s*/i,'').replace(/\s*\|\s*Assignment reason:[\s\S]*$/i,'').replace(/\s+\|\s+/g,'\n').replace(/^[^\p{L}\p{N}"'(]+/u,'')
   .replace(/^TT\b\s*-?\s*/i,'Talked to them: ').replace(/^LM\b/i,'Left a message').trim();
 }
+// The saved next step, in plain sentences. Older reviews keep it as a list with a suggested review date, which is left out here.
+function nextStep(x){
+ const s=reviewSections('',clean(x.recommendation||''));
+ return (s.actions||[s.next]).slice(0,3).join(' ').replace(/\s*\n\s*/g,' ').trim();
+}
 function currentNote(events){
  const all=visible(events||[],'All','').filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''))&&tidyNote(x.summary)&&!/^duplicate\b/i.test(tidyNote(x.summary)));
  const real=all.filter(x=>!/holiday outreach|email outreach/i.test(x.type||''));
  const top=!real.length||(all[0]&&(Date.parse(all[0].date)-Date.parse(real[0].date))/864e5>45)?all:real;
  if(!top.length)return null;
  const x=top.filter(y=>y.date===top[0].date).sort((a,b)=>tidyNote(b.summary).length-tidyNote(a.summary).length)[0];
- return {date:x.date,role:x.role||'Team',text:tidyNote(x.summary)};
+ return {date:x.date,role:x.role||'Team',text:tidyNote(x.summary),next:nextStep(x)};
 }
 // Saved profile text: undated facts always show; a dated paragraph moves to "Earlier notes" once it is two weeks old.
 function splitBackground(text,today){
@@ -71,11 +76,12 @@ function renderStanding(host,events,profile){
  let note=currentNote(events);const bg=splitBackground(profile?.personal_notes,today),wasOpen=!!host.querySelector('details')?.open;
  // An update written on the profile is the fuller version until a newer note arrives.
  const own=bg.now.findIndex(x=>/^\d{4}-\d{2}-\d{2} update:/.test(x));
- if(own>=0){const t=bg.now[own],d=t.slice(0,10);if(!note||d>=note.date)note={date:d,text:t.slice(18).trim()};bg.now.splice(own,1)}
+ if(own>=0){const t=bg.now[own],d=t.slice(0,10);if(!note||d>=note.date)note={date:d,text:t.slice(18).trim(),next:note&&note.date===d?note.next:''};bg.now.splice(own,1)}
  host.replaceChildren();
  const head=t=>{const x=node('div',t);x.style.cssText='font-size:13px;font-weight:700;color:#4E3D8A;margin:0 0 3px';return x};
  const body=t=>{const x=node('div',t);x.style.cssText='font-size:13px;color:var(--text-1);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:8px';return x};
  if(note)host.append(head('Where things stand · '+humanDate(note.date)),body(formatNoteDates(note.text,note.date)));
+ if(note&&note.next)host.append(head('What happens next'),body(formatNoteDates(note.next,note.date)));
  const p=profile||{},n=(v,w)=>v+' '+w+(+v===1?'':'s');
  if(p.powerbi_last_seen_at&&p.total_leads_past_year!=null)host.append(body('Past 12 months: '+n(p.total_leads_past_year,'lead')+', '+n(p.closes_past_year||0,'closing')+(p.latest_lead_date?' · last lead '+humanDate(p.latest_lead_date):'')+' · Power BI '+humanDate(p.powerbi_last_seen_at)));
  const keep=bg.now.filter(x=>!note||!x.includes(note.text));
