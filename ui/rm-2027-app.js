@@ -158,32 +158,18 @@ function freshLine(){return '<p class="fresh noprint"><button class="btn ghost s
 /* ---------- shell ---------- */
 let current='today';
 function buildShell(){
-  if(document.getElementById('rm27Nav'))return;
-  document.body.classList.add('rm27-on');
-  const nav=document.createElement('nav');nav.id='rm27Nav';nav.setAttribute('aria-label','RM Tracker');
-  nav.innerHTML=TABS.map(([k,l])=>'<button type="button" data-rm27tab="'+k+'">'+esc(l)+(k==='today'?'<span class="rm27-count" id="rm27DailyCount" hidden></span>':'')+'</button>').join('');
-  const crumb=document.createElement('div');crumb.id='rm27Crumb';
-  const anchor=document.querySelector('.tabs')||document.querySelector('.header');
-  anchor.parentNode.insertBefore(nav,anchor.nextSibling);nav.parentNode.insertBefore(crumb,nav.nextSibling);
-  // Always-visible actions: log activity, add an agent, prospecting.
-  const quick=document.createElement('div');quick.id='rm27Quick';
-  quick.innerHTML='<button type="button" class="primary" data-quick="log">+ Log activity</button><button type="button" data-quick="add">+ Add agent</button><button type="button" data-quick="prospect">Prospecting</button>';
-  nav.parentNode.insertBefore(quick,crumb);
+  // The header, menu and section frames are in index.html, so nothing older is ever drawn first.
+  const nav=document.getElementById('rm27Nav'),quick=document.getElementById('rm27Quick'),crumb=document.getElementById('rm27Crumb');if(nav.dataset.ready)return;nav.dataset.ready='1';
   quick.addEventListener('click',e=>{const b=e.target.closest('[data-quick]');if(!b)return;closeDrawer();
     if(b.dataset.quick==='log')return window.switchTab('log');
     if(b.dataset.quick==='prospect')return window.switchTab('pipeline');
     if(typeof window.openAddAgentModal==='function')window.openAddAgentModal();else window.switchTab('contacts');});
-  const first=document.getElementById('view-scorecard');
-  TABS.forEach(([k])=>{const v=document.createElement('div');v.className='view';v.id='view-'+VIEW(k);v.innerHTML='<div class="rm27"><p class="muted">Loading…</p></div>';first.parentNode.insertBefore(v,first);});
   nav.addEventListener('click',e=>{const b=e.target.closest('[data-rm27tab]');if(b)go(b.dataset.rm27tab);});
   crumb.addEventListener('click',e=>{if(e.target.closest('[data-back]'))go(LEGACY_PARENT[document.body.getAttribute('data-rm-tab')]||'home');});
   const orig=window.switchTab;
   window.switchTab=function(name){const r=orig.apply(this,arguments);try{syncNav(document.body.getAttribute('data-rm-tab')||name);}catch(e){}return r;};
   document.addEventListener('click',onClick);
   document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target?.matches?.('.rm27 [role=button][data-drill]')){e.preventDefault();e.target.click();}});
-  // Keep the protected Director Hub entry (PIN-gated) reachable: move it from the hidden legacy nav into this bar.
-  const adopt=()=>{const d=document.getElementById('directorHubNav');if(d&&d.parentNode!==nav){d.style.cssText='';d.className='rm27-dh';nav.appendChild(d);}return !!d;};
-  if(!adopt()){let n=0;const t=setInterval(()=>{if(adopt()||++n>60)clearInterval(t);},500);}
 }
 const MOVED_TO={week:'today',pipeline:'today',newagents:'today',tuesday:'today',followups:'today',contacts:'portfolio',reconnect:'portfolio',feed:'activity',network:'activity'};
 function syncNav(name){
@@ -243,12 +229,11 @@ const ICON={
 const TIER_TONE={Channel:'ch',A:'a',B:'b',C:'c'};
 function avatar(name,tier){const n=nm(name).replace(/[^A-Za-z '-]/g,'').trim().split(/\s+/);const ini=((n[0]||'?')[0]+(n.length>1?n[n.length-1][0]:'')).toUpperCase();return '<span class="av av-'+(TIER_TONE[tier]||'x')+'" aria-hidden="true">'+esc(ini)+'</span>';}
 function tierPill(t){return t?'<span class="tier tier-'+(TIER_TONE[t]||'x')+'">'+esc(t)+'</span>':'';}
-function greeting(){const h=Number(new Date().toLocaleString('en-US',{hour:'numeric',hour12:false,timeZone:'America/New_York'}));return h<12?'Good morning':h<17?'Good afternoon':'Good evening';}
+
 const clean=v=>L.clean?L.clean(L.relabel(v)):L.relabel(v);
 
 /* ---------- worklist ---------- */
-const GROUP_ORDER=['emergency','transaction','overdue','followup','campaign','critical','cooling','promotion','weekly','meeting','planning','personal','development','operational','prospecting','other','retry'];
-const MUST_DO=['transaction','campaign','followup','weekly'];
+
 const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'Critical relationship recovery',critical:'High-priority recovery',cooling:'Slowing down',promotion:'Closest to a tier promotion',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action',retry:'Another outreach attempt',react:'Reconnect outreach',nurture:'Nurture and reconnect'};
 const labelOf=i=>GROUP_LABEL[i.react?'react':i.g]||GROUP_LABEL.other;
 const RETRY=/another purposeful outreach attempt|use the preferred communication channel|review previous attempts/i;
@@ -485,31 +470,7 @@ function workloadToday(){
     groups:[...people.reduce((m,i)=>m.set(labelOf(i),(m.get(labelOf(i))||0)+1),new Map())].map(([label,n])=>({label,n})),deferred:plannedToday(t).filter(i=>i.availabilityDeferred&&i.due>t).map(i=>dn(i.agent)),weekly:plannedToday(t).filter(i=>i.g==='weekly').length,list:people.map(slim)};
 }
 /* ---------- Home ---------- */
-function vHome(){
-  const sig=scoped(), t=todayISO(), ms=monthStart(t), wl=worklist(S.scope==='team'?null:EMP).filter(i=>i.due<=Act.addBusinessDays(t,2)||i.g==='emergency'||i.g==='critical');
-  const counts={};wl.forEach(i=>counts[i.g]=(counts[i.g]||0)+1);
-  const pr=['emergency','critical','overdue','meeting','planning','personal','development','operational'].filter(g=>counts[g]).map(g=>'<button class="pc pc-'+g+'" data-daily="'+g+'"><span class="ic">'+ICON[g]+'</span><b>'+counts[g]+'</b>'+esc(GROUP_LABEL[g])+'</button>').join('')+'<button class="pc pc-prospecting" data-daily="prospecting"><span class="ic">'+ICON.prospecting+'</span><b>60 min</b>Prospecting · 25+ calls</button>';
-  const sigOk=!!S.data.signals, refOk=!!S.data.referrals;
-  const active=sigOk?sig.filter(s=>s.active_partner).length:null;
-  const lw=leadWin();
-  const planDone=S.data.plans?(S.data.plans||[]).filter(p=>p.status==='completed'&&(S.scope==='team'||(S.byKey.get(p.agent_key)||{}).owner===EMP)).length:null;
-  const react=refOk&&sigOk?reactivated(lw.from,lw.to).filter(r=>S.scope==='team'||r.s.owner===EMP).length:null;
-  const tile=(id,v,label,drill,err)=>'<div class="tile metric m-'+id+'" role="button" tabindex="0" data-drill="'+drill+'">'+infoBtn(id)+(v==null?'<b class="na">Unavailable</b><span>'+esc(label)+'</span><span class="err">'+esc(err||'Could not load')+'</span>':'<b>'+v+'</b><span>'+esc(label)+'</span>')+'</div>';
-  const band=b=>{const n=sigOk?sig.filter(s=>s.category===b).length:null;const c=Risk.CATEGORIES[b];return '<div class="tile band-'+b+'" role="button" tabindex="0" data-drill="risk:'+b+'">'+(n==null?'<b class="na">Unavailable</b>':'<b>'+n+'</b>')+'<span>'+esc(c.label)+'</span><small>'+esc(c.range||'')+'</small></div>';};
-  const insuff=sigOk?sig.filter(s=>s.category==='insufficient_history').length:0;
-  const top=wl.slice(0,5);
-  const must=wl.filter(i=>MUST_DO.includes(i.g)&&i.g!=='weekly'), rest=wl.filter(i=>!MUST_DO.includes(i.g));
-  const dueNow=wl.filter(i=>i.due<=t&&i.g!=='weekly').length;
-  const mustCounts=MUST_DO.filter(g=>counts[g]&&g!=='weekly').map(g=>counts[g]+' '+GROUP_LABEL[g].toLowerCase()).join(' · ');
-  return '<section class="hero"><div><p class="hello">'+esc(greeting())+(S.scope==='team'?'':', '+EMP)+'</p><h2>'+(S.scope!=='team'&&availability(t)===0?'Out of office · '+dueNow+' coverage items':dueNow?dueNow+' thing'+(dueNow===1?'':'s')+' need you today':'You\'re all caught up')+'</h2></div>'+scopeToggle()+'</section>'+
-  (S.scope==='team'?'':'<div class="card mustdo"><div class="cardhead"><h3>Must do today</h3>'+(mustCounts?'<span class="muted">'+esc(mustCounts)+'</span>':'')+'</div>'+coreStatus(wl)+
-    (S.err.morning?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':
-     must.length?must.slice(0,8).map(taskRow).join('')+(must.length>8?'<p><button class="lnk" data-go="daily">See all '+must.length+'</button></p>':''):(S.data.morning&&S.data.morning.exec&&S.data.morning.exec.complete===false?'<p class="muted">Still checking the Today board…</p>':'<p class="muted">No transaction calls, campaign touches or follow-ups due.</p>'))+(counts.weekly?'<p class="wk"><button class="lnk" data-daily="weekly">'+counts.weekly+' weekly Realtor call'+(counts.weekly===1?'':'s')+' this week →</button></p>':'')+'</div>')+
-  '<div class="card"><div class="cardhead"><h3>Relationships to recover and grow</h3>'+(rest.length>4?'<button class="lnk" data-go="daily">Open Daily Work</button>':'')+'</div>'+(rest.length?rest.slice(0,4).map(taskRow).join(''):'<p class="muted">Nothing due right now.</p>')+'</div>'+
-  '<div class="grid4 three">'+tile('active',active,'Active partners','active',S.err.signals)+tile('plans',planDone,'Business plans done','plans',S.err.plans)+tile('react',react,'Reactivated · '+lw.label,'react',S.err.referrals||S.err.signals)+'</div>'+
-  '<div class="card" style="margin-top:14px"><div class="cardhead"><h3>Relationship health</h3><button class="info" style="position:static" data-info="risk" aria-label="How risk is calculated">i</button></div><div class="grid4">'+['early_warning','needs_attention','critical','emergency'].map(band).join('')+'</div></div>'+
-  freshLine();
-}
+
 // This tracker is Amanda's own accounts only. Nyny's accounts and the team view live in the Director Tracker.
 function scopeToggle(){return '';}
 
@@ -609,9 +570,6 @@ function vDirectory(){
    '</tbody></table>'+(rows.length>400?'<p class="muted">Showing the first 400. Narrow the search to see more.</p>':'')+'</div>'+dataQualityCard()+tools('directory');
 }
 
-function contactCell(p){p=p||{};const ph=String(p.phone||'').trim(),em=String(p.email||'').trim();
-  if(!ph&&!em)return '<span class="muted">Not on file</span>';
-  return (ph?'<a href="tel:'+esc(ph.replace(/[^0-9+]/g,''))+'" data-stop>'+esc(ph)+'</a>':'')+(em?'<a href="mailto:'+esc(em)+'" data-stop>'+esc(em)+'</a>':'');}
 /* ---------- Agent profile ---------- */
 async function openProfile(name,openSection){
   if(!S.detail||S.detailLoading)await ensureDetail();
@@ -814,17 +772,6 @@ function vRetention(){
 
 /* ---------- Daily Work ---------- */
 let dailyFilter='';
-function vDaily(){
-  const list=worklist(S.scope==='team'?null:EMP).filter(i=>!dailyFilter||i.g===dailyFilter);
-  const groups=GROUP_ORDER.filter(g=>list.some(i=>i.g===g));
-  const cold=S.data.coldToday?S.data.coldToday.length:null;
-  const grp=g=>{const items=list.filter(i=>i.g===g);return '<details class="grp g-'+g+'"'+((MUST_DO.includes(g)&&g!=='weekly')||items.length<=8||dailyFilter===g?' open':'')+'><summary><span class="ic">'+(ICON[g]||ICON.other)+'</span>'+esc(GROUP_LABEL[g])+'<span class="n">'+items.length+'</span></summary>'+items.map(taskRow).join('')+'</details>';};
-  return '<section class="hero slim"><div><h2>Daily Work</h2></div>'+scopeToggle()+'</section>'+
-   (S.err.availability?'<p class="warn">Availability could not load. Refresh before relying on today’s schedule.</p>':'')+(S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
-   '<div class="card">'+(S.scope==='team'?'':coreStatus(list))+(groups.length?groups.map(grp).join(''):'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+
-   '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">60 min a day · 25+ calls · 100 referred leads a month · 80% scorecard'+(cold==null?'':' · '+cold+' session'+(cold===1?'':'s')+' today')+'</span></div><div class="row"><button class="btn sm" data-act="reload">Retry</button><button class="btn ghost sm" data-legacy="log">Log calls</button></div></div>'+
-   '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>';
-}
 
 /* ---------- Reporting ---------- */
 function vReporting(){
@@ -915,7 +862,7 @@ function goalFor(s,T){
   return {tier:s.tier,touchDays:tg.touch_days,last,since,planRequired:tg.plan_required,planDone,pulseRequired:tg.pulse_quarterly,pulse,miss,on:miss.length===0};
 }
 const MISS_LABEL={touch:'touch overdue',plan:'no 2027 plan',pulse:'pulse due'};
-function goalChip(g){if(!g)return '<span class="muted">—</span>';return g.on?'<span class="chip green">On track</span>':'<span class="chip yellow" title="'+esc(g.miss.map(m=>MISS_LABEL[m]).join(', '))+'">Behind</span><br><span class="muted" style="font-size:11.5px">'+esc(g.miss.map(m=>MISS_LABEL[m]).join(' · '))+'</span>';}
+
 function goalSection(s){
   const g=goalFor(s);const tg=targetsMap().get(s.tier);
   if(!tg)return '<p class="muted">No targets are set for '+esc(s.tier?'tier '+s.tier:'agents without a tier')+'.</p>';
@@ -926,19 +873,7 @@ function goalSection(s){
     (g.pulseRequired?row(g.pulse,'Quarterly pulse',g.pulse?'logged this quarter':'not yet this quarter'):'');
 }
 // Tier pipeline from Power BI closings in the past 12 months against the tier cut-offs in use (A ≥ 4, B ≥ 2 by default).
-function tierPipeline(){
-  const cut=cfgVal('tier_min_closings',{A:4,B:2}),A=Number(cut.A||4),B=Number(cut.B||2);
-  const out={upReady:[],oneToB:[],oneToA:[],down:[]};
-  scoped().filter(s=>s.eligible&&s.relationship_type!=='strategic_partner').forEach(s=>{
-    const p=S.profBy.get(key(s.agent_name));if(!p||p.closes_past_year==null)return;const c=Number(p.closes_past_year),tier=s.tier;
-    if((tier==='C'&&c>=B)||(tier==='B'&&c>=A))out.upReady.push([s,c]);
-    else if(tier==='C'&&c===B-1)out.oneToB.push([s,c]);
-    else if(tier==='B'&&c===A-1)out.oneToA.push([s,c]);
-    if(((tier==='A'&&c<=A)||(tier==='B'&&c<=B))&&(s.days_since_referral==null||s.days_since_referral>=60))out.down.push([s,c]);
-  });
-  Object.values(out).forEach(l=>l.sort((a,b)=>b[1]-a[1]||a[0].display_name.localeCompare(b[0].display_name)));
-  return {A,B,...out};
-}
+
 function owners(){const set=new Set();(S.data.signals||[]).forEach(s=>{if(s.owner&&s.owner!=='Unassigned')set.add(s.owner);});(S.data.cases||[]).forEach(c=>c.owner&&set.add(c.owner));return [...set].sort();}
 function workload(){
   const t=todayISO(),we=Act.addBusinessDays(t,4),cap=Number(cfgVal('first_steps_per_day',8));
@@ -968,7 +903,7 @@ function ramp(){
 }
 const median=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=Math.floor(s.length/2);return s.length%2?s[m]:(s[m-1]+s[m])/2;};
 // Forecast: month-end pace from business days, and next month from the last 3 full months (with last year's same month for context).
-function bizDays(a,b){let n=0;for(let d=new Date(a+'T12:00:00Z');d.toISOString().slice(0,10)<=b;d.setUTCDate(d.getUTCDate()+1)){const w=d.getUTCDay();if(w&&w<6)n++;}return n;}
+
 function addMonths(ms,k){const d=new Date(ms+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+k,1);return d.toISOString().slice(0,10);}
 function dataQuality(){
   const sig=(S.data.signals||[]).filter(s=>s.eligible),prof=S.data.profiles||[],byPhone=new Map(),byEmail=new Map(),dups=[];
@@ -992,12 +927,7 @@ function goalsCard(){
     return '<tr><td>'+tierPill(k)+'</td><td>touch '+tg.touch_days+'d'+(tg.plan_required?' · plan':'')+(tg.pulse_quarterly?' · pulse':'')+'</td><td><a href="#" data-goalf="'+k+':on">'+on+'</a> of '+l.length+(l.length?' <span class="muted">('+Math.round(on/l.length*100)+'%)</span>':'')+'</td><td>'+['touch','plan','pulse'].map(m=>c(m)?'<a href="#" data-goalf="'+k+':'+m+'">'+esc(MISS_LABEL[m])+' '+c(m)+'</a>':'').filter(Boolean).join(' · ')+'</td></tr>';}).join('');
   return '<div class="card" id="rm27Goals"><h3>Tier goals · this quarter</h3><div class="tw"><table><thead><tr><th>Tier</th><th>Target</th><th>On track</th><th>Behind on</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+''+'</div>';
 }
-function pipelineCard(){
-  const p=tierPipeline(),li=(l)=>l.length?l.slice(0,25).map(([s,c])=>'<a href="#" data-agent="'+esc(s.agent_name)+'">'+esc(nm(s.display_name))+'</a> <span class="muted">('+c+')</span>').join(' · ')+(l.length>25?' <span class="muted">+'+(l.length-25)+' more</span>':''):'<span class="muted">None</span>';
-  return '<div class="card"><h3>Tier pipeline</h3><dl class="kv">'+
-    '<dt>Qualify for a higher tier now</dt><dd>'+li(p.upReady)+'</dd><dt>1 closing from A</dt><dd>'+li(p.oneToA)+'</dd><dt>1 closing from B</dt><dd>'+li(p.oneToB)+'</dd>'+
-    '<dt>At risk of dropping a tier</dt><dd>'+li(p.down)+'<br><span class="muted" style="font-size:12px">At the minimum for their tier with no referral in 60+ days.</span></dd></dl></div>';
-}
+
 function workloadCard(){
   const w=workload();if(!w.length)return '';
   return '<div class="card"><h3>Workload by relationship manager</h3><div class="tw"><table><thead><tr><th>Owner</th><th>Roster</th><th>A · B · C</th><th>Open cases</th><th>Due today</th><th>Due next 5 days</th><th>Overdue</th><th>First steps scheduled through</th></tr></thead><tbody>'+
@@ -1397,7 +1327,7 @@ function boot(){
   go(start);
   load().then(()=>{updateBadge();});
   // Saved #director links open the PIN-protected Director Hub.
-  if(h==='director'||new URLSearchParams(location.search).get('director')==='1'){let n=0;const o=setInterval(()=>{const d=document.getElementById('directorHubNav');if(d){clearInterval(o);d.click();}else if(++n>40)clearInterval(o);},150);}
+  if(h==='director'||new URLSearchParams(location.search).get('director')==='1'){let n=0;const o=setInterval(()=>{const d=document.getElementById('directorHubNav');if(d&&d.dataset.ready){clearInterval(o);d.click();}else if(++n>40)clearInterval(o);},150);}
   setInterval(()=>{if(document.visibilityState==='visible'&&!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus')&&!(window.RM27Prospecting&&window.RM27Prospecting.busy())){load(true).then(rerender);}},5*60*1000);
 }
 // Today's Work refreshes from its own engine; a save anywhere reloads it.

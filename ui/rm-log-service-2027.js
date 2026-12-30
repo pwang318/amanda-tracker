@@ -12,7 +12,7 @@
  *   ui:    {confirm(msg)→bool, gate:'full'|'quick'}  */
 (function(root){
 'use strict';
-const W=k=>root[k];
+
 const call=(k,...a)=>typeof root[k]==='function'?root[k](...a):undefined;
 const countWords=s=>typeof root.countWords==='function'?root.countWords(s):String(s||'').trim().split(/\s+/).filter(Boolean).length;
 // Top-level const/let in the page's scripts are shared by name but are not window properties.

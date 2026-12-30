@@ -15,7 +15,7 @@ function rmCoveragePerson(){
   return w==='2026-09-07'?'Nyny':'Amanda';
 }
 const norm=v=>String(v==null?'':v).trim().toLowerCase().replace(/\s+/g,' '), clean=(v,n)=>String(v==null?'':v).replace(/[\]\r\n]/g,' ').replace(/\s+/g,' ').trim().slice(0,n||220);
-const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
 // Display formatting only: source names and exact transaction matching remain unchanged.
 const rmV312DisplayName=value=>String(value||'').trim().replace(/\s+/g,' ').split(/(\s+|-)/).map(part=>{
  if(!part||/^\s+$|^-$/.test(part))return part;
@@ -133,7 +133,7 @@ const esc2=v=>String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;
 const day=v=>{const d=new Date(String(v||'').slice(0,10)+'T12:00:00Z');return isNaN(d)?String(v||''):d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:d.getUTCFullYear()===new Date().getFullYear()?undefined:'numeric',timeZone:'UTC'});};
 const shortDay=v=>{const d=new Date(String(v||'').slice(0,10)+'T12:00:00Z');return isNaN(d)?String(v||''):d.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});};
 const today=()=>typeof root.localDateStr==='function'?root.localDateStr(new Date()):new Date().toISOString().slice(0,10);
-const fetchJ=(p,o)=>root.sbFetch(p,o);
+
 function sbFetch(p,o){return root.sbFetch(p,o);}
 
 /* Same view model the old screen rendered */
@@ -322,7 +322,7 @@ document.addEventListener('change',async e=>{
     catch(err){s.disabled=false;try{root.toast&&root.toast('Could not save this status: '+err.message,'error',5000)}catch(_){}}}
 });
 function rmApplyCoverage(person,save){person=person==='Nyny'?'Nyny':'Amanda';const w=weekStart();if(save){try{localStorage.setItem(RM_COVERAGE_KEY,JSON.stringify({week:w,person}));localStorage.setItem('rm_activity_owner',person)}catch(e){}}return person;}
-root.rmV312RenderTuesday=()=>refresh(true);
+
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>refresh(false),{once:true});else setTimeout(()=>refresh(false),0);
 // Listing-agent updates count toward the day from Tuesday on, until each one is done.
 function dueToday(){if(!VM||VM.error||!VM.open)return 0;const w=new Date(today()+'T12:00:00Z').getUTCDay();return w>=2&&w<=5&&weekStart(today())===VM.week?VM.due:0;}

@@ -33,7 +33,7 @@ const STYLE = `
 .rmGrowSteps>div{background:#f5f0fa;border-radius:10px;padding:12px;font-size:12px;line-height:1.5}
 @media(max-width:720px){.rmGrowStatGrid{grid-template-columns:repeat(2,1fr)}.rmGrowSteps{grid-template-columns:1fr}}
 `;
-const escape=(s)=>String(s===null||s===undefined?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
 const key=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
 const rmNameLabel=value=>{
  const original=String(value||'').trim();
@@ -119,7 +119,6 @@ if(state.view==='convert')rows=rows.filter(r=>r.rm==='Amanda'&&r.leads>0);
 if(state.view==='near')rows=rows.filter(r=>r.closings===1);
 if(state.view==='missing')rows=rows.filter(r=>!String(r.next_growth_opportunity||'').trim());
 
-
 if(state.search)rows=rows.filter(r=>r.name.toLowerCase().includes(state.search.toLowerCase()));
 const comparisons={
  priority:(a,b)=>todayRank(b)-todayRank(a),
@@ -139,7 +138,6 @@ function stats(){
 const all=state.rows,near=all.filter(r=>r.closings===1),protect=all.filter(r=>r.rm==='Amanda'&&protectionReasons(r).length>0),missing=all.filter(r=>!String(r.next_growth_opportunity||'').trim());
 return [['Need attention',protect.length,'protect'],['Close to B',near.length,'near'],['Missing next step',missing.length,'missing'],['All active C agents',all.length,'grow']];
 }
-
 
 let rmInviteRows=[],rmInviteSelected=null;
 function rmInvitePlannerRender(){
@@ -211,7 +209,6 @@ async function rmInviteSave(){
  }catch(e){result.textContent='Unable to confirm the save: '+String(e.message||e)}
  finally{save.disabled=false}
 }
-
 
 // Five a week, rotating to whoever has waited longest for a real conversation (shared rule: ui/rm-b-path-2027.js).
 function prioritySuggestions(rows){
@@ -584,158 +581,12 @@ const home=document.getElementById('rmGrowHomeHint');if(home)home.textContent=ow
 function view(v){document.getElementById('view-growth-command')?.partnerMode?.(false);state.view=v;document.querySelectorAll('.rmGrowNav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));const desc={grow:'All C Partners: grow relationships with a clear referral goal and a dated next step.',protect:'Need Attention: agents with referral or meaningful-contact gaps of 30+ days, missing history, competitor flags or due commitments. These are review signals, not confirmed lost partners. Call to understand their buyer pipeline, resolve service issues, agree on a referral opportunity, and schedule follow-up.',convert:'Referral Opportunities: C agents who have referred at least one lead in the past year. Coordinate with their loan partner to move qualified buyers forward and ask for the next referral.',near:'Close to B: C agents with one annual closing. One additional verified closing would meet the two-closing B threshold, subject to official tier rules.',missing:'Missing Next Step: C agents without a saved next growth opportunity. Set a specific buyer/referral action and due date.'};const expl=document.getElementById('rmGrowViewExplain');if(expl)expl.textContent=desc[v]||desc.grow;render();}
 
 /* Compact daily activity overview. Independent of work queue: only real activity, not imported transaction triggers. */
-const rmActivityEscape=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','"':'&quot;'}[ch]));
+
 const rmActivityToday=easternToday;
-
-function rmActivityCardCreate(){
- const home=document.getElementById('view-week');
- if(!home||document.getElementById('rmActivityTodayCard'))return;
- const css=document.createElement('style');css.id='rmCompactActivityStyles';css.textContent=`
- #rmActivityTodayCard{background:#fff;border:1px solid #e7e7eb;border-radius:12px;margin:9px 0;padding:11px 13px;color:#24252e;box-shadow:none}
- #rmActivityTodayCard .rmActHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
- #rmActivityTodayCard h2{font-size:14px;margin:0;font-weight:700;letter-spacing:-.02em}
- #rmActivityTodayCard .rmActMeta{font-size:11.5px;color:#747780}
- #rmActivityTodayCard .rmActActions{display:flex;gap:6px;flex-wrap:wrap}
- #rmActivityTodayCard .rmActRefresh{border:1px solid #e3e1e9;border-radius:8px;padding:6px 9px;color:#57466e;background:white;cursor:pointer;font-size:11.5px;font-weight:600}
- #rmActivityTodayCard .rmActStats{display:flex;align-items:center;gap:5px 13px;flex-wrap:wrap;margin:9px 0 2px}
- #rmActivityTodayCard .rmActStat{display:inline-flex;align-items:baseline;gap:4px;padding:0;border:0;background:none}
- #rmActivityTodayCard .rmActStat strong{font-size:16px;color:#383042}
- #rmActivityTodayCard .rmActStat span{font-size:11.5px;color:#70717c}
- #rmActivityTodayCard .rmActDetails{border-top:1px solid #eeeef1;margin-top:9px;padding-top:2px}
- #rmActivityTodayCard .rmActDetails summary{cursor:pointer;font-size:11.5px;font-weight:650;padding:7px 1px;color:#66537b}
- #rmActivityTodayCard .rmActItems{margin:0;padding:0;list-style:none;max-height:none;overflow:visible}
- #rmActivityTodayCard .rmActItems>li:not(.rmActDetailRow){display:flex;gap:12px;align-items:baseline;justify-content:space-between;border-top:1px solid #f0f0f2;padding:9px 3px;font-size:12px;line-height:1.4}
- #rmActivityTodayCard .rmActItems time{white-space:nowrap;color:#777984;font-size:11.5px;font-variant-numeric:tabular-nums}
- #rmActivityTodayCard .rmActItems small{color:#747580;font-size:11.5px}
- #rmActivityTodayCard .rmActAgent{font:inherit;font-size:12px;font-weight:700;color:#554270;background:none;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:#d5ccdf;text-underline-offset:3px}
- #rmActivityTodayCard .rmActAgent:hover{color:#382d49;text-decoration-color:currentColor}
- #rmActivityTodayCard .rmActAgent:focus-visible{outline:2px solid #816a9a;outline-offset:3px;border-radius:3px}
- #rmActivityTodayCard .rmActDetailPanel{background:#f8f8fa;border:1px solid #e6e6eb;border-radius:10px;margin:3px 0 10px;padding:14px 16px;font-size:12px}
- #rmActivityTodayCard .rmActDetailPanel[hidden]{display:none!important}
- #rmActivityTodayCard .rmActDetailTitle{font-size:14px;font-weight:700;color:#282833;margin:0 0 8px}
- #rmActivityTodayCard .rmActDetailGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
- #rmActivityTodayCard .rmActDetailGrid strong{display:block;color:#666875;font-size:11.5px;margin-bottom:3px}
- #rmActivityTodayCard .rmActDetailGrid span{display:block;overflow-wrap:anywhere;color:#292b34}
- #rmActivityTodayCard .rmActDetailNotes{border-top:1px solid #e7e7ec;margin-top:11px;padding-top:10px;overflow-wrap:anywhere;color:#292b34;line-height:1.55}#rmActivityTodayCard .rmActDetailNotes div{margin-top:5px;white-space:pre-wrap;line-height:1.6;font-size:12px}#rmActivityTodayCard .rmActDetailNotes strong{color:#555968;font-size:11.5px}#rmActivityTodayCard .rmActDetailRow{list-style:none;padding:0!important;border:0!important;display:block!important}#rmActivityTodayCard .rmActItems>li.rmActSelected{background:#faf9fc;border-radius:7px}
- #rmActivityTodayCard .rmActDetailClose{border:1px solid #dedee6;border-radius:7px;background:#fff;font-size:11.5px;color:#534568;padding:5px 9px;cursor:pointer;float:right}
- @media(max-width:620px){#rmActivityTodayCard .rmActDetailGrid{grid-template-columns:1fr}}
-
- #rmActivityTodayCard #rmActUpdated{padding:8px 0 2px}
- @media(max-width:620px){#rmActivityTodayCard .rmActHead{align-items:flex-start}#rmActivityTodayCard .rmActStats{gap:6px 11px}#rmActivityTodayCard .rmActItems li{display:block}#rmActivityTodayCard .rmActItems time{display:block;margin-top:3px}}
- `;document.head.appendChild(css);
- const card=document.createElement('section');card.id='rmActivityTodayCard';card.setAttribute('aria-label',"Amanda's activity today");
- card.innerHTML='<div class="rmActHead"><div><h2>Amanda’s Activity Today</h2><div class="rmActMeta" id="rmActDate"></div></div><div class="rmActActions"><button type="button" class="rmActRefresh" id="rmActRefresh">Refresh</button><button type="button" class="rmActRefresh" id="rmActFaceTime">Face Time · C Partners ↗</button></div></div><div class="rmActStats" id="rmActStats"></div><details class="rmActDetails" id="rmActDetails"><summary id="rmActDetailsLabel">View recent activity</summary><ul class="rmActItems" id="rmActItems"><li>Loading today’s activity…</li></ul><div class="rmActMeta" id="rmActUpdated"></div></details>';
- home.insertBefore(card,home.firstChild);
- rmActivityMountInWorkday();
- card.querySelector('#rmActRefresh').addEventListener('click',rmActivityCardLoad);
- card.querySelector('#rmActFaceTime').addEventListener('click',()=>window.rmGrowthCommand?.openFaceTime());
- rmActivityCardLoad();
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)rmActivityCardLoad()});
- window.addEventListener('focus',rmActivityCardLoad);
-}
-
-function rmActivityMountInWorkday(){
- const card=document.getElementById('rmActivityTodayCard');
- const plan=document.getElementById('rmExecutionPlan');
- if(!card||!plan)return;
- // Activity belongs in the real Today snapshot, not the hidden legacy view root.
- const supporting=plan.querySelector('#execSupporting');if(supporting){if(card.parentElement!==supporting)supporting.append(card);card.hidden=false;card.style.removeProperty('display');return;}
- const quick=plan.querySelector('#execQuickLog');
- if(quick&&card.previousElementSibling!==quick)quick.after(card);
- else if(!quick&&card.parentElement!==plan)plan.prepend(card);
- card.hidden=false;card.style.removeProperty('display');
-}
-window.addEventListener('rm-execution-plan-ready',rmActivityMountInWorkday);
-window.addEventListener('rm-work-queue-changed',rmActivityMountInWorkday);
-let rmActivityBusy=false;
-async function rmActivityCardLoad(){
- const card=document.getElementById('rmActivityTodayCard');if(!card||rmActivityBusy)return;
- const today=rmActivityToday();card.querySelector('#rmActDate').textContent=today;
- const list=card.querySelector('#rmActItems'),stats=card.querySelector('#rmActStats');
- if(typeof sbFetch!=='function'){list.innerHTML='<li>Shared activity data is unavailable.</li>';return}
- rmActivityBusy=true;
- try{
- const rows=await sbFetch('amanda_activities?select=id,agent_name,act_type,act_date,outcome,created_at,notes,follow_up_date&act_date=eq.'+today+'&order=created_at.desc&limit=1000');
- if(!Array.isArray(rows))throw Error('The shared activity service did not return a list.');
- const items=rows.filter(a=>{
-  const t=String(a.act_type||'').trim().toLowerCase(),n=String(a.notes||'');
-  return t!=='funded unit snapshot'&&!/transaction snapshot|clear to close|new contract/.test(t)&&!n.includes('[TXN_TRIGGER]')&&!n.includes('[TXN_SNAPSHOT]')&&!n.includes('[TXN_SUPPRESSED]');
- });
- const calls=items.filter(a=>/call|talk.to|outreach|check.in|listing agent update/.test(String(a.act_type||'').toLowerCase()));
- const conversations=items.filter(a=>/connected|talked|positive|spoke|conversation|reached/.test(String(a.outcome||'').toLowerCase()));
- const meetings=items.filter(a=>/meeting|break bread|business planning/.test(String(a.act_type||'').toLowerCase()));
- const followups=items.filter(a=>/follow.up|check.in|reconnect/.test(String(a.act_type||'').toLowerCase()));
- stats.innerHTML=[['Calls logged',calls.length],['Conversations',conversations.length],['Meetings',meetings.length],['Follow-ups',followups.length]].map(([label,n])=>'<div class="rmActStat"><strong>'+n+'</strong><span>'+label+'</span></div>').join('');
- 
- const formatLoggedTime=value=>{
-  const raw=String(value||'').trim().replace(' ','T');
-  if(!raw)return 'Time unavailable';
-  // Database created_at is stored as a UTC timestamp without a timezone suffix.
-  const stamped=/Z$|[+-]\d{2}:?\d{2}$/.test(raw)?raw:raw+'Z';
-  const timestamp=new Date(stamped);
-  if(Number.isNaN(timestamp.getTime()))return 'Time unavailable';
-  return timestamp.toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
- };
-
- const visible=items.slice(0,5);
- list.innerHTML=visible.length?visible.map((a,i)=>'<li><span><button type="button" class="rmActAgent" data-activity-index="'+i+'" aria-expanded="false" aria-label="View activity details for '+rmActivityEscape(a.agent_name||'Agent')+'">'+rmActivityEscape(typeof rmNameLabel==='function'?rmNameLabel(a.agent_name||'Agent'):(a.agent_name||'Agent'))+'</button> · '+rmActivityEscape(a.act_type||'Activity')+'<div><small>'+rmActivityEscape(a.outcome||'Logged')+'</small></div></span><time>'+rmActivityEscape(formatLoggedTime(a.created_at))+'</time></li>').join(''):'<li class="rmActEmpty">No activity logged today yet.</li>';
- const humanNotes=value=>{
-   const raw=String(value||'').trim();
-   const context=[...raw.matchAll(/\[UPDATE_KIND:([^\]]+)\]/gi)].map(match=>match[1].trim()).filter(Boolean);
-   // Remove machine-only tracking fields; they stay intact in the saved activity record.
-   const message=raw.replace(/\[[A-Z][A-Z0-9_]*(?::[^\]]*)?\]/gi,' ').replace(/\s+/g,' ').replace(/^\s*(?:TT|VM)\s*[-:]\s*/i,'').trim();
-   return {message:message||'No conversation notes recorded.',context:context[0]||''};
- };
- list.querySelectorAll('[data-activity-index]').forEach(button=>{
-  button.addEventListener('click',()=>{
-   const current=list.querySelector('.rmActDetailRow');
-   const wasOpen=button.getAttribute('aria-expanded')==='true';
-   if(current)current.remove();
-   list.querySelectorAll('[data-activity-index]').forEach(el=>{el.setAttribute('aria-expanded','false');el.closest('li')?.classList.remove('rmActSelected')});
-   if(wasOpen)return;
-   const a=visible[Number(button.dataset.activityIndex)];
-   if(!a)return;
-   const label=typeof rmNameLabel==='function'?rmNameLabel(a.agent_name||'Agent'):(a.agent_name||'Agent');
-   const formatDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''))?new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'Not scheduled';
-   const notes=humanNotes(a.notes);
-   const detailRow=document.createElement('li');
-   detailRow.className='rmActDetailRow';
-   const detailPanel=document.createElement('section');
-   detailPanel.className='rmActDetailPanel';
-   detailPanel.setAttribute('aria-label','Logged activity details for '+label);
-   detailPanel.innerHTML='<button type="button" class="rmActDetailClose" aria-label="Close activity details">Close ×</button>'+
-     '<h3 class="rmActDetailTitle">'+rmActivityEscape(label)+'</h3>'+
-     '<div class="rmActDetailGrid">'+
-     '<div><strong>Activity</strong><span>'+rmActivityEscape(a.act_type||'Not recorded')+'</span></div>'+
-     '<div><strong>Outcome</strong><span>'+rmActivityEscape(a.outcome||'Not recorded')+'</span></div>'+
-     '<div><strong>Logged</strong><span>'+rmActivityEscape(formatLoggedTime(a.created_at))+'</span></div>'+
-     '<div><strong>Next follow-up</strong><span>'+rmActivityEscape(formatDate(a.follow_up_date))+'</span></div></div>'+
-     (notes.context?'<div class="rmActDetailNotes"><strong>Transaction update</strong><div>'+rmActivityEscape(notes.context)+'</div></div>':'')+
-     '<div class="rmActDetailNotes"><strong>Conversation notes / next steps</strong><div>'+rmActivityEscape(notes.message)+'</div></div>';
-   detailRow.appendChild(detailPanel);
-   button.closest('li').after(detailRow);
-   button.setAttribute('aria-expanded','true');
-   button.closest('li').classList.add('rmActSelected');
-   detailPanel.querySelector('.rmActDetailClose').addEventListener('click',()=>{detailRow.remove();button.setAttribute('aria-expanded','false');button.closest('li')?.classList.remove('rmActSelected');button.focus()});
-  });
- });
- card.querySelector('#rmActDetailsLabel').textContent='Recent activity · '+visible.length+' of '+items.length+' logged';
- card.querySelector('#rmActUpdated').textContent='From shared activity log · '+items.length+' logged activities today';
- }catch(e){list.innerHTML='<li>Could not load today’s activity. Use Refresh activity to try again.</li>';stats.innerHTML='';}
- finally{rmActivityBusy=false;}
-}
 
 function create(){
 if(document.getElementById('view-growth-command'))return;
 const style=document.createElement('style');style.textContent=STYLE;document.head.append(style);
-let nav=document.querySelector('.tab[data-tab="growth"]');if(nav){const newnav=document.createElement('div');newnav.className='tab';newnav.dataset.tab='growth-command';newnav.title='Live growth, retention, conversion and weekly action plan';newnav.innerHTML='<span class="nav-num">↑</span><span>Grow + Protect</span>';nav.before(newnav);nav.hidden=true;nav.setAttribute('aria-hidden','true');nav.style.display='none';newnav.addEventListener('click',()=>open());
- const faceNav=document.createElement('div');faceNav.className='tab rmFaceTimeNav';faceNav.setAttribute('role','button');faceNav.tabIndex=0;
- faceNav.title='Amanda C-account Break Bread and Office Visit schedule';
- faceNav.innerHTML='<span class="nav-num">◷</span><span>Face Time · C Partners</span>';
- newnav.after(faceNav);
- faceNav.addEventListener('click',()=>openFaceTime());
- faceNav.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openFaceTime()}});
-}
 const target=document.getElementById('view-growth');if(!target)return;
 const page=document.createElement('div');page.className='view';page.id='view-growth-command';page.innerHTML='<div class="rmGrowTop"><h2>Protect & Grow Relationships</h2><p>All active C partners only. Start with relationships that need attention. Resolve concerns, earn referrals and agree on the next step.</p></div><div class="rmGrowthHomeActions"><button id="rmGrowRefresh" class="rmGrowBtn">↻ Refresh shared data</button><button id="rmGrowPortfolio" class="rmGrowBtn alt">Portfolio health</button><button id="rmGrowExistingGrowth" class="rmGrowBtn alt">Tier results</button></div><p class="rmGrowSmall" id="rmGrowStatus" role="status"></p><p id="rmGrowCleanSummary" class="rmGrowHelp">Loading live C-agent priorities…</p><details id="rmGrowAdminAudit"><summary>Data verification · admin details</summary><div class="rmGrowNotice" id="rmGrowMeta">Checking live data…</div></details><div id="rmGrowStats" class="rmGrowStatGrid"></div><div class="rmGrowNav"><button data-view="protect" class="active">Protect relationships</button><button data-view="grow">All C partners</button><button data-view="convert">Referral Opportunities</button><button data-view="near">Close to B</button><button data-view="missing">Missing Next Step</button></div><p id="rmGrowViewExplain" class="rmGrowHelp" role="status">Protect relationships: review referral gaps, contact gaps, competitor concerns and due commitments.</p><p id="rmGrowViewCount" class="rmGrowHelp" aria-live="polite">Showing all active C agents.</p><section class="rmGrowList"><h3>Priority relationships</h3><p id="rmGrowSubtitle" class="rmGrowSmall">Refresh to load.</p><div class="rmGrowFilters"><input id="rmGrowSearch" type="search" placeholder="Search agent names…" aria-label="Search growth agents"><select id="rmGrowSort" aria-label="Sort C-agent relationships"><option value="priority">Sort: Recommended priority</option><option value="closings-desc">Closings: most first</option><option value="closings-asc">Closings: fewest first</option><option value="leads-desc">Leads: most first</option><option value="leads-asc">Leads: fewest first</option><option value="lastlead-desc">Days since lead: longest</option><option value="lastlead-asc">Days since lead: shortest</option><option value="name">Agent name: A to Z</option></select><button class="rmGrowBtn alt" id="rmGrowExport">Export visible CSV</button></div><div class="rmGrowTableWrap"><table class="rmGrowTable"><thead><tr><th>Agent</th><th>12-month business</th><th>Last lead</th><th>Why this agent / next action</th><th>Actions</th></tr></thead><tbody id="rmGrowRows"></tbody></table></div></section><section class="rmGrowList"><h3>Today’s Top Priorities</h3><div id="rmGrowBrief" class="rmGrowSmall">Loads with shared source.</div></section><details class="rmGrowList"><summary>30 / 60 / 90 growth framework</summary><div class="rmGrowSteps"><div><b>30 days — discover</b><p>Confirm buyer demand, identify service and conversion blockers, and set a dated referral commitment.</p></div><div><b>60 days — convert</b><p>Follow qualified referrals through preapproval and contracts. Coordinate with the correct LP on barriers.</p></div><div><b>90 days — measure</b><p>Review actual referrals, closings, retained activity, and verified tier movement; reset the plan.</p></div></div><p class="rmGrowSmall">Production and last-lead figures reflect shared agent profiles, not a complete loan-level conversion funnel. Review LP Tracker for individual buyer status. Contact history and outreach reasons must be logged through the existing RM workflow.</p></details>';
 target.after(page);const priorities=page.querySelector('#rmGrowBrief')?.closest('section');const statsGrid=page.querySelector('#rmGrowStats');if(priorities&&statsGrid)statsGrid.before(priorities);
@@ -754,7 +605,6 @@ invite.after(visitForm);partnerLayout(page,inviteDetails,priorities);
 for(const id of ['rmInviteSearch','rmInviteFilter','rmInviteSort'])document.getElementById(id)?.addEventListener(id==='rmInviteSearch'?'input':'change',rmInvitePlannerRender);
 document.getElementById('rmInviteSave').onclick=rmInviteSave;
 document.getElementById('rmInviteCancel').onclick=()=>{visitForm.hidden=true;rmInviteSelected=null};
-
 
 document.getElementById('rmGrowPortfolio').onclick=()=>switchTab('portfolio');
 document.getElementById('rmGrowExistingGrowth').onclick=()=>{const panel=document.getElementById('gdMigrations');if(panel){panel.closest('details').open=true;panel.scrollIntoView({behavior:'smooth',block:'start'});}else setStatus('Tier results are loading. Refresh the page to retry.');};
@@ -817,7 +667,7 @@ function rotationResult(today=easternToday()){
 }
 
 function dashboardSummary(){if(!state.loaded)return {ready:false};const ranked=state.rows.filter(p=>p.rm==='Amanda').sort((a,b)=>todayRank(b)-todayRank(a)||a.name.localeCompare(b.name));const protection=protectionCandidates();const growth=ranked.filter(p=>p.closings===1);const describe=p=>({name:p.name,sourceName:p.sourceName,reason:(p.reasons||protectionReasons(p)).join(' · '),action:p.action||p.active?.next_action||'Review the risk, record recovery action and follow-up date'});return {ready:true,sourceDate:state.lastSeen,protectionCount:protection.length,growthCount:growth.length,referralCount:ranked.filter(p=>p.leads>0).length,missingCount:ranked.filter(p=>!String(p.next_growth_opportunity||'').trim()).length,protection:protection.slice(0,5).map(p=>({...describe(p),tier:p.tier,followup:p.active?.followup_date||p.followup||null,action:protectionAdvice(p).action,conversation:protectionAdvice(p).conversation,outcome:protectionAdvice(p).outcome})),growth:growth.slice(0,2).map(p=>({...describe(p),reason:'One verified annual closing away from B',action:'Coordinate with the assigned LP on the next buyer or closing opportunity.'}))};}
-window.rmGrowthCommand={refresh,refreshRotation:()=>state.loaded?refreshWeekly():refresh(),open,openFaceTime,mountActivityCard:rmActivityMountInWorkday,view,state,dashboardSummary,rotationResult,weeklyResult,refreshWeekly,selectWeek,openWeekly:()=>{open();const panel=document.getElementById('rmSuggestedTop10');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}},openRecovery:()=>{open();const panel=document.getElementById('rmRecoveryLifecycle');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}}};// The LP Power BI import is the sole source. Poll its small receipt, not the entire portfolio.
+window.rmGrowthCommand={refresh,refreshRotation:()=>state.loaded?refreshWeekly():refresh(),open,openFaceTime,view,state,dashboardSummary,rotationResult,weeklyResult,refreshWeekly,selectWeek,openWeekly:()=>{open();const panel=document.getElementById('rmSuggestedTop10');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}},openRecovery:()=>{open();const panel=document.getElementById('rmRecoveryLifecycle');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}}};// The LP Power BI import is the sole source. Poll its small receipt, not the entire portfolio.
 let importCheckBusy=false,lastImportCheck=0;
 async function checkSharedPowerBi(){
  if(document.hidden||state.loading||importCheckBusy||Date.now()-lastImportCheck<60000)return;

@@ -24,7 +24,7 @@ const results=[];const check=(n,ok,d)=>{results.push([n,!!ok,d||'']);console.log
   // five-tab navigation
   const tabs=await p.$$eval('#rm27Nav [data-rm27tab]',b=>b.map(x=>x.textContent.replace(/\d+$/,'').trim()));
   check('five primary sections',JSON.stringify(tabs)===JSON.stringify(["Today's Work",'Realtor Relationships','Transactions','Scorecard','Activity History']),tabs.join(' | '));
-  check('legacy nav hidden',await p.$eval('.tabs',e=>getComputedStyle(e).display==='none'));
+  check('old menu is gone',await p.$$eval('.tabs',e=>e.length===0));
   for(const k of ['today','portfolio','transactions','scorecard','activity']){await p.click('[data-rm27tab="'+k+'"]');await p.waitForTimeout(300);
     check('tab '+k+' renders',await p.$eval('#view-rm27'+k,e=>e.classList.contains('active')&&e.innerText.length>100));}
   // Home metrics match DB

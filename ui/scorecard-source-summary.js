@@ -166,34 +166,7 @@ function renderLiveScore(){
  renderPathTo85(null);
 }
 let receiptBusy=false,receiptStamp='',lastReceiptCheck=0;
-async function refreshTodayImportedCounts(force=false){
- if(receiptBusy||(!force&&Date.now()-lastReceiptCheck<45000))return;
- if(typeof sbFetch!=='function')return;
- receiptBusy=true;
- try{
-  const result=await sbFetch('powerbi_import_log?select=imported_at,source_app,rows_processed,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');
-  if(!Array.isArray(result)||!result.length||String(result[0].errors||'0')!=='0')throw Error('Latest report receipt missing or failed');
-  const row=result[0],{tiers:vals,total}=officialReceipt(row);
-  receiptStamp=String(row.imported_at||'');
-  // Display read-only imported counts, explicitly not a substitute for reconciled scorecard.
-  if(!liveScoreFromNative()){
-   const mappings=[['rm490ValueB',String(vals.B),'rm490GapB','Imported B-tier total · roster validation pending'],
-     ['rm490Valueactive',String(total),'rm490Gapactive','Official A/B/C total · roster validation pending'],
-     ['rm490Valueleads','Pending','rm490Gapleads','Referral lead reconciliation pending']];
-   for(const [valueId,value,noteId,note] of mappings){
-    const el=document.getElementById(valueId),sub=document.getElementById(noteId);
-    if(el)el.textContent=value;if(sub)sub.textContent=note;
-   }
-   const box=document.getElementById('rmTodayWeighted');
-   if(box)box.innerHTML='Weighted score · verification pending<strong>Not yet reconciled</strong><small>Power BI import: '+esc(total)+ ' A/B/C agents · A '+esc(vals.A??'—')+' · B '+esc(vals.B)+' · C '+esc(vals.C??'—')+'. These counts are imported, not yet matched to the full agent roster. Referral and weighted results remain unverified.</small>';
-  }
-  lastReceiptCheck=Date.now();
- }catch(e){
-  const mappings=[['rm490ValueB','Unavailable'],['rm490Valueactive','Unavailable'],['rm490Valueleads','Unavailable']];
-  if(!liveScoreFromNative())for(const [id,value] of mappings){const el=document.getElementById(id);if(el)el.textContent=value}
-  lastReceiptCheck=Date.now();
- }finally{receiptBusy=false}
-}
+
 async function refreshNativeScore(){
  if(refreshing)return;
  refreshing=true;

@@ -55,5 +55,5 @@ async function buildPortfolio(){
  })().catch(e=>{console.warn('V440 Portfolio Today load',e);cache.promise=null;return{rows:[],attention:[],touches:[],meetings:[],growth:[]}});
  return cache.promise;
 }
-window.rmV440InvalidatePortfolio=function(){cache={ts:0,data:null,promise:null}};
+
 })();
