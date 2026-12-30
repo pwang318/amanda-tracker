@@ -40,7 +40,7 @@ const after=(e,o)=>o.at?(e.at?e.at>o.at&&e.date>=localDay(o.at):e.date>localDay(
 const talked=e=>e.kind==='conversation'||e.kind==='status';
 
 /* ---- eligibility: the shared assignment record decides, never the task row ---- */
-const BLOCKED=/^(archived or merged|removed from roster|do not contact|inactive relationship|no relationship owner)/i;
+const BLOCKED=/^(archived or merged|removed from roster|do not contact|inactive relationship|no relationship owner|on hold)/i;
 function eligible(s,owner,o){
   if(o&&(o.lane==='transaction'||o.event))return {ok:true}; // a team event belongs to no single agent
   if(!s)return {ok:false,why:'No active relationship record'};
