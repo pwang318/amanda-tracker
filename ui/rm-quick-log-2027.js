@@ -47,7 +47,7 @@ const TX={talked:'Connected',voicemail:'Left voicemail',text:'Texted',none:'No a
 const outcomeOf=f=>f.how==='talked'?f.detail||'Other feedback':f.how==='met'?f.detail||'Break bread completed':{voicemail:'Voicemail left',text:'Email or text sent',none:'No answer'}[f.how];
 let F=null,files=[],agents=[],el=null;
 const set={}; // fields she chose herself are never overwritten by the words
-function reset(o){Object.keys(set).forEach(k=>delete set[k]);F={key:uid(),text:'',agent:'',file:'',how:'',detail:'',newBuild:'',follow:'',date:today(),reason:'',plan:'',also:[],q:'',cands:[],msg:'',busy:false,saved:null,...o};}
+function reset(o){Object.keys(set).forEach(k=>delete set[k]);F={key:uid(),text:'',agent:'',file:'',how:'',detail:'',newBuild:'',follow:'',date:today(),reason:'',reasonOther:'',plan:'',also:[],q:'',cands:[],msg:'',busy:false,saved:null,...o};}
 const fileOf=id=>files.find(x=>x.id===id);
 async function loadFiles(){
   const out=[];
@@ -62,7 +62,7 @@ function everyone(){ // agents she can log, plus listing agents who are only on 
   return agents.concat(files.filter(f=>!seen.has(P.norm(f.agent))&&seen.add(P.norm(f.agent))).map(f=>({name:f.agent,display:f.agent,fileOnly:true,due:true})));
 }
 function pickAgent(name,byHand){
-  F.agent=name;F.file='';F.plan='';F.also=[];F.reason='';F.q='';if(byHand)set.agent=1;
+  F.agent=name;F.file='';F.plan='';F.also=[];F.reason='';F.reasonOther='';F.q='';if(byHand)set.agent=1;
   const l=filesFor(name),only=everyone().find(a=>a.name===name);
   if(only&&only.fileOnly&&l.length===1)F.file=l[0].id;
 }
@@ -91,7 +91,7 @@ function formHtml(){
   h+='<div class="qlRow"><b class="qlLab">What happened?</b>'+chips('how',hows,f.how)+'</div>';
   if(!file&&f.how==='talked')h+='<div class="qlRow"><b class="qlLab">How did it go?</b>'+chips('detail',TALK,f.detail)+'</div>';
   if(!file&&f.how==='met')h+='<div class="qlRow"><b class="qlLab">What kind of meeting?</b>'+chips('detail',MET,f.detail||'Break bread completed')+'</div>';
-  if(info&&talked&&info.quiet)h+='<div class="qlRow"><b class="qlLab">Why did they go quiet?</b><select data-qlf="reason" aria-label="Why did they go quiet?"><option value="">Pick a reason</option>'+info.reasons.map(r=>'<option value="'+esc(r[0])+'"'+(r[0]===f.reason?' selected':'')+'>'+esc(r[1])+'</option>').join('')+'</select></div>';
+  if(info&&talked&&info.quiet)h+='<div class="qlRow"><b class="qlLab">Why did they go quiet?</b><select data-qlf="reason" aria-label="Why did they go quiet?"><option value="">Pick a reason</option>'+info.reasons.map(r=>'<option value="'+esc(r[0])+'"'+(r[0]===f.reason?' selected':'')+'>'+esc(r[1])+'</option>').join('')+'</select>'+(f.reason==='Something else'?'<input data-qlf="reasonOther" maxlength="300" placeholder="What is the reason?" aria-label="What is the reason?" value="'+esc(f.reasonOther)+'">':'')+'</div>';
   if(info&&talked&&info.plan)h+='<div class="qlRow"><b class="qlLab">What’s our plan to win them back?</b><textarea data-qlf="plan" rows="2" placeholder="Optional. Writing it here finishes the recovery plan.">'+esc(f.plan)+'</textarea></div>';
   if(info&&talked&&info.also.length)h+='<div class="qlRow"><b class="qlLab">Did you also take care of?</b>'+info.also.map(a=>'<label class="qlTick"><input type="checkbox" data-qla="'+esc(a.id)+'"'+(f.also.includes(a.id)?' checked':'')+'> '+esc(a.label)+'</label>').join('')+'</div>';
   h+='<div class="qlRow"><b class="qlLab">New build?</b>'+chips('newBuild',[['YES','Yes, new build'],['NO','No']].concat(file?[]:[['','Didn’t come up']]),f.newBuild)+(file&&file.type==='tue'&&f.newBuild==='YES'?'<small class="qlHint">This tags the file, so it won’t need weekly listing calls.</small>':'')+'</div>';
@@ -103,7 +103,7 @@ function formHtml(){
 function problem(){
   const f=F,file=fileOf(f.file);if(!f.agent&&!file)return 'Pick who this was with.';if(!f.how)return 'Pick what happened.';
   if(file&&!(file.type==='tx'?TX:TU)[f.how])return 'Pick what happened.';if(file&&!f.newBuild)return 'Is this a new build? Tap Yes or No.';
-  if(!file){const i=root.RM2027.quick.info(f.agent);if(!i)return 'Pick who this was with.';if((f.how==='talked'||f.how==='met')&&i.quiet&&!f.reason)return 'Pick why they went quiet. If you’re not sure, ask them.';}
+  if(!file){const i=root.RM2027.quick.info(f.agent);if(!i)return 'Pick who this was with.';if((f.how==='talked'||f.how==='met')&&i.quiet&&root.RM27Reasons){const m=root.RM27Reasons.missing(f.reason,f.reasonOther);if(m)return m;}}
   return '';
 }
 function paintForm(){const b=el&&el.querySelector('[data-qlform]');if(!b)return;const a=doc.activeElement,k=a&&b.contains(a)&&(a.dataset.qlf||a.dataset.qlq!==undefined&&'q');b.innerHTML=formHtml();
@@ -141,7 +141,7 @@ async function save(){
       await root.RM27Tuesday.saveUpdate(file.key,{outcome:TU[f.how],kind:/apprais/.test(t)?'Appraisal status':/underwrit|condition/.test(t)?'Underwriting / conditions':/clear to close|ctc|closing/.test(t)?'CTC / closing status':/process/.test(t)?'Processing status':'File remains on track',followup:f.follow,notes:words.split(/\s+/).filter(Boolean).length>=3?words:[words,TU[f.how]+' with listing agent'].filter(Boolean).join('. '),newBuild:f.newBuild});
       if(root.RM27Tuesday.refresh)root.RM27Tuesday.refresh(true);done='Tuesday update for '+file.agent+'.';}
     else if(file){await root.RM27Sections.quickSaveCall(file.key,{outcome:TX[f.how],feedback:words||hl,follow:f.follow,newBuild:f.newBuild});done=file.label+' with '+file.agent+'.';}
-    else{const i=root.RM2027.quick.info(f.agent),out=outcomeOf(f);await root.RM2027.quick.save(f.agent,{key:f.key,outcome:out,note:words,follow:f.follow,date:f.date,reason:f.reason,strategy:f.plan,also:f.also,newBuild:f.newBuild});
+    else{const i=root.RM2027.quick.info(f.agent),out=outcomeOf(f);await root.RM2027.quick.save(f.agent,{key:f.key,outcome:out,note:words,follow:f.follow,date:f.date,reason:f.reason,reasonOther:f.reasonOther,strategy:f.plan,also:f.also,newBuild:f.newBuild});
       done=/NFM/.test(out)?i.display+' is off your list: already with NFM.':hl+' · '+i.display+'. Next touch '+nice(f.follow||root.RM2027.quick.next(f.agent,out).due)+'.';}
     if(f.newBuild==='YES')done+=' Tagged as a new build.';
     store.set(null);if(el===mine){F.saved=done;F.busy=false;draw();el.querySelector('[data-qlc="again"]').focus();}
@@ -163,10 +163,10 @@ doc.addEventListener('click',e=>{
 doc.addEventListener('input',e=>{if(!el||!el.contains(e.target))return;const t=e.target;
   if(t.matches('[data-qltext]')){F.text=t.value;read();store.set(F.text.trim()?{text:F.text,day:today(),key:F.key}:null);say('');paintForm();}
   else if(t.matches('[data-qlq]')){F.q=t.value;paintForm();}
-  else if(t.dataset.qlf){F[t.dataset.qlf]=t.value;set[t.dataset.qlf]=1;}});
+  else if(t.dataset.qlf){F[t.dataset.qlf]=t.value;set[t.dataset.qlf]=1;say('');}}); // clear the message while typing, so Save doesn't move under a tap
 doc.addEventListener('change',e=>{if(!el||!el.contains(e.target))return;const t=e.target;
   if(t.dataset.qla){F.also=t.checked?F.also.concat(t.dataset.qla):F.also.filter(x=>x!==t.dataset.qla);}
-  else if(t.dataset.qlf){F[t.dataset.qlf]=t.value;set[t.dataset.qlf]=1;if(t.dataset.qlf==='follow')paintForm();say('');}});
+  else if(t.dataset.qlf){F[t.dataset.qlf]=t.value;set[t.dataset.qlf]=1;if(t.dataset.qlf==='follow')paintForm();if(t.dataset.qlf==='reason'){paintForm();const n=el.querySelector('[data-qlf="reasonOther"]');if(n)n.focus();}say('');}});
 doc.addEventListener('keydown',e=>{if(!el)return;if(e.key==='Escape')return close();if(e.key!=='Tab')return;const n=[...el.querySelectorAll('button:not([disabled]),input,select,textarea')].filter(x=>x.offsetParent);if(!n.length)return;const a=doc.activeElement;if(e.shiftKey&&a===n[0]){e.preventDefault();n[n.length-1].focus();}else if(!e.shiftKey&&a===n[n.length-1]){e.preventDefault();n[0].focus();}});
 function mount(){if(framed||doc.getElementById('rm27QLBtn'))return;const b=doc.createElement('button');b.type='button';b.id='rm27QLBtn';b.dataset.ql='';b.innerHTML=MIC+'<span>Quick log</span>';doc.body.appendChild(b);}
 if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount);else mount();
