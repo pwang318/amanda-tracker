@@ -27,9 +27,24 @@ function schedule(items,dates,holidays,capacity=8){const n=Math.max(1,Math.floor
  moved.sort((a,b)=>String(a.due).localeCompare(String(b.due))||priority(a)-priority(b)||String(a.key||a.agent).localeCompare(String(b.key||b.agent)));
  for(const i of moved){let d=add(i.due,1),attempt=0;while(attempt++<730&&((load.get(d)||0)>=cap(d)))d=add(d,1);if(attempt>=730){result.set(i,{...i,availabilityUnscheduled:true});continue;}load.set(d,(load.get(d)||0)+1);result.set(i,{...i,originalDue:i.originalDue||i.due,due:d,availabilityDeferred:true});}
  return items.map(i=>result.get(i)||i);}
+// Meetings make a day shorter. A full day holds about 15 calls; each 20 minutes in meetings is one call fewer.
+const CALLS=15,PER_CALL=20;
+const callRoom=(day,meet,dates,holidays)=>{const a=available(day,dates,holidays);return a>0?Math.max(a>=.5?3:1,Math.floor((CALLS-Math.ceil((meet[day]||0)/PER_CALL))*a)):0;};
+const isCall=i=>i.owner==='Amanda'&&!i.event&&!['transaction','weekly','promotion','meeting'].includes(i.g)&&!(i.objectives||[i]).some(o=>o.action&&o.action.kind==='meeting');
+// Saved moves are applied first, so a day never reshuffles while she works through it. Only calls that can wait give way:
+// booked meetings, contract calls, campaign touches and promised follow-ups keep their dates. Returns the list and any new moves.
+function room(items,{meet={},dates={},holidays=[],saved={},today,done=0}){
+ const out=items.map(i=>{const m=saved[i.key];return m&&isCall(i)&&flexible(i)&&i.due===m.from&&m.to>i.due?{...i,originalDue:i.originalDue||i.due,due:m.to,availabilityDeferred:true,movedFor:'meeting',movedFrom:i.due}:i;});
+ const load=new Map(),on=d=>d<today?today:d,moves={};out.forEach(i=>{if(isCall(i))load.set(on(i.due),(load.get(on(i.due))||0)+1);});
+ for(const d of Object.keys(meet).filter(d=>d>=today&&meet[d]>0).sort()){
+  let extra=(load.get(d)||0)+(d===today?done:0)-callRoom(d,meet,dates,holidays);if(extra<=0||available(d,dates,holidays)===0)continue;
+  const can=out.map((i,n)=>[i,n]).filter(([i])=>i.due===d&&isCall(i)&&flexible(i)).sort(([a],[b])=>priority(b)-priority(a)||String(b.key).localeCompare(String(a.key)));
+  for(const [i,n] of can){if(extra<=0)break;let to=add(d,1),k=0;while(k++<90&&(load.get(to)||0)>=callRoom(to,meet,dates,holidays))to=add(to,1);if(k>90)break;
+   const from=i.movedFrom||i.due;out[n]={...i,originalDue:i.originalDue||i.due,due:to,availabilityDeferred:true,movedFor:'meeting',movedFrom:from};moves[i.key]={from,to};load.set(to,(load.get(to)||0)+1);load.set(d,load.get(d)-1);extra--;}}
+ return {items:out,moves};}
 function blockId(day){return 'a6210000-0000-4000-8000-0000'+day.replace(/-/g,'');}
 function row(day,mode,from,to,old,now){const k=mode==='working'?'Availability cancelled':mode==='pto'?'PTO':'Partial workday';let history=[];try{history=JSON.parse(old?.notes||'{}').history||[];}catch(_){}if(!Array.isArray(history))history=[];
  if(old)history=history.concat({at:old.updated_at||now,type:old.block_type,start:old.start_time,end:old.end_time});
  return {id:blockId(day),work_date:day,owner:'Amanda',title:managed,block_type:k,start_time:mode==='partial'?from:'09:00',end_time:mode==='partial'?to:'17:00',notes:JSON.stringify({history}),updated_at:now};}
-return {managed,valid,add,weekday,minutes,fraction,map,available,range,flexible,schedule,blockId,row};
+return {managed,valid,add,weekday,minutes,fraction,map,available,range,flexible,schedule,callRoom,isCall,room,blockId,row};
 });

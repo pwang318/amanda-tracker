@@ -56,6 +56,7 @@ const SOURCES={
   config:()=>api('rm_retention_config?select=key,value'),
   aliases:()=>api('rm_agent_aliases?select=alias_key,canonical_key&limit=1000'),
   availability:()=>all('rm_day_blocks?owner=eq.Amanda&block_type=in.(PTO,Out%20of%20office,Vacation,Time%20off,Partial%20workday,Availability%20cancelled)&select=id,owner,work_date,title,block_type,start_time,end_time,notes,updated_at&order=work_date.asc'),
+  calendar:()=>all('face_time_events?rm=like.Amanda*&status=in.(scheduled,completed)&event_date=gte.'+AV.add(todayISO(),-14)+'&select=*&order=event_date.asc,event_time.asc'),
   batches:()=>api('powerbi_import_batches?select=as_of,created_at,status,row_count,file_name&order=created_at.desc&limit=1'),
   importLog:()=>api('powerbi_import_log?select=imported_at,source_app,rows_processed&order=imported_at.desc&limit=400'),
   velocity:()=>api('velocify_leads?select=created_at&order=created_at.desc&limit=1'),
@@ -87,7 +88,7 @@ const SOURCES={
   monthMembers:()=>all('rm_tier_month_members?select=month,agent_key,tier,owner&month=gte.'+RM27Tiers.addMonths(monthStart(todayISO()),-13))
 };
 // Today needs only these; everything else loads when a screen or profile that shows it is opened.
-const TODAY_SOURCES=['aliases','signals','cases','actions','outreach','config','coverage','availability','batches','velocity','profiles','queue','morning','recentActs','tierPortfolio','pipeline','coldToday','coldWeek','dailyActivities','prospecting','growthWeek','ownerKeeps'];
+const TODAY_SOURCES=['aliases','signals','cases','actions','outreach','config','coverage','availability','calendar','batches','velocity','profiles','queue','morning','recentActs','tierPortfolio','pipeline','coldToday','coldWeek','dailyActivities','prospecting','growthWeek','ownerKeeps'];
 const DETAIL_SOURCES=Object.keys(SOURCES).filter(n=>!TODAY_SOURCES.includes(n));
 // Recovery cases, first steps, tier actuals and monthly snapshots are kept current by the database's own schedule
 // (every 15 minutes on working days), so the page only reads the results.
@@ -103,6 +104,7 @@ async function load(force){
     S.loadedAt=new Date().toISOString();S.loaded=true;derive();
     if(S.data.tierGoals&&S.data.tierGoals.length)window.RM27TierGoalRows=S.data.tierGoals;
     if(window.RM27Lanes)await saveGrowthWeek();
+    await keepRoom();
     loadBriefs();
   })().finally(()=>{if(S.loading===run)S.loading=null;});
   return run;
@@ -417,7 +419,7 @@ function taskRow(i){
   const main=i.g==='transaction'||i.g==='weekly'?'<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div>':
     '<div class="m"><b>'+esc(label)+'</b>'+(note&&note!==label?' · '+esc(note):'')+(n===1&&!i.react&&!(i.done||[]).length&&clean(i.objective)!==label?'<br>'+esc(clean(i.objective)):'')+'</div>'+objectivesHtml(i)+(briefHtml(i)||'<div class="m nx"><b>Next:</b> '+nextLine(i)+'</div>');
   return '<div class="task g-'+i.g+'" data-key="'+esc(i.key)+'">'+avatar(dn(i.agent),i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(dn(i.agent))+'</a>'+tierPill(i.tier)+(n>1?'<small class="muted"> '+n+' objectives, 1 contact</small>':'')+'</div>'+
-    main+(why?'<details class="task-context"><summary>'+(RISKY.includes(i.g)?'What to try':'Outreach details')+'</summary>'+why+'</details>':'')+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':shortD(i.due))+'</b>'+(i.originalDue?'<small>Originally '+esc(fmtD(i.originalDue))+' · '+((cfgVal('holidays',[])||[]).includes(i.originalDue)?'holiday':'PTO')+'</small>':'')+'<small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div>'+(cq?carryHtml({queue:cq}):'')+'</div>';
+    main+(why?'<details class="task-context"><summary>'+(RISKY.includes(i.g)?'What to try':'Outreach details')+'</summary>'+why+'</details>':'')+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':shortD(i.due))+'</b>'+(i.originalDue?'<small>Originally '+esc(fmtD(i.originalDue))+' · '+((cfgVal('holidays',[])||[]).includes(i.originalDue)?'holiday':i.movedFor==='meeting'?'moved for a meeting day':'PTO')+'</small>':'')+'<small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div>'+(cq?carryHtml({queue:cq}):'')+'</div>';
 }
 
 // Why now · what value to bring · who else should be involved — from the agent's own signals, the open action and their last conversation.
@@ -1097,7 +1099,22 @@ function dailyDue(i,t,owner){
   if(owner===EMP&&availability(t)===0)return !AV.flexible(i);
   return true;
 }
-function plannedWork(items,t,override){
+// Minutes booked per day from her calendar. A meeting with two agents counts once.
+function meetingMinutes(){const seen=new Set(),out={};(S.data.calendar||[]).forEach(f=>{const id=(f.group_key||f.id)+'|'+f.event_date;if(f.status==='cancelled'||seen.has(id))return;seen.add(id);out[f.event_date]=(out[f.event_date]||0)+(Number(f.minutes)||60);});return out;}
+function roomFor(items,t,dates,plan){
+  if(!S.data.calendar||S.err.calendar||!S.data.config||S.err.config)return {items,moves:{}};
+  const talked=new Set((S.data.recentActs||[]).filter(a=>a.act_date===t&&!/listing agent|buyer agent|holiday|birthday|prospect/i.test(a.act_type||'')).map(a=>key(a.agent_name)));
+  return AV.room(items,{meet:plan&&plan.meet||meetingMinutes(),dates,holidays:cfgVal('holidays',[])||[],saved:plan&&plan.saved||cfgVal('amanda_meeting_moves',{})||{},today:t,done:talked.size});
+}
+// The first device to see a crowded meeting day saves which calls gave way, so every device shows the same list.
+async function keepRoom(){
+  if(S.scope==='team'||['signals','actions','morning','config','calendar','availability','recentActs','queue'].some(n=>S.err[n]||!S.data[n]))return 0;
+  const t=todayISO(),{items}=planningInputs(t),moves=roomFor(basePlan(items,t),t,availabilityDates()).moves,n=Object.keys(moves).length;if(!n)return 0;
+  try{const v=await rpc('rm2027_save_meeting_moves',{p:moves}),row=(S.data.config||[]).find(c=>c.key==='amanda_meeting_moves');if(row)row.value=v;else S.data.config.push({key:'amanda_meeting_moves',value:v});}catch(e){return 0;}
+  return n;
+}
+function plannedWork(items,t,override){return roomFor(basePlan(items,t,override),t,override||availabilityDates()).items;}
+function basePlan(items,t,override){
   const plan=cfgVal('amanda_pto_plan_20261221',{})||{};
   const withOriginal=items.map(i=>{const p=i.action&&i.action.due_date===i.due&&plan[i.action.id];return p&&p.original_due!==i.due?{...i,originalDue:p.original_due}:i;});
   return catchUp(openDates(holdUncovered(AV.schedule(withOriginal,override||availabilityDates(),cfgVal('holidays',[]),cfgVal('first_steps_per_day',8)),t)));
@@ -1174,10 +1191,11 @@ function vToday(){
   const joy=S.scope!=='team'&&window.RM27Joy&&availability(t)!==0?window.RM27Joy:null;
   return '<section class="hero'+(joy?' joyful':'')+'"><div><p class="hello">'+(joy?esc(joy.hello()):'Today’s Work')+'</p><h2 id="rm27Headline" data-n="'+dueNow+'">'+headline(dueNow+(S.scope==='team'?0:tuesdayDue()))+'</h2>'+(joy?joy.html():'')+'</div><div class="row">'+scopeToggle()+'<button type="button" class="btn ghost sm" data-availability>Manage availability</button></div></section>'+(S.scope!=='team'&&availability(t)===0?'<p class="muted">'+(uncovered(t)?'Everything due today waits for '+fmtD(nextWorkday(t))+'.':'Out of office. Time-sensitive commitments remain visible for coverage.')+'</p>':S.scope!=='team'&&availability(t)>0&&backFromAbsence(t)?'<p class="muted">Welcome back. Flexible work from your absence is spread across available working days.</p>':'')+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
+   (window.RM27Calendar&&S.scope!=='team'?window.RM27Calendar.html():'')+
    '<div class="rm27-today-layout"><div class="rm27-today-main"><div class="card daily-focus"><h3 class="sec">Today’s priorities</h3>'+(sum.combined?'<p class="muted sm" id="rm27Combined">'+sum.assignments+' agent'+(sum.assignments===1?'':'s')+' to reach. Each one is listed once, with everything to cover on that call.</p>':'')+(S.scope==='team'?'':coreStatus(all.filter(i=>i.due<=t)))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+(window.RM27Reasons&&S.scope!=='team'?window.RM27Reasons.html():'')+(window.RM27Recap&&S.scope!=='team'?window.RM27Recap.html():'')+growthCard()+(upcomingBody?'<div class="card upcoming-focus"><h3 class="sec">Coming up</h3>'+upcomingBody+'</div>':'')+'</div><aside class="rm27-today-side">'+
    '<div class="card" id="rm27Prospecting"><div class="cardhead"><h3>Prospecting</h3><span class="muted">'+(prospNeed()?.goalCalls?'<b class="'+(prospNeed().open?'r27miss':'r27ok')+'">'+prospText(prospNeed())+'</b><br>':'')+(t<PROSP_START?'Cold calls':availability(t)===0?'No daily requirement today':availability(t)===1?'60 min a day · 25+ cold-call attempts':Math.round(60*availability(t))+' min · '+Math.ceil(25*availability(t))+' attempts')+(cold==null||prospNeed()?.goalCalls?'':' · '+cold+' logged today')+(live==null?'':' · '+live+' live relationship calls')+(prospMin()==null||prospNeed()?.goalCalls?'':' · '+prospMin()+' min today')+'</span></div><form class="row" data-prospform style="margin-bottom:8px"><label class="muted" style="display:flex;gap:6px;align-items:center">Minutes today <input type="number" name="minutes" min="0" max="600" step="5" value="'+(prospMin()??'')+'" style="width:80px" aria-label="Prospecting minutes today"></label><button class="btn sm" type="submit">Save</button></form><div class="row"><button class="btn sm" data-legacy="log">Log calls</button><button class="btn ghost sm" data-legacy="pipeline">Prospecting list</button></div></div>'+
    '</aside></div>'+(window.RM27Prospecting?window.RM27Prospecting.html():'')+
-   (window.RM27MoreLists&&S.scope!=='team'?'<details class="card"><summary>Calendar and additional worklists</summary>'+window.RM27MoreLists.calHtml()+window.RM27MoreLists.html()+'</details>':'')+
+   (window.RM27MoreLists&&S.scope!=='team'?'<details class="card"><summary>Additional worklists</summary>'+window.RM27MoreLists.html()+'</details>':'')+
    '<details class="card"><summary>Tuesday updates, CTC, new contracts and other tools</summary><div class="row" style="margin-top:8px">'+['tuesday','log','learn','followups'].filter(k=>document.getElementById('view-'+k)).map(k=>'<button class="btn ghost sm" data-legacy="'+k+'">'+esc(LEGACY_LABEL[k].replace(/ \(.*\)$/,''))+'</button>').join('')+'</div></details>'+
    freshLine();
 }
@@ -1413,6 +1431,12 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 let ownTimer=0,ownDirty=false;
 async function ownRefresh(){clearTimeout(ownTimer);if(!ownDirty||!S.loaded)return;if(S.loading){ownTimer=setTimeout(ownRefresh,800);return;}ownDirty=false;await load(true).catch(()=>{ownDirty=true;});if(['today','portfolio','scorecard'].includes(current)&&!document.getElementById('rm27Drawer')&&!document.querySelector('.rm27 :focus')&&!(window.RM27Prospecting&&window.RM27Prospecting.busy()))rerender();else updateBadge();}
 ['rm-own-write','rm-transaction-saved'].forEach(ev=>window.addEventListener(ev,()=>{ownDirty=true;clearTimeout(ownTimer);ownTimer=setTimeout(ownRefresh,1500);}));
-window.RM2027={load,state:S,go,recapOutstanding,workloadToday,assignmentFor,assignmentSet,openProfile,openOutreach,worklist,riskTable,quick:{agents:quickAgents,info:quickInfo,next:quickNext,save:quickSave,refresh:async()=>{await load(true);rerender();}},availability:day=>S.data.config&&S.data.availability&&!S.err.config&&!S.err.availability?availability(day):null,icon:g=>ICON[g]||ICON.other};
+// What the calendar card needs: her meetings, each day's calls, and a preview of what a new meeting would move.
+const calendarApi={rpc,uid,dn,esc,fmtD,openDrawer,closeDrawer,nm,key,
+  rows:()=>S.data.calendar,failed:()=>S.err.calendar||(!S.data.calendar?'Could not load':null),today:todayISO,add:AV.add,off:d=>availability(d)===0,holiday:d=>(cfgVal('holidays',[])||[]).includes(d)?holidayName(d):'',acts:()=>S.data.recentActs||[],eventTask:g=>(S.openActions||[]).find(a=>a.idempotency_key==='event:'+g),
+  days(plan){const t=todayISO(),{items}=planningInputs(t),r=roomFor(basePlan(items,t),t,availabilityDates(),plan),by={};r.items.forEach(i=>{if(!AV.isCall(i))return;const d=i.due<t?t:i.due,o=by[d]||(by[d]={calls:0,moved:[]});o.calls++;if(i.movedFor==='meeting'){const f=by[i.movedFrom]||(by[i.movedFrom]={calls:0,moved:[]});f.moved.push({name:dn(i.agent),to:i.due});}});return by;},
+  minutes:meetingMinutes,saved:()=>cfgVal('amanda_meeting_moves',{})||{},
+  async refresh(){await fetchSources(['calendar','actions','config']);derive();const n=await keepRoom();rerender();return n;}};
+window.RM2027={calendar:calendarApi,load,state:S,go,recapOutstanding,workloadToday,assignmentFor,assignmentSet,openProfile,openOutreach,worklist,riskTable,quick:{agents:quickAgents,info:quickInfo,next:quickNext,save:quickSave,refresh:async()=>{await load(true);rerender();}},availability:day=>S.data.config&&S.data.availability&&!S.err.config&&!S.err.availability?availability(day):null,icon:g=>ICON[g]||ICON.other};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,0));else setTimeout(boot,0);
 })();
