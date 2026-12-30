@@ -2,13 +2,12 @@
 -- The list shows the lead beside the agent. It is read live, so a new upload or a saved phone number shows up right away.
 create or replace function public.rm2027_new_agent_briefs() returns table(agent_key text,leads int,last_lead date,lp text,buyer text,in_velocify boolean,no_contact boolean)
 language sql stable security definer set search_path='' as $$
- with s as materialized (select * from public.rm2027_agent_signals()),
- a as materialized (select public.rm2027_key(x.agent_name) k,bool_or(x.act_type='New Realtor Meeting' or (x.act_type !~* 'snapshot|^lp |classification|override|holiday|birthday|market update|listing agent|buyer agent|contract|clear to close|ctc|transaction|missing contact|cold call|ownership|data sync|power bi' and public.rm_contact_kind(x.act_type,x.outcome,x.notes)='conversation')) met from public.amanda_activities x group by 1),
- v as materialized (select distinct on (public.rm2027_key(l.referral_partner_name)) public.rm2027_key(l.referral_partner_name) k,l.lp_user,l.buyer_name,l.date_added::date d from public.velocify_leads l order by 1,l.date_added desc nulls last)
- select s.agent_key,p.total_leads_past_year::int,s.last_referral,case when v.lp_user is not null then initcap(btrim(split_part(v.lp_user||',',',',2))) end,nullif(btrim(v.buyer_name),''),v.k is not null,
-  coalesce(btrim(p.phone),'')='' and coalesce(btrim(p.email),'')=''
- from s join public.agent_profiles p on p.agent_name=s.agent_name left join a on a.k=s.agent_key left join v on v.k=s.agent_key
- where s.owner='Amanda' and s.exclusion is null and not s.do_not_contact and coalesce(s.relationship_type,'realtor')='realtor' and s.last_referral>=(now() at time zone 'America/New_York')::date-120 and not coalesce(a.met,false);
+ with t as (select (now() at time zone 'America/New_York')::date d),
+ v as materialized (select distinct on (k) k,lp_user,buyer_name,d from (select public.rm2027_key(l.referral_partner_name) k,l.lp_user,l.buyer_name,l.date_added::date d from public.velocify_leads l,t where l.date_added>=(t.d-120)::text) q order by k,d desc),
+ c as materialized (select p.k,p.n,greatest(p.ll,v.d) ll,v.lp_user,v.buyer_name,v.k is not null inv,p.nc from (select public.rm2027_key(x.agent_name) k,x.total_leads_past_year::int n,x.latest_lead_date::date ll,coalesce(btrim(x.phone),'')='' and coalesce(btrim(x.email),'')='' nc from public.agent_profiles x where coalesce(x.relationship_status,'')<>'inactive' and not coalesce(x.do_not_contact,false)) p left join v on v.k=p.k,t where greatest(p.ll,v.d)>=t.d-120),
+ nm as materialized (select q.agent_name,c.k from (select distinct x.agent_name from public.amanda_activities x where x.act_type not in ('Funded Unit Snapshot','Tuesday Call Plan Snapshot','Transaction Snapshot','LP Tuesday File Update','Cold Calls')) q join c on c.k=public.rm2027_key(q.agent_name)),
+ a as materialized (select distinct nm.k from public.amanda_activities r join nm on nm.agent_name=r.agent_name where r.act_type='New Realtor Meeting' or (coalesce(r.outcome,'') !~* 'voicemail|no answer' and r.act_type !~* 'snapshot|^lp |classification|override|holiday|birthday|market update|listing agent|buyer agent|contract|clear to close|ctc|transaction|missing contact|cold call|ownership|data sync|power bi' and public.rm_contact_kind(r.act_type,r.outcome,r.notes)='conversation'))
+ select c.k,c.n,c.ll,case when c.lp_user is not null then initcap(btrim(split_part(c.lp_user||',',',',2))) end,nullif(btrim(c.buyer_name),''),c.inv,c.nc from c where not exists(select 1 from a where a.k=c.k);
 $$;
 revoke all on function public.rm2027_new_agent_briefs() from public;
 grant execute on function public.rm2027_new_agent_briefs() to anon,authenticated;

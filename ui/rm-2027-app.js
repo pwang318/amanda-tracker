@@ -87,7 +87,7 @@ const SOURCES={
   monthMembers:()=>all('rm_tier_month_members?select=month,agent_key,tier,owner&month=gte.'+RM27Tiers.addMonths(monthStart(todayISO()),-13))
 };
 // Today needs only these; everything else loads when a screen or profile that shows it is opened.
-const TODAY_SOURCES=['aliases','signals','cases','actions','outreach','config','coverage','availability','batches','velocity','profiles','queue','morning','recentActs','tierPortfolio','pipeline','briefs','coldToday','coldWeek','dailyActivities','prospecting','growthWeek','ownerKeeps'];
+const TODAY_SOURCES=['aliases','signals','cases','actions','outreach','config','coverage','availability','batches','velocity','profiles','queue','morning','recentActs','tierPortfolio','pipeline','coldToday','coldWeek','dailyActivities','prospecting','growthWeek','ownerKeeps'];
 const DETAIL_SOURCES=Object.keys(SOURCES).filter(n=>!TODAY_SOURCES.includes(n));
 // Recovery cases, first steps, tier actuals and monthly snapshots are kept current by the database's own schedule
 // (every 15 minutes on working days), so the page only reads the results.
@@ -103,6 +103,7 @@ async function load(force){
     S.loadedAt=new Date().toISOString();S.loaded=true;derive();
     if(S.data.tierGoals&&S.data.tierGoals.length)window.RM27TierGoalRows=S.data.tierGoals;
     if(window.RM27Lanes)await saveGrowthWeek();
+    loadBriefs();
   })().finally(()=>{if(S.loading===run)S.loading=null;});
   return run;
 }
@@ -374,6 +375,8 @@ function carryEditor(box,q){
 const shortD=d=>esc(fmtD(d).replace(/, \d{4}$/,''));
 // What to do next, in one line: the whole assignment is one contact unless only written work is left.
 // An agent who sent a lead and hasn't met Amanda yet: what they sent, who worked it, and what to ask (Nyny, Dec 30 2026).
+// Loaded after the list itself, so it never holds the page up. A failed read keeps the last good one.
+async function loadBriefs(){const was=JSON.stringify(S.data.briefs||null);await fetchSources(['briefs']);if(S.data.briefs&&JSON.stringify(S.data.briefs)!==was)rerender();}
 const briefOf=k=>(Array.isArray(S.data.briefs)?S.data.briefs:[]).find(b=>b.agent_key===k)||null;
 function briefHtml(i){
   const b=i.owner===EMP&&i.g!=='transaction'?briefOf(i.key):null;if(!b)return '';
@@ -739,7 +742,7 @@ function quickInfo(name){
 }
 // After the first real conversation with an agent who sent a lead, the next step is the New Realtor Meeting. Booking or logging that meeting finishes it.
 function firstTalkNext(s,group,outcome,list){
-  if(!s||group!=='Connected'||outcome==='Already working with another NFM loan officer'||!briefOf(s.agent_key))return list;
+  if(!s||s.owner!==EMP||group!=='Connected'||outcome==='Already working with another NFM loan officer'||!briefOf(s.agent_key))return list;
   return [{key:'nrm',type:'outreach',strategy:'Strengthen team connection',title:'Book the New Realtor Meeting',detail:'They sent a lead and have talked with us. Get a New Realtor Meeting on the calendar.',owner:EMP,due:Act.addBusinessDays(todayISO(),2),effect:Act.ACTION_TYPES.outreach.effect}].concat(list);
 }
 const groupOf=o=>Object.keys(Act.OUTCOMES).find(g=>Act.OUTCOMES[g].includes(o));
