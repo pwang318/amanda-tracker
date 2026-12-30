@@ -78,6 +78,7 @@ function attach(){
 // January workdays only. Keep the missing-day requirement across reloads within
 // the same seven-day backfill period enforced by the shared recap service.
 function checkGate(){
+  if(root.self!==root.top)return; // read in the background by the Director Tracker: never prompt there
   const t=today(),dialog=doc.getElementById('rrCloseout');
   if(t<START||!R.rows||!root.RM2027?.state?.loaded)return;
   const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23'}).format(new Date()));

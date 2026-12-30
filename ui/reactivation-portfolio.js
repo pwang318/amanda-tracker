@@ -253,6 +253,9 @@
   if(!follow||follow<today()){msg.textContent='Choose a follow-up date from today forward.';return;}
   if(btn.disabled)return;btn.disabled=true;msg.style.color='';msg.textContent='Saving…';
   try{
+   // The same entry saved twice in a day would count twice.
+   const same=await api.get('amanda_activities?select=id&agent_name=ilike.'+encodeURIComponent(r.name)+'&act_type=eq.'+encodeURIComponent(R.TASK_TYPE)+'&act_date=eq.'+today()+'&notes=eq.'+encodeURIComponent((notes||o.label)+' [RX_OUTCOME:'+o.key+']')+'&limit=1');
+   if(Array.isArray(same)&&same.length)throw Error('This is already logged for today. Add what was different, or close this card.');
    const saved=await api.post('amanda_activities',{agent_name:r.name,act_type:R.TASK_TYPE,act_date:today(),outcome:o.outcome,notes:(notes||o.label)+' [RX_OUTCOME:'+o.key+']',follow_up_date:follow});
    const act=Array.isArray(saved)?saved[0]:null;if(!act||act.id==null)throw Error('The conversation could not be verified as saved.');
    // Keep exactly one open reactivation task per agent: close today's, schedule the next.

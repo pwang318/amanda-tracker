@@ -56,7 +56,8 @@ console.log('PASS Today engine: campaign rule identical to original on 400 gener
   assert.ok(/Week 1/.test(run([T('2026-12-11','Positive',null,'Holiday Outreach')]).campaigns[0]['Next Action']),'mass email does not count');
   assert.ok(/Week 1/.test(run([T('2026-12-11','Connected',null,'CTC Call')]).campaigns[0]['Next Action']),'transaction call does not count');
   const fresh=run([],'2026-12-21');assert.strictEqual(fresh.campaigns.length,0);assert.strictEqual(fresh.campaignsComing[0].work_date,'2026-12-28','a new agent shows as coming up right after the meeting');
-  const app=fs.readFileSync(__dirname+'/../ui/rm-2027-app.js','utf8');
-  assert.ok(app.includes("if(i.g==='campaign')return !i.nextAttempt&&i.due<=t&&lastTouch.get(i.key)===t;"),'an attempt clears a campaign week only for that day');
+  const A=require('../ui/rm-assignments-2027.js'),camp=(acts,extra)=>A.consolidate([{g:'campaign',key:'a',agent:'A',owner:'Amanda',objective:'Week 2 relationship touch',due:'2026-12-22',need:'engine',...extra}],{today:'2026-12-29',owner:'Amanda',signal:()=>({owner:'Amanda'}),evidence:A.evidence(acts,[],()=>'a','2026-12-29')}).assignments[0].due;
+  const vm=d=>[{id:1,agent_name:'A',act_date:d,act_type:'4-Week Campaign',outcome:'Voicemail',created_at:d+'T15:00:00'}];
+  assert.strictEqual(camp(vm('2026-12-29')),'2026-12-30','an attempt clears a campaign week only for that day');assert.strictEqual(camp(vm('2026-12-28')),'2026-12-22','yesterday’s voicemail does not hide an unfinished week');
   console.log('PASS Today engine: campaign weeks stay visible until the relationship touch is complete');
 }

@@ -322,6 +322,6 @@ root.rmV312RenderTuesday=()=>refresh(true);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>refresh(false),{once:true});else setTimeout(()=>refresh(false),0);
 // Listing-agent updates count toward the day from Tuesday on, until each one is done.
 function dueToday(){if(!VM||VM.error||!VM.open)return 0;const w=new Date(today()+'T12:00:00Z').getUTCDay();return w>=2&&w<=5&&weekStart(today())===VM.week?VM.due:0;}
-root.RM27Tuesday={load,dueToday,refresh,compute,saveUpdate,saveStatus,saveContact,html,
+root.RM27Tuesday={load,dueToday,ready:()=>!!VM&&!VM.error,refresh,compute,saveUpdate,saveStatus,saveContact,html,
   _test:{drafting,paint,sortOpen,get VM(){return VM;}},rules:{state:()=>state(),propertyFor,compute,rowClassKey,rowMatchKey,listingClass,done,weekStart}};
 })(window);
