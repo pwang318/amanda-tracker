@@ -152,7 +152,7 @@ function freshness(){
 }
 function infoBtn(id){return '<button class="info" type="button" aria-label="How this is calculated" data-info="'+id+'">i</button>';}
 function infoHtml(id){const d=DEF[id],f=freshness();
-  return '<div class="pop" role="dialog"><b>'+esc(d.t)+'</b><dl><dt>What it means</dt><dd>'+esc(d.m)+'</dd><dt>How it is calculated</dt><dd>'+esc(d.c)+'</dd><dt>Data source</dt><dd>'+esc(d.s)+'</dd><dt>Exclusions</dt><dd>'+esc(d.x)+'</dd><dt>Last successful refresh</dt><dd>Velocify '+esc(fmtT(f.velocify))+' · Power BI '+esc(fmtT(f.pbi))+(f.pbiAsOf?' (report as of '+esc(fmtD(f.pbiAsOf))+')':'')+' · Loaded '+esc(fmtT(S.loadedAt))+'</dd></dl></div>';}
+  return '<div class="pop" role="dialog"><b>'+esc(d.t)+'</b><dl><dt>What it means</dt><dd>'+esc(d.m)+'</dd><dt>How it is calculated</dt><dd>'+esc(d.c)+'</dd><dt>Data source</dt><dd>'+esc(d.s)+'</dd><dt>Exclusions</dt><dd>'+esc(d.x)+'</dd><dt>Last successful refresh</dt><dd>Velocify leads through '+esc(S.data.coverage&&S.data.coverage[0]?fmtD(S.data.coverage[0].data_through):fmtT(f.velocify))+' (uploaded monthly) · Power BI '+esc(fmtT(f.pbi))+(f.pbiAsOf?' (report as of '+esc(fmtD(f.pbiAsOf))+')':'')+' · Loaded '+esc(fmtT(S.loadedAt))+'</dd></dl></div>';}
 function freshLine(){return '<p class="fresh noprint"><button class="btn ghost sm" data-act="reload">Refresh</button></p>';}
 
 /* ---------- shell ---------- */
