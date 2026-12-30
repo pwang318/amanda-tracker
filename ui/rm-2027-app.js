@@ -504,7 +504,8 @@ function vHome(){
   '<div class="card" style="margin-top:14px"><div class="cardhead"><h3>Relationship health</h3><button class="info" style="position:static" data-info="risk" aria-label="How risk is calculated">i</button></div><div class="grid4">'+['early_warning','needs_attention','critical','emergency'].map(band).join('')+'</div></div>'+
   freshLine();
 }
-function scopeToggle(){return '<div class="row noprint"><select data-scope aria-label="Scope"><option value="mine"'+(S.scope==='mine'?' selected':'')+'>My portfolio</option><option value="team"'+(S.scope==='team'?' selected':'')+'>Whole team</option></select></div>';}
+// This tracker is Amanda's own accounts only. Nyny's accounts and the team view live in the Director Tracker.
+function scopeToggle(){return '';}
 
 /* ---------- drill-down drawer ---------- */
 function drill(id){
@@ -1362,7 +1363,6 @@ async function onClick(e){
 }
 document.addEventListener('change',async e=>{
   const t=e.target;if(!t.closest||!t.closest('.rm27'))return;
-  if(t.matches('[data-scope]')){S.scope=t.value;return rerender();}
   if(t.matches('[data-f]')&&t.closest('.filters')){if(t.dataset.f==='sort'){F.sort=validDirSort(t.value);try{localStorage.setItem(DIR_SORT_KEY,F.sort)}catch(e){}}else F[t.dataset.f]=t.value;return renderDir();}
   if(t.matches('[data-gmonth]')){S.goalMonth=t.value;return render('goals');}
   if(t.matches('[data-gscope]')){S.goalScope=t.value;return render('goals');}
