@@ -1056,6 +1056,19 @@ function backFromAbsence(t){const dates=availabilityDates();let d=AV.add(t,-1);f
 const NO_COVER=['2026-12-31','2027-01-04'];
 const uncovered=d=>NO_COVER.includes(d)&&availability(d)===0;
 function nextWorkday(d){let x=AV.add(d,1);for(let n=0;n<30&&!(availability(x)>0);n++)x=AV.add(x,1);return x;}
+// Work dated on a weekend or company holiday belongs to the next open day and isn't late on it.
+const closed=d=>AV.valid(d)&&AV.available(d,{},cfgVal('holidays',[]))===0;
+function nextOpen(d){let x=AV.add(d,1);for(let n=0;n<30&&(closed(x)||uncovered(x));n++)x=AV.add(x,1);return x;}
+const openDates=items=>items.map(i=>i.owner===EMP&&!['transaction','weekly','promotion'].includes(i.g)&&closed(i.due)?{...i,...(i.g==='overdue'&&nextOpen(i.due)>=todayISO()?{g:'followup',reason:'Follow-ups due'}:{}),originalDue:i.originalDue||i.due,due:nextOpen(i.due),availabilityDeferred:true}:i);
+// Catch-up plan after time off (Nyny, Dec 30 2026): each agent has a day, kept in the shared settings, so the pileup is spread out.
+// Appointments, campaign touches and anything Amanda logged or dated after the plan was made keep their own dates.
+function catchUp(items){
+  const p=cfgVal('amanda_catchup_plan',null);if(!p||!p.days)return items;
+  return items.map(i=>{const d=p.days[i.key],own=i.originalDue||i.due,parts=i.objectives||[i];
+    if(!d||i.owner!==EMP||i.event||['transaction','campaign','weekly','promotion'].includes(i.g)||d<own||d===i.due||i.last&&i.last.date>String(p.made).slice(0,10))return i;
+    if(parts.some(o=>o.g==='campaign'||o.birthday||o.action&&(o.action.due_locked&&o.due<d||o.action.created_by!=='system'&&Date.parse(o.action.created_at)>Date.parse(p.made))))return i;
+    return {...i,originalDue:own,due:d,availabilityDeferred:true};});
+}
 // The new date is fixed: the first working day after the day off. After that day the work can be late like anything else.
 const holdUncovered=(items,t)=>items.map(i=>{if(i.owner!==EMP||i.g==='weekly'||i.g==='promotion'||!(uncovered(i.due)||uncovered(t)&&i.due<=t))return i;const due=nextWorkday(uncovered(t)&&i.due<t?t:i.due);return {...i,...(i.g==='overdue'&&due>=t?{g:'followup',reason:'Follow-ups due'}:{}),originalDue:i.originalDue||i.due,due,availabilityDeferred:true};});
 const txCalls=(M,k)=>M&&M.tx?(uncovered(todayISO())?0:M.tx.calls.filter(c=>c.kind===k).length):null;
@@ -1067,7 +1080,7 @@ function dailyDue(i,t,owner){
 function plannedWork(items,t,override){
   const plan=cfgVal('amanda_pto_plan_20261221',{})||{};
   const withOriginal=items.map(i=>{const p=i.action&&i.action.due_date===i.due&&plan[i.action.id];return p&&p.original_due!==i.due?{...i,originalDue:p.original_due}:i;});
-  return holdUncovered(AV.schedule(withOriginal,override||availabilityDates(),cfgVal('holidays',[]),cfgVal('first_steps_per_day',8)),t);
+  return catchUp(openDates(holdUncovered(AV.schedule(withOriginal,override||availabilityDates(),cfgVal('holidays',[]),cfgVal('first_steps_per_day',8)),t)));
 }
 // Include future existing actions for capacity planning, but retain the normal Today visibility window.
 function planningInputs(t,through){
