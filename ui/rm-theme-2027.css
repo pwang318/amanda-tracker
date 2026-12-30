@@ -89,3 +89,20 @@ html body .rm27 .tile[class*="band-"] b{color:var(--pl-deep)!important}
  #view-rm27portfolio #rm27DirBody td:nth-child(4){grid-column:1/-1;grid-row:4;padding-left:40px;font-size:13px;color:#5f5273}#view-rm27portfolio #rm27DirBody td:nth-child(4):before{content:"With "}
  #view-rm27portfolio #rm27DirBody td.mine,#view-rm27portfolio #rm27DirBody td.none{display:none}
 }
+
+/* Today: five status buttons in one row on a computer, the odd one full width on a phone; room under the notice line */
+.rm27 .corestat:has(>:nth-child(5)){grid-template-columns:repeat(5,minmax(0,1fr))}
+.rm27 .hero+p.muted{margin:0 0 12px}
+@media(max-width:760px){
+ .rm27 .corestat:has(>:nth-child(5)){grid-template-columns:repeat(2,minmax(0,1fr))}.rm27 .corestat>:nth-child(5){grid-column:1/-1}
+ .rm27 .row .btn.sm,.rm27 .acts .btn.sm{min-height:40px}
+ /* Activity History: both dates on one line, then the three day buttons */
+ .rm27 .act-filters label{order:1;flex:1 1 0;min-width:0;flex-direction:column;align-items:stretch;gap:4px}.rm27 .act-filters input[type=date]{width:100%;min-width:0}.rm27 .act-filters button{order:2;min-width:44px;min-height:40px}
+ /* Scorecard: every number fits without sliding sideways */
+ .rm27 table.score,.rm27 table.score tbody{display:block;width:100%;min-width:0}.rm27 table.score thead{display:none}
+ .rm27 table.score tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;padding:12px 2px;border-bottom:1px solid #ece4f7}
+ .rm27 table.score td{display:block;padding:0;border:0;text-align:left;white-space:normal}.rm27 table.score td:first-child{grid-column:1/-1}
+ .rm27 table.score td:not(:first-child):before{display:block;font-size:12px;font-weight:500;color:#6b5f7d}
+ .rm27 table.score td:nth-child(2):before{content:"Actual"}.rm27 table.score td:nth-child(3):before{content:"Goal"}.rm27 table.score td:nth-child(4):before{content:"Remaining"}
+ .rm27 table.score td:nth-child(5):before{content:"Achieved"}.rm27 table.score td:nth-child(6):before{content:"Weight"}.rm27 table.score td:nth-child(7):before{content:"Points"}
+}
