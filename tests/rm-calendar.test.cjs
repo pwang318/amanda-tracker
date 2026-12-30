@@ -8,6 +8,7 @@ assert.ok(Object.values(r.moves).every(m=>m.to==='2027-01-11'),'days off, holida
 const kept=r.items.filter(i=>i.due===day).slice(0,3).map(i=>i.key),later=A.room(base.filter(i=>!kept.includes(i.key)),{...opt,saved:r.moves,today:day,done:3});
 assert.deepEqual(later.moves,{});assert.equal(later.items.filter(i=>i.movedFor==='meeting').length,10);
 assert.deepEqual(A.room(base,{...opt,meet:{},rooms:{}}).moves,{},'a day with no meetings is left alone');
+{const q=A.room(base,{...opt,dates:{},holidays:[],fits:d=>d==='2027-01-07'?2:15});assert.equal(q.items.filter(i=>i.due==='2027-01-07').length,2,'a day only takes what fits');}
 // A call she takes early shows on that day, and goes back to its own day if she doesn't get to it.
 const early={x:{from:'2027-01-12',to:'2027-01-05',early:true}},one=t=>A.room([it('x','2027-01-12')],{meet:{},saved:early,today:t}).items[0];
 assert.equal(one('2027-01-05').due,'2027-01-05');assert.equal(one('2027-01-06').due,'2027-01-12');

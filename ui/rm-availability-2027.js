@@ -33,8 +33,8 @@ const callRoom=(day,meet,dates,holidays)=>{const a=available(day,dates,holidays)
 const isCall=i=>i.owner==='Amanda'&&!i.event&&!['transaction','weekly','promotion','meeting'].includes(i.g)&&!(i.objectives||[i]).some(o=>o.action&&o.action.kind==='meeting');
 // Saved moves are applied first, so a day never reshuffles while she works through it. Only calls that can wait give way:
 // booked meetings, contract calls, campaign touches and promised follow-ups keep their dates. Returns the list and any new moves.
-function room(items,{meet={},rooms={},dates={},holidays=[],saved={},today,done=0}){
- const cap=d=>rooms[d]!=null&&available(d,dates,holidays)>0?rooms[d]:callRoom(d,meet,dates,holidays); // a meeting day's own open time decides, when it is known
+function room(items,{meet={},rooms={},fits=null,dates={},holidays=[],saved={},today,done=0}){
+ const cap=d=>rooms[d]!=null&&available(d,dates,holidays)>0?rooms[d]:Math.min(callRoom(d,meet,dates,holidays),fits&&available(d,dates,holidays)>0?fits(d):99); // a meeting day's own open time decides, when it is known
  const out=items.map(i=>{const m=saved[i.key];if(m&&m.early&&m.to>=today&&m.to<i.due&&i.due===m.from&&isCall(i)&&flexible(i))return {...i,originalDue:i.originalDue||i.due,due:m.to,early:true,movedFrom:i.due};return m&&!m.early&&isCall(i)&&flexible(i)&&i.due===m.from&&m.to>i.due?{...i,originalDue:i.originalDue||i.due,due:m.to,availabilityDeferred:true,movedFor:'meeting',movedFrom:i.due}:i;});
  const load=new Map(),on=d=>d<today?today:d,moves={};out.forEach(i=>{if(isCall(i))load.set(on(i.due),(load.get(on(i.due))||0)+1);});
  for(const d of Object.keys(meet).filter(d=>d>=today&&meet[d]>0).sort()){

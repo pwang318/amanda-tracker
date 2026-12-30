@@ -1107,7 +1107,8 @@ function roomFor(items,t,dates,plan){
   if(!window.RM27Calendar||!S.data.calendar||S.err.calendar||!S.data.config||S.err.config)return {items,moves:{}};
   const talked=new Set((S.data.recentActs||[]).filter(a=>a.act_date===t&&!/listing agent|buyer agent|holiday|birthday|prospect/i.test(a.act_type||'')).map(a=>key(a.agent_name)));
   const C=window.RM27Calendar,by=C.byDay(plan&&plan.rows||S.data.calendar),meet={},rooms={};Object.keys(by).filter(d=>d>=t).forEach(d=>{meet[d]=by[d].reduce((n,m)=>n+m.minutes,0);rooms[d]=C.room({...dayNeeds(d,d===t),prosp:prospGoal(d).min,recap:15,meetings:by[d]});});
-  return AV.room(items,{meet,rooms,dates,holidays:cfgVal('holidays',[])||[],saved:plan&&plan.saved||cfgVal('amanda_meeting_moves',{})||{},today:t,done:talked.size});
+  const memo={},fits=d=>memo[d]??(memo[d]=C.room({...dayNeeds(d),meetings:[]})); // Tuesdays hold an hour for listing-agent updates
+  return AV.room(items,{meet,rooms,fits,dates,holidays:cfgVal('holidays',[])||[],saved:plan&&plan.saved||cfgVal('amanda_meeting_moves',{})||{},today:t,done:talked.size});
 }
 async function saveMoves(p){const v=await rpc('rm2027_save_meeting_moves',{p}),row=(S.data.config||[]).find(c=>c.key==='amanda_meeting_moves');if(row)row.value=v;else S.data.config.push({key:'amanda_meeting_moves',value:v});}
 // The first device to see a crowded meeting day saves which calls gave way, so every device shows the same list.
