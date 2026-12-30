@@ -27,19 +27,20 @@ function schedule(items,dates,holidays,capacity=8){const n=Math.max(1,Math.floor
  moved.sort((a,b)=>String(a.due).localeCompare(String(b.due))||priority(a)-priority(b)||String(a.key||a.agent).localeCompare(String(b.key||b.agent)));
  for(const i of moved){let d=add(i.due,1),attempt=0;while(attempt++<730&&((load.get(d)||0)>=cap(d)))d=add(d,1);if(attempt>=730){result.set(i,{...i,availabilityUnscheduled:true});continue;}load.set(d,(load.get(d)||0)+1);result.set(i,{...i,originalDue:i.originalDue||i.due,due:d,availabilityDeferred:true});}
  return items.map(i=>result.get(i)||i);}
-// Meetings make a day shorter. A full day holds about 15 calls; each 20 minutes in meetings is one call fewer.
+// Meetings make a day shorter. A full day holds about 15 calls, about 20 minutes each.
 const CALLS=15,PER_CALL=20;
 const callRoom=(day,meet,dates,holidays)=>{const a=available(day,dates,holidays);return a>0?Math.max(a>=.5?3:1,Math.floor((CALLS-Math.ceil((meet[day]||0)/PER_CALL))*a)):0;};
 const isCall=i=>i.owner==='Amanda'&&!i.event&&!['transaction','weekly','promotion','meeting'].includes(i.g)&&!(i.objectives||[i]).some(o=>o.action&&o.action.kind==='meeting');
 // Saved moves are applied first, so a day never reshuffles while she works through it. Only calls that can wait give way:
 // booked meetings, contract calls, campaign touches and promised follow-ups keep their dates. Returns the list and any new moves.
-function room(items,{meet={},dates={},holidays=[],saved={},today,done=0}){
- const out=items.map(i=>{const m=saved[i.key];return m&&isCall(i)&&flexible(i)&&i.due===m.from&&m.to>i.due?{...i,originalDue:i.originalDue||i.due,due:m.to,availabilityDeferred:true,movedFor:'meeting',movedFrom:i.due}:i;});
+function room(items,{meet={},rooms={},dates={},holidays=[],saved={},today,done=0}){
+ const cap=d=>rooms[d]!=null&&available(d,dates,holidays)>0?rooms[d]:callRoom(d,meet,dates,holidays); // a meeting day's own open time decides, when it is known
+ const out=items.map(i=>{const m=saved[i.key];if(m&&m.early&&m.to>=today&&m.to<i.due&&i.due===m.from&&isCall(i)&&flexible(i))return {...i,originalDue:i.originalDue||i.due,due:m.to,early:true,movedFrom:i.due};return m&&!m.early&&isCall(i)&&flexible(i)&&i.due===m.from&&m.to>i.due?{...i,originalDue:i.originalDue||i.due,due:m.to,availabilityDeferred:true,movedFor:'meeting',movedFrom:i.due}:i;});
  const load=new Map(),on=d=>d<today?today:d,moves={};out.forEach(i=>{if(isCall(i))load.set(on(i.due),(load.get(on(i.due))||0)+1);});
  for(const d of Object.keys(meet).filter(d=>d>=today&&meet[d]>0).sort()){
-  let extra=(load.get(d)||0)+(d===today?done:0)-callRoom(d,meet,dates,holidays);if(extra<=0||available(d,dates,holidays)===0)continue;
-  const can=out.map((i,n)=>[i,n]).filter(([i])=>i.due===d&&isCall(i)&&flexible(i)).sort(([a],[b])=>priority(b)-priority(a)||String(b.key).localeCompare(String(a.key)));
-  for(const [i,n] of can){if(extra<=0)break;let to=add(d,1),k=0;while(k++<90&&(load.get(to)||0)>=callRoom(to,meet,dates,holidays))to=add(to,1);if(k>90)break;
+  let extra=(load.get(d)||0)+(d===today?done:0)-cap(d);if(extra<=0||available(d,dates,holidays)===0)continue;
+  const can=out.map((i,n)=>[i,n]).filter(([i])=>i.due===d&&!i.early&&isCall(i)&&flexible(i)).sort(([a],[b])=>priority(b)-priority(a)||String(b.key).localeCompare(String(a.key)));
+  for(const [i,n] of can){if(extra<=0)break;let to=add(d,1),k=0;while(k++<90&&(load.get(to)||0)>=cap(to))to=add(to,1);if(k>90)break;
    const from=i.movedFrom||i.due;out[n]={...i,originalDue:i.originalDue||i.due,due:to,availabilityDeferred:true,movedFor:'meeting',movedFrom:from};moves[i.key]={from,to};load.set(to,(load.get(to)||0)+1);load.set(d,load.get(d)-1);extra--;}}
  return {items:out,moves};}
 function blockId(day){return 'a6210000-0000-4000-8000-0000'+day.replace(/-/g,'');}

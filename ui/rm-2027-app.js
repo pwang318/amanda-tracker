@@ -419,7 +419,7 @@ function taskRow(i){
   const main=i.g==='transaction'||i.g==='weekly'?'<div class="m">'+esc(clean(i.objective))+(note?' · '+esc(note):'')+'</div>':
     '<div class="m"><b>'+esc(label)+'</b>'+(note&&note!==label?' · '+esc(note):'')+(n===1&&!i.react&&!(i.done||[]).length&&clean(i.objective)!==label?'<br>'+esc(clean(i.objective)):'')+'</div>'+objectivesHtml(i)+(briefHtml(i)||'<div class="m nx"><b>Next:</b> '+nextLine(i)+'</div>');
   return '<div class="task g-'+i.g+'" data-key="'+esc(i.key)+'">'+avatar(dn(i.agent),i.tier)+'<div class="tx"><div class="t"><a href="#" data-agent="'+esc(i.agent)+'">'+esc(dn(i.agent))+'</a>'+tierPill(i.tier)+(n>1?'<small class="muted"> '+n+' objectives, 1 contact</small>':'')+'</div>'+
-    main+(why?'<details class="task-context"><summary>'+(RISKY.includes(i.g)?'What to try':'Outreach details')+'</summary>'+why+'</details>':'')+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':shortD(i.due))+'</b>'+(i.originalDue?'<small>Originally '+esc(fmtD(i.originalDue))+' · '+((cfgVal('holidays',[])||[]).includes(i.originalDue)?'holiday':i.movedFor==='meeting'?'moved for a meeting day':'PTO')+'</small>':'')+'<small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div>'+(cq?carryHtml({queue:cq}):'')+'</div>';
+    main+(why?'<details class="task-context"><summary>'+(RISKY.includes(i.g)?'What to try':'Outreach details')+'</summary>'+why+'</details>':'')+'</div><div class="due'+(late?' late':'')+'"><b>'+(i.g==='weekly'?'This week':late?'Overdue':shortD(i.due))+'</b>'+(i.originalDue?'<small>Originally '+esc(fmtD(i.originalDue))+' · '+((cfgVal('holidays',[])||[]).includes(i.originalDue)?'holiday':i.early?'done early by choice':i.movedFor==='meeting'?'moved for a meeting day':'PTO')+'</small>':'')+'<small>'+esc(i.owner)+' · '+(i.status==='in_progress'?'In progress':'Open')+'</small></div><div class="acts noprint">'+btn+'</div>'+(cq?carryHtml({queue:cq}):'')+'</div>';
 }
 
 // Why now · what value to bring · who else should be involved — from the agent's own signals, the open action and their last conversation.
@@ -1099,18 +1099,22 @@ function dailyDue(i,t,owner){
   if(owner===EMP&&availability(t)===0)return !AV.flexible(i);
   return true;
 }
-// Minutes booked per day from her calendar. A meeting with two agents counts once.
-function meetingMinutes(){const seen=new Set(),out={};(S.data.calendar||[]).forEach(f=>{const id=(f.group_key||f.id)+'|'+f.event_date;if(f.status==='cancelled'||seen.has(id))return;seen.add(id);out[f.event_date]=(out[f.event_date]||0)+(Number(f.minutes)||60);});return out;}
+// What each day already has to hold besides agent calls: prospecting, contract calls, Tuesday updates and the recap.
+function dayNeeds(d,left){const t=todayISO(),now=left&&d===t,g=prospGoal(d),p=now?prospNeed():null,M=S.data.morning,T=window.RM27Tuesday,tue=new Date(d+'T12:00:00Z').getUTCDay()===2;
+  const f=availabilityDates()[d],off=f>0&&f<1?(S.data.availability||[]).filter(b=>b.work_date===d&&b.block_type==='Partial workday').sort((x,y)=>String(y.updated_at||'').localeCompare(String(x.updated_at||''))).slice(0,1).map(b=>[AV.minutes(b.start_time),AV.minutes(b.end_time)]):[];
+  return {off,prosp:p?Math.max(0,p.goalMin-p.min):g.min,contract:now?((txCalls(M,'contract')||0)+(txCalls(M,'ctc')||0))*10:30,tuesday:!tue?0:now&&T&&T.ready&&T.ready()?Math.min(60,T.dueToday()*5):60,recap:now&&window.RM27Recap&&!window.RM27Recap.due()?0:15};}
 function roomFor(items,t,dates,plan){
-  if(!S.data.calendar||S.err.calendar||!S.data.config||S.err.config)return {items,moves:{}};
+  if(!window.RM27Calendar||!S.data.calendar||S.err.calendar||!S.data.config||S.err.config)return {items,moves:{}};
   const talked=new Set((S.data.recentActs||[]).filter(a=>a.act_date===t&&!/listing agent|buyer agent|holiday|birthday|prospect/i.test(a.act_type||'')).map(a=>key(a.agent_name)));
-  return AV.room(items,{meet:plan&&plan.meet||meetingMinutes(),dates,holidays:cfgVal('holidays',[])||[],saved:plan&&plan.saved||cfgVal('amanda_meeting_moves',{})||{},today:t,done:talked.size});
+  const C=window.RM27Calendar,by=C.byDay(plan&&plan.rows||S.data.calendar),meet={},rooms={};Object.keys(by).filter(d=>d>=t).forEach(d=>{meet[d]=by[d].reduce((n,m)=>n+m.minutes,0);rooms[d]=C.room({...dayNeeds(d,d===t),prosp:prospGoal(d).min,recap:15,meetings:by[d]});});
+  return AV.room(items,{meet,rooms,dates,holidays:cfgVal('holidays',[])||[],saved:plan&&plan.saved||cfgVal('amanda_meeting_moves',{})||{},today:t,done:talked.size});
 }
+async function saveMoves(p){const v=await rpc('rm2027_save_meeting_moves',{p}),row=(S.data.config||[]).find(c=>c.key==='amanda_meeting_moves');if(row)row.value=v;else S.data.config.push({key:'amanda_meeting_moves',value:v});}
 // The first device to see a crowded meeting day saves which calls gave way, so every device shows the same list.
 async function keepRoom(){
   if(S.scope==='team'||['signals','actions','morning','config','calendar','availability','recentActs','queue'].some(n=>S.err[n]||!S.data[n]))return 0;
   const t=todayISO(),{items}=planningInputs(t),moves=roomFor(basePlan(items,t),t,availabilityDates()).moves,n=Object.keys(moves).length;if(!n)return 0;
-  try{const v=await rpc('rm2027_save_meeting_moves',{p:moves}),row=(S.data.config||[]).find(c=>c.key==='amanda_meeting_moves');if(row)row.value=v;else S.data.config.push({key:'amanda_meeting_moves',value:v});}catch(e){return 0;}
+  try{await saveMoves(moves);}catch(e){return 0;}
   return n;
 }
 function plannedWork(items,t,override){return roomFor(basePlan(items,t,override),t,override||availabilityDates()).items;}
@@ -1128,7 +1132,7 @@ function planningInputs(t,through){
 }
 function plannedToday(t){
   const {base,items}=planningInputs(t);
-  return plannedWork(items,t).slice(0,base.length);
+  const out=plannedWork(items,t);return out.slice(0,base.length).concat(out.slice(base.length).filter(i=>i.early&&i.due<=t)); // plus calls she chose to do early
 }
 // The seven company holidays, named by month so observed dates keep the right name.
 function holidayName(d){const m=+d.slice(5,7),day=+d.slice(8);return m===1&&day<=3||m===12&&day===31?'New Year’s Day':m===1?'Martin Luther King Jr. Day':m===5?'Memorial Day':m===7?'Fourth of July':m===9?'Labor Day':m===11?'Thanksgiving Day':m===12?'Christmas Day':'Company holiday';}
@@ -1189,7 +1193,7 @@ function vToday(){
   const body=TODAY_SECTIONS.map(sec).join('');
   const upcomingBody=(weekly.length?'<details class="grp"><summary>This week’s Realtor calls <span class="n">'+weekly.length+'</span></summary>'+weekly.map(taskRow).join('')+'</details>':'')+(upcoming.length?'<details class="grp"><summary>Upcoming / deferred work <span class="n">'+upcoming.length+'</span></summary>'+upcoming.map(taskRow).join('')+'</details>':'')+(opportunities.length?'<details class="grp"><summary>Growth opportunities <span class="n">'+opportunities.length+'</span></summary>'+opportunities.map(taskRow).join('')+'</details>':'');
   const joy=S.scope!=='team'&&window.RM27Joy&&availability(t)!==0?window.RM27Joy:null;
-  return '<section class="hero'+(joy?' joyful':'')+'"><div><p class="hello">'+(joy?esc(joy.hello()):'Today’s Work')+'</p><h2 id="rm27Headline" data-n="'+dueNow+'">'+headline(dueNow+(S.scope==='team'?0:tuesdayDue()))+'</h2>'+(joy?joy.html():'')+'</div><div class="row">'+scopeToggle()+'<button type="button" class="btn ghost sm" data-availability>Manage availability</button></div></section>'+(S.scope!=='team'&&availability(t)===0?'<p class="muted">'+(uncovered(t)?'Everything due today waits for '+fmtD(nextWorkday(t))+'.':'Out of office. Time-sensitive commitments remain visible for coverage.')+'</p>':S.scope!=='team'&&availability(t)>0&&backFromAbsence(t)?'<p class="muted">Welcome back. Flexible work from your absence is spread across available working days.</p>':'')+
+  return '<section class="hero'+(joy?' joyful':'')+'"><div><p class="hello">'+(joy?esc(joy.hello()):'Today’s Work')+'</p><h2 id="rm27Headline" data-n="'+dueNow+'">'+headline(dueNow+(S.scope==='team'?0:tuesdayDue()))+'</h2>'+(joy?joy.html():'')+'</div><div class="row">'+scopeToggle()+''+(window.RM27Calendar&&S.scope!=='team'?'':'<button type="button" class="btn ghost sm" data-availability>Manage availability</button>')+'</div></section>'+(S.scope!=='team'&&availability(t)===0?'<p class="muted">'+(uncovered(t)?'Everything due today waits for '+fmtD(nextWorkday(t))+'.':'Out of office. Time-sensitive commitments remain visible for coverage.')+'</p>':S.scope!=='team'&&availability(t)>0&&backFromAbsence(t)?'<p class="muted">Welcome back. Flexible work from your absence is spread across available working days.</p>':'')+
    (S.err.morning&&S.scope!=='team'?'<p class="warn">Transaction calls and campaign touches couldn\'t load here. <button class="lnk" data-act="reload">Retry</button></p>':'')+
    (window.RM27Calendar&&S.scope!=='team'?window.RM27Calendar.html():'')+
    '<div class="rm27-today-layout"><div class="rm27-today-main"><div class="card daily-focus"><h3 class="sec">Today’s priorities</h3>'+(sum.combined?'<p class="muted sm" id="rm27Combined">'+sum.assignments+' agent'+(sum.assignments===1?'':'s')+' to reach. Each one is listed once, with everything to cover on that call.</p>':'')+(S.scope==='team'?'':coreStatus(all.filter(i=>i.due<=t)))+(S.scope==='team'||!window.RM27Tuesday?'':window.RM27Tuesday.html())+(body||'<p class="muted">Nothing due in the next two business days.</p>')+(S.err.actions?unavailable('actions'):'')+'</div>'+(window.RM27Reasons&&S.scope!=='team'?window.RM27Reasons.html():'')+(window.RM27Recap&&S.scope!=='team'?window.RM27Recap.html():'')+growthCard()+(upcomingBody?'<div class="card upcoming-focus"><h3 class="sec">Coming up</h3>'+upcomingBody+'</div>':'')+'</div><aside class="rm27-today-side">'+
@@ -1434,8 +1438,13 @@ async function ownRefresh(){clearTimeout(ownTimer);if(!ownDirty||!S.loaded)retur
 // What the calendar card needs: her meetings, each day's calls, and a preview of what a new meeting would move.
 const calendarApi={rpc,uid,dn,esc,fmtD,openDrawer,closeDrawer,nm,key,
   rows:()=>S.data.calendar,failed:()=>S.err.calendar||(!S.data.calendar?'Could not load':null),today:todayISO,add:AV.add,off:d=>availability(d)===0,holiday:d=>(cfgVal('holidays',[])||[]).includes(d)?holidayName(d):'',acts:()=>S.data.recentActs||[],eventTask:g=>(S.openActions||[]).find(a=>a.idempotency_key==='event:'+g),
-  days(plan){const t=todayISO(),{items}=planningInputs(t),r=roomFor(basePlan(items,t),t,availabilityDates(),plan),by={};r.items.forEach(i=>{if(!AV.isCall(i))return;const d=i.due<t?t:i.due,o=by[d]||(by[d]={calls:0,moved:[]});o.calls++;if(i.movedFor==='meeting'){const f=by[i.movedFrom]||(by[i.movedFrom]={calls:0,moved:[]});f.moved.push({name:dn(i.agent),to:i.due});}});return by;},
-  minutes:meetingMinutes,saved:()=>cfgVal('amanda_meeting_moves',{})||{},
+  days(plan){const t=todayISO(),{items}=planningInputs(t),r=roomFor(basePlan(items,t),t,availabilityDates(),plan),by={},on=d=>by[d]||(by[d]={calls:[],moved:[]});
+    r.items.forEach(i=>{if(!AV.isCall(i))return;const d=i.due<t?t:i.due;on(d).calls.push({name:dn(i.agent),agent:i.agent,key:i.key,early:!!i.early});if(i.movedFor==='meeting')on(i.movedFrom).moved.push({name:dn(i.agent),to:i.due});});
+    // Calls from the next two weeks that can be done sooner, soonest first.
+    const later=r.items.filter(i=>AV.isCall(i)&&AV.flexible(i)&&!i.early&&i.due>t).sort((a,b)=>a.due.localeCompare(b.due)||String(a.key).localeCompare(String(b.key)));
+    return {by,offers:(d,n,skip)=>later.filter(i=>i.due>d&&i.due<=AV.add(d,14)&&!skip.has(i.key)).slice(0,n).map(i=>({key:i.key,name:dn(i.agent),due:i.due,from:i.movedFrom||i.due}))};},
+  needs:dayNeeds,nowMin(){const d=new Date(new Date().toLocaleString('en-US',{timeZone:'America/New_York'}));return d.getHours()*60+d.getMinutes();},saved:()=>cfgVal('amanda_meeting_moves',{})||{},
+  async take(k,from,to){await saveMoves({[k]:from===to?null:{from,to,early:to<from}});rerender();},async putBack(k){await saveMoves({[k]:null});rerender();},
   async refresh(){await fetchSources(['calendar','actions','config']);derive();const n=await keepRoom();rerender();return n;}};
 window.RM2027={calendar:calendarApi,load,state:S,go,recapOutstanding,workloadToday,assignmentFor,assignmentSet,openProfile,openOutreach,worklist,riskTable,quick:{agents:quickAgents,info:quickInfo,next:quickNext,save:quickSave,refresh:async()=>{await load(true);rerender();}},availability:day=>S.data.config&&S.data.availability&&!S.err.config&&!S.err.availability?availability(day):null,icon:g=>ICON[g]||ICON.other};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,0));else setTimeout(boot,0);

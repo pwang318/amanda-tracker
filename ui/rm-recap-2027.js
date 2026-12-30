@@ -113,9 +113,9 @@ function checkGate(){
   wire();
   const gate=dialog||doc.createElement('dialog');
   if(!dialog){
-    gate.id='rrCloseout';gate.setAttribute('aria-label','Required daily recap');
-    gate.style.cssText='width:min(520px,92vw);max-height:88vh;overflow:auto;border:0;border-radius:12px';
-    gate.innerHTML='<h3>Daily closeout required</h3><div class="card"></div><button type="button" class="btn ghost sm">Log missing activity</button>';
+    gate.id='rrCloseout';gate.className='rm27';gate.setAttribute('aria-label','Required daily recap');
+    gate.style.cssText='width:min(520px,92vw);max-height:88vh;overflow:auto;border:0;border-radius:16px;margin:auto;padding:18px;background:#fff';
+    gate.innerHTML='<h3 style="margin:0 0 10px">One recap to finish</h3><div class="card"></div><button type="button" class="btn ghost sm">Log missing activity</button>';
     gate.lastElementChild.onclick=()=>{R.logging=true;gate.close();root.switchTab('log');};
     gate.addEventListener('cancel',e=>e.preventDefault());doc.body.append(gate);
   }
