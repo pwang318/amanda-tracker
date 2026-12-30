@@ -17,6 +17,7 @@ function range(from,to,holidays){if(!valid(from)||!valid(to)||from>to||Date.pars
 function flexible(i){if(!i||i.owner!=='Amanda'||i.birthday||i.action?.due_locked||['transaction','campaign','weekly','followup','meeting','promotion','operational'].includes(i.g))return false;
  if(i.action&&['commitment','director_request','meeting','introduction'].includes(i.action.kind))return false;
  if(i.related?.some(x=>!flexible(x)))return false;
+ if(i.g==='nurture')return true;
  return !!(i.action&&['review','planning','post_recovery','outreach','development','personal_touch'].includes(i.action.kind)||i.react||['emergency','critical','development','planning','personal'].includes(i.g)&&(!i.action||!i.action.kind||i.action.kind==='review'));}
 const priority=i=>({emergency:0,critical:1,overdue:2,planning:3,development:4,personal:5}[i.g]??6);
 function schedule(items,dates,holidays,capacity=8){const n=Math.max(1,Math.floor(Number(capacity)||8)),groups=new Map(),result=new Map(),load=new Map(),moved=[];

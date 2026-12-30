@@ -249,7 +249,7 @@ const clean=v=>L.clean?L.clean(L.relabel(v)):L.relabel(v);
 /* ---------- worklist ---------- */
 const GROUP_ORDER=['emergency','transaction','overdue','followup','campaign','critical','cooling','promotion','weekly','meeting','planning','personal','development','operational','prospecting','other','retry'];
 const MUST_DO=['transaction','campaign','followup','weekly'];
-const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'Critical relationship recovery',critical:'High-priority recovery',cooling:'Slowing down',promotion:'Closest to a tier promotion',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action',retry:'Another outreach attempt',react:'Reconnect outreach'};
+const GROUP_LABEL={transaction:'Transaction calls',campaign:'4-week campaign touches',followup:'Follow-ups due',weekly:'Weekly Realtor calls',emergency:'Critical relationship recovery',critical:'High-priority recovery',cooling:'Slowing down',promotion:'Closest to a tier promotion',overdue:'Overdue commitment',meeting:'Scheduled relationship activity',planning:'Business planning',personal:'Personal touchpoint',development:'Relationship development',operational:'Required operational activity',prospecting:'Prospecting',other:'Next action',retry:'Another outreach attempt',react:'Reconnect outreach',nurture:'Nurture and reconnect'};
 const labelOf=i=>GROUP_LABEL[i.react?'react':i.g]||GROUP_LABEL.other;
 const RETRY=/another purposeful outreach attempt|use the preferred communication channel|review previous attempts/i;
 const PORTFOLIO=/^portfolio|^missing growth plan/i;
@@ -266,17 +266,21 @@ function objectives(owner,through){
   const logBy=new Map((S.data.outreach||[]).map(o=>[String(o.activity_id),o]));
   S.openActions.forEach(a=>{
     if(owner&&a.owner!==owner)return;
-    const s=S.byKey.get(a.agent_key), c=S.caseBy.get(key(a.agent_name)), retry=RETRY.test(a.title||''), review=a.action_type==='case_review';
-    const g=retry?'retry':a.kind==='commitment'?(a.due_date<t?'overdue':'followup'):review&&c&&c.severity==='emergency'?'emergency':review&&c&&c.severity==='critical'?'critical':a.kind==='meeting'||a.kind==='introduction'?'meeting':a.kind==='planning'?'planning':a.action_type==='personal_touch'?'personal':'development';
+    const s=S.byKey.get(a.agent_key), c=S.caseBy.get(key(a.agent_name)), retry=RETRY.test(a.title||''), review=a.action_type==='case_review',nurture=a.action_type==='nurture_touch';
+    const g=retry?'retry':nurture?'nurture':a.kind==='commitment'?(a.due_date<t?'overdue':'followup'):review&&c&&c.severity==='emergency'?'emergency':review&&c&&c.severity==='critical'?'critical':a.kind==='meeting'||a.kind==='introduction'?'meeting':a.kind==='planning'?'planning':a.action_type==='personal_touch'?'personal':'development';
     items.push({g,agent:a.agent_name,key:a.agent_key,tier:s&&s.tier,reason:review?caseText(c,s):a.kind==='director_request'?'Director request':GROUP_LABEL[g],
       objective:retry?'Another outreach attempt':review?'Set a recovery plan':a.title,detail:review?(s&&s.last_referral?'Last referral '+fmtD(s.last_referral):''):a.detail,owner:a.owner,due:a.due_date,status:a.status,action:a,
-      need:review?'recovery':retry?'contact':a.kind==='meeting'||a.kind==='planning'?'meeting':'explicit',meetingType:a.kind==='planning'?/business planning/i:null,at:at(a.created_at),auto:review,planSaved:!!(c&&String(c.strategy||'').trim()),same:review?'risk':'',
+      need:review?'recovery':retry||nurture?'contact':a.kind==='meeting'||a.kind==='planning'?'meeting':'explicit',meetingType:a.kind==='planning'?/business planning/i:null,at:at(a.created_at),auto:review,planSaved:!!(c&&String(c.strategy||'').trim()),same:review?'risk':'',
       handoff:/^handoff:/.test(a.idempotency_key||''),far:a.due_date>soon&&a.kind!=='director_request'&&!cfgVal('amanda_pto_plan_20261221',{})?.[a.id]});
   });
   // A voicemail never closes recovery planning: while a case has no plan and no conversation, it stays with the next contact.
   (S.data.cases||[]).forEach(c=>{const s=S.byName.get(key(c.agent_name)),k=s?s.agent_key:key(c.agent_name);
     if(!s||!s.owner||(owner&&s.owner!==owner)||!['critical','emergency'].includes(c.severity)||!['action_needed','outreach_underway'].includes(c.recovery_status)||String(c.strategy||'').trim()||S.openActions.some(a=>a.agent_key===k&&a.action_type==='case_review'))return;
     items.push({g:c.severity==='emergency'?'emergency':'critical',agent:s.agent_name,key:k,tier:s.tier,reason:caseText(c,s),objective:'Set a recovery plan',detail:s.last_referral?'Last referral '+fmtD(s.last_referral):'',owner:s.owner,due:t,status:'open',need:'recovery',at:at(c.opened_at),attach:true,same:'risk'});});
+  // A nurture agent comes back on the list when the pause date arrives, whether or not anything else is scheduled.
+  S.profBy.forEach((p,k)=>{const due=String(p.next_rm_followup||'').slice(0,10),s=S.byName.get(k);if(p.lp_outreach_status!=='nurture'||!due||!s||s.exclusion||!s.owner||(owner&&s.owner!==owner))return;
+    if(S.openActions.some(a=>a.agent_key===s.agent_key&&(RETRY.test(a.title||'')||a.action_type==='nurture_touch')))return;
+    items.push({g:'nurture',agent:s.agent_name,key:s.agent_key,tier:s.tier,reason:p.nurture_reason&&p.nurture_reason!=='Other'?p.nurture_reason:'Nurture date reached',objective:'Nurture and reconnect',detail:'',owner:s.owner,due,status:'open',need:'contact',since:AV.add(due,-7),far:due>soon});});
   if(!owner||owner===EMP){
     const prof=S.data.profiles||[], soonBday=[];for(let i=0;i<=7;i++){const d=new Date(Date.parse(t)+i*864e5);soonBday.push(String(d.getUTCMonth()+1).padStart(2,'0')+'/'+String(d.getUTCDate()).padStart(2,'0'));}
     const wished=new Set((S.data.recentActs||[]).filter(a=>a.act_date>=AV.add(t,-8)&&/birthday/i.test(a.act_type||'')).map(a=>key(a.agent_name)));
@@ -313,7 +317,7 @@ function objectives(owner,through){
       const seen=new Set();base.filter(q=>/4.week|campaign|conversion/i.test(String(q.Category||q.activity_type||''))).concat((E.campaigns||[]).filter(q=>!q.work_date||q.work_date<=t),E.campaignsComing||[]).forEach(q=>{const c=(E.campaigns||[]).find(x=>key(x.agent_name)===key(q.agent_name))||q;if(seen.has(key(q.agent_name)))return;seen.add(key(q.agent_name));put(c,'campaign');});
       E.weekly.forEach(q=>put(q,'weekly'));
       // Reactivation: a real conversation is owed. Paused (nurture) agents are not listed for it alone; it rides along with a contact Amanda already scheduled.
-      if(reactLive){const live=new Map(),paused=q=>(S.profBy.get(key(q.agent_name))||{}).lp_outreach_status==='nurture';M.react.forEach(x=>live.set(key(x.name),x));
+      if(reactLive){const live=new Map(),paused=q=>{const p=S.profBy.get(key(q.agent_name))||{};return p.lp_outreach_status==='nurture'&&!(p.next_rm_followup&&String(p.next_rm_followup).slice(0,10)<=t);};M.react.forEach(x=>live.set(key(x.name),x));
         (S.data.queue||[]).filter(q=>isReact(q)&&(!q.work_date||q.work_date>='2026-12-07'||q.work_date<=t)).forEach(q=>{const x=live.get(key(q.agent_name)),n=named(q.agent_name);if(x&&x.ledger&&x.ledger.status==='reactivated')return;
           items.push({g:'development',react:true,agent:n.s?n.s.agent_name:q.agent_name,key:n.key,tier:n.tier,objective:'Reconnect outreach',reason:x?clean(String(x.next||'')):'',owner:EMP,due:q.work_date||t,status:'open',legacy:true,queue:q,need:'contact',attach:paused(q),far:!through&&q.work_date>t,...saved(q)});});}
     }
@@ -336,9 +340,11 @@ function objectives(owner,through){
   return items.filter(i=>!badName(i)).map(i=>{const p=S.profBy.get(key(i.agent))||{},hold=p.lp_outreach_status==='nurture'?String(p.next_rm_followup||'').slice(0,10):'';
     return hold>i.due&&(i.need==='contact'||i.need==='recovery')?(i.g==='weekly'?null:{...i,due:hold,plannedFrom:i.due}):i;}).filter(Boolean);
 }
+// Agents marked inactive stay with Amanda for nurture and reconnect: any of them with an open next step counts like everyone else.
+function nurtured(k){const s=S.byKey.get(k)||S.byName.get(k);return s&&/^inactive relationship/i.test(s.exclusion||'')&&S.openActions.some(a=>a.agent_key===s.agent_key&&a.owner===s.owner)?{...s,exclusion:null}:s;}
 function assignmentSet(owner,through){
   const t=todayISO();
-  return ASN.consolidate(objectives(owner,through),{today:t,owner,signal:k=>S.byKey.get(k)||S.byName.get(k),evidence:evidenceMap(t)});
+  return ASN.consolidate(objectives(owner,through),{today:t,owner,signal:nurtured,evidence:evidenceMap(t)});
 }
 // One row per agent; transaction calls stay per file.
 function worklist(owner,through){return assignmentSet(owner,through).assignments;}
@@ -476,7 +482,7 @@ function workloadToday(){
   const slim=i=>({agent:dn(i.agent),name:i.agent,label:labelOf(i),due:i.due,late:i.due<t,objectives:(i.objectives||[i]).map(o=>clean(o.objective)),next:nextLine(i).replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&'),last:i.last?{kind:i.last.kind,date:i.last.date}:null});
   return {date:t,ready:!S.err.morning&&!S.err.actions&&!S.err.signals&&!!(M&&M.exec&&M.exec.complete!==false&&M.tx)&&!!(T&&T.ready&&T.ready()),total:due.length+tuesdayDue(),tuesday:T&&T.dueToday?T.dueToday():null,contract:calls('contract'),ctc:calls('ctc'),
     reasons:window.RM27Reasons?window.RM27Reasons.due():0,recaps:window.RM27Recap?window.RM27Recap.due():0,assignments:sum.assignments,objectives:sum.objectives,combined:sum.combined,overdue:people.filter(i=>i.due<t).length,
-    groups:[...people.reduce((m,i)=>m.set(labelOf(i),(m.get(labelOf(i))||0)+1),new Map())].map(([label,n])=>({label,n})),weekly:plannedToday(t).filter(i=>i.g==='weekly').length,list:people.map(slim)};
+    groups:[...people.reduce((m,i)=>m.set(labelOf(i),(m.get(labelOf(i))||0)+1),new Map())].map(([label,n])=>({label,n})),deferred:plannedToday(t).filter(i=>i.availabilityDeferred&&i.due>t).map(i=>dn(i.agent)),weekly:plannedToday(t).filter(i=>i.g==='weekly').length,list:people.map(slim)};
 }
 /* ---------- Home ---------- */
 function vHome(){
@@ -1043,7 +1049,7 @@ function openFeedback(name,src){openDrawer((src==='pulse'?'Quarterly pulse · ':
 /* ---------- Four primary sections: Today's Work · Scorecard · Monthly Goals · Relationship Portfolio ---------- */
 const TODAY_SECTIONS=[
   {id:'commit',label:'Must Do',groups:['transaction','overdue','campaign','meeting','operational']},
-  {id:'outreach',label:'Relationship Outreach',groups:['emergency','critical','cooling','promotion','planning','development','personal','prospecting','other']},
+  {id:'outreach',label:'Relationship Outreach',groups:['emergency','critical','cooling','nurture','promotion','planning','development','personal','prospecting','other']},
   {id:'followup',label:'Follow-ups',groups:['followup','retry']}];
 function portfolioRows(scope){const rows=S.data.tierPortfolio||[];return (scope||S.goalScope||'team')==='team'?rows:rows.filter(r=>r.owner===(scope||S.goalScope));}
 function pipeMap(){const m=new Map();((S.data.pipeline||{}).agents||[]).forEach(a=>m.set(a.agent_key,a));return m;}
