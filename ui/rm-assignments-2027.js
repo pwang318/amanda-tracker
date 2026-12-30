@@ -42,7 +42,7 @@ const talked=e=>e.kind==='conversation'||e.kind==='status';
 /* ---- eligibility: the shared assignment record decides, never the task row ---- */
 const BLOCKED=/^(archived or merged|removed from roster|do not contact|inactive relationship|no relationship owner)/i;
 function eligible(s,owner,o){
-  if(o&&o.lane==='transaction')return {ok:true};
+  if(o&&(o.lane==='transaction'||o.event))return {ok:true}; // a team event belongs to no single agent
   if(!s)return {ok:false,why:'No active relationship record'};
   if(s.do_not_contact)return {ok:false,why:'Do not contact'};
   if(s.exclusion&&BLOCKED.test(s.exclusion))return {ok:false,why:s.exclusion};

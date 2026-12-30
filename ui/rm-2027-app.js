@@ -239,6 +239,7 @@ const labelOf=i=>GROUP_LABEL[i.react?'react':i.g]||GROUP_LABEL.other;
 const RETRY=/another purposeful outreach attempt|use the preferred communication channel|review previous attempts/i;
 const PORTFOLIO=/^portfolio|^missing growth plan/i;
 const ASN=window.RM27Assignments;
+const isEvent=a=>/^event:/.test(a.idempotency_key||'');
 // What Amanda's logged activity proves, per agent. A next try she re-dated uses the new date.
 function evidenceMap(t){
   const planned=new Map();(S.data.outreach||[]).forEach(o=>{const a=S.openActions.filter(x=>x.outreach_id===o.id&&RETRY.test(x.title||'')).map(x=>x.due_date).sort()[0];if(a)planned.set(String(o.activity_id),a);});
@@ -251,6 +252,8 @@ function objectives(owner,through){
   const logBy=new Map((S.data.outreach||[]).map(o=>[String(o.activity_id),o]));
   S.openActions.forEach(a=>{
     if(owner&&a.owner!==owner)return;
+    // A team event (a workshop, a class) has no agent record: it is listed by its own name until it is marked done.
+    if(isEvent(a)){items.push({g:'meeting',event:true,slot:'event|'+a.id,agent:a.agent_name,key:a.agent_key,reason:GROUP_LABEL.meeting,objective:a.title,detail:a.detail,owner:a.owner,due:a.due_date,status:a.status,action:a,need:'explicit',at:at(a.created_at),far:a.due_date>soon});return;}
     const s=S.byKey.get(a.agent_key), c=S.caseBy.get(key(a.agent_name)), retry=RETRY.test(a.title||''), review=a.action_type==='case_review',nurture=a.action_type==='nurture_touch',soft=/^say hello/i.test(a.title||'')?'hello':/^check in/i.test(a.title||'')?'touch':'nurture';
     const g=retry?'retry':nurture?soft:a.kind==='commitment'?(a.due_date<t?'overdue':'followup'):review&&c&&c.severity==='emergency'?'emergency':review&&c&&c.severity==='critical'?'critical':a.kind==='meeting'||a.kind==='introduction'?'meeting':a.kind==='planning'?'planning':a.action_type==='personal_touch'?'personal':'development';
     items.push({g,agent:a.agent_name,key:a.agent_key,tier:s&&s.tier,reason:review?caseText(c,s):a.kind==='director_request'?'Director request':GROUP_LABEL[g],
@@ -382,6 +385,7 @@ function objectivesHtml(i){
     done.map(o=>li(o,'ok','done '+shortD(o.doneOn))).join('')+later.map(o=>li(o,'later',shortD(o.due))).join('')+'</ul>';
 }
 function taskRow(i){
+  if(i.event)return '<div class="task g-meeting" data-key="'+esc(i.key)+'">'+avatar(i.agent)+'<div class="tx"><div class="t"><b>'+esc(i.agent)+'</b></div><div class="m"><b>'+esc(i.objective)+'</b><br>'+esc(i.detail||'')+'</div></div><div class="due'+(i.due<todayISO()?' late':'')+'"><b>'+(i.due<todayISO()?'Overdue':shortD(i.due))+'</b><small>'+esc(i.owner)+' · Open</small></div><div class="acts noprint"><button class="btn sm" data-done="'+esc(i.action.id)+'">Done</button></div></div>';
   // Every button acts on this agent: Log opens guided outreach for everything open with them; transaction calls go to the call log.
   const cq=(i.objectives||[i]).map(o=>o.queue).find(q=>q&&q.id),cfBtn=cq&&i.due<=todayISO()&&i.g!=='transaction'?'<button class="lnk" data-carry="'+esc(cq.id)+'" title="Explain why this can\'t be done yet and set the next action">Carry forward</button>':'';
   const single=(i.objectives||[i]).length===1;
@@ -464,7 +468,7 @@ function recapOutstanding(day){
 function workloadToday(){
   if(!S.loaded)return null;const t=todayISO(),M=S.data.morning,T=window.RM27Tuesday,vm=T&&T.rules&&T.rules.state?T.rules.state():null;
   const due=plannedToday(t).filter(i=>dailyDue(i,t,EMP)),people=due.filter(i=>i.g!=='transaction'),sum=ASN.totals(people),calls=k=>M&&M.tx?M.tx.calls.filter(c=>c.kind===k).length:null;
-  const slim=i=>({agent:dn(i.agent),name:i.agent,label:labelOf(i),due:i.due,late:i.due<t,objectives:(i.objectives||[i]).map(o=>clean(o.objective)),next:nextLine(i).replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&'),last:i.last?{kind:i.last.kind,date:i.last.date}:null});
+  const slim=i=>({agent:dn(i.agent),name:i.agent,label:labelOf(i),due:i.due,late:i.due<t,objectives:(i.objectives||[i]).map(o=>clean(o.objective)),next:(i.event?esc(i.detail||''):nextLine(i)).replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&'),last:i.last?{kind:i.last.kind,date:i.last.date}:null});
   return {date:t,ready:!S.err.morning&&!S.err.actions&&!S.err.signals&&!!(M&&M.exec&&M.exec.complete!==false&&M.tx)&&!!(T&&T.ready&&T.ready()),total:due.length+tuesdayDue(),tuesday:T&&T.dueToday?T.dueToday():null,contract:calls('contract'),ctc:calls('ctc'),
     reasons:window.RM27Reasons?window.RM27Reasons.due():0,recaps:window.RM27Recap?window.RM27Recap.due():0,assignments:sum.assignments,objectives:sum.objectives,combined:sum.combined,overdue:people.filter(i=>i.due<t).length,
     groups:[...people.reduce((m,i)=>m.set(labelOf(i),(m.get(labelOf(i))||0)+1),new Map())].map(([label,n])=>({label,n})),deferred:plannedToday(t).filter(i=>i.availabilityDeferred&&i.due>t).map(i=>dn(i.agent)),weekly:plannedToday(t).filter(i=>i.g==='weekly').length,list:people.map(slim)};
@@ -1103,7 +1107,7 @@ function growthCard(){
 }
 function vToday(){
   const t=todayISO(),raw=worklist(S.scope==='team'?null:EMP),all=S.scope==='team'?raw:plannedToday(t),wl=all.filter(i=>dailyDue(i,t,S.scope==='team'?null:EMP)),upcoming=all.filter(i=>i.g!=='weekly'&&i.g!=='promotion'&&!dailyDue(i,t,S.scope==='team'?null:EMP)),weekly=all.filter(i=>i.g==='weekly'),cb=growthPlan(),cbKeys=new Set(cb&&S.scope!=='team'?cb.g.near.concat(cb.g.stuck,cb.picks).map(r=>r.agent_key):[]),opportunities=all.filter(i=>i.g==='promotion'&&!cbKeys.has(i.key));
-  const dueNow=wl.length,sum=ASN.totals(wl.filter(i=>i.g!=='transaction')), cold=S.data.coldToday?S.data.coldToday.length:null,live=S.data.dailyActivities&&typeof window.rmDailyOutcomeRows==='function'&&typeof window.rmActivitySignals==='function'?window.rmDailyOutcomeRows(S.data.dailyActivities,'live').length:null;
+  const dueNow=wl.length,sum=ASN.totals(wl.filter(i=>i.g!=='transaction'&&!i.event)), cold=S.data.coldToday?S.data.coldToday.length:null,live=S.data.dailyActivities&&typeof window.rmDailyOutcomeRows==='function'&&typeof window.rmActivitySignals==='function'?window.rmDailyOutcomeRows(S.data.dailyActivities,'live').length:null;
   const sec=x=>{const items=wl.filter(i=>x.groups.includes(i.g));
     return '<details class="grp tsec t-'+x.id+'"><summary>'+esc(x.label)+'<span class="n">'+items.length+'</span></summary>'+(items.length?items.map(taskRow).join(''):'<p class="muted">Nothing due.</p>')+'</details>';};
   const body=TODAY_SECTIONS.map(sec).join('');
