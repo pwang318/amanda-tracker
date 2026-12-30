@@ -332,7 +332,9 @@ function objectives(owner,through){
       items.push({g:'promotion',agent:o.row.agent_name,key:o.row.agent_key,tier:o.tier,objective:n.text,reason:o.label+' · '+o.closes+' funded closing'+(o.closes===1?'':'s')+' in 12 months',owner:o.row.owner||EMP,due:t,status:'open',need:'engine'});});
   }
   const badName=i=>!String(i.agent||'').trim()||/^(none|null|undefined)(\s+(none|null|undefined))?$/i.test(String(i.agent).trim());
-  return items.filter(i=>!badName(i));
+  // Nurture agents wait for their nurture date: routine contact due earlier moves to it. Commitments, campaigns and transaction calls keep their own dates.
+  return items.filter(i=>!badName(i)).map(i=>{const p=S.profBy.get(key(i.agent))||{},hold=p.lp_outreach_status==='nurture'?String(p.next_rm_followup||'').slice(0,10):'';
+    return hold>i.due&&(i.need==='contact'||i.need==='recovery')?(i.g==='weekly'?null:{...i,due:hold,plannedFrom:i.due}):i;}).filter(Boolean);
 }
 function assignmentSet(owner,through){
   const t=todayISO();
