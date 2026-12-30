@@ -5,39 +5,61 @@
 'use strict';
 const doc=root.document,framed=root.self!==root.top;
 const LINES=[
- 'You don’t have to call everyone at once. Phones famously do one at a time.',
- 'Somewhere out there a Realtor is hoping you’ll call. Possibly between showings. Definitely holding a coffee.',
- 'Small calls, big closings.',
- 'Voicemail is just a love letter with a beep.',
- 'You’ve survived 100% of your Mondays. Impressive record.',
- 'Confidence is calling without rehearsing it in the car first.',
- 'One good conversation beats ten perfect plans.',
- 'Drink some water. You’re basically a houseplant with a pipeline.',
- 'Relationships are built one “just checking on you!” at a time.',
- 'If they don’t pick up, that’s their loss. You had great hold energy.',
- 'Progress counts even when it’s wearing sweatpants.',
- 'Today’s forecast: 100% chance of charm.',
- 'You’re not behind. You’re building suspense.',
- 'Be the reason someone’s Tuesday file update was actually pleasant.',
- 'Big dreams, tiny checkboxes.',
- 'The list looks long because people trust you with it.',
- 'You could sell sunshine in Ohio in January.',
- 'Done is gorgeous. Perfect is on back order.',
- 'Pick one name. Dial. Be delightful. Repeat as needed.',
- 'Your follow-up game is stronger than airport coffee.',
- 'Nobody ever closed a house by staring at a spreadsheet. Go be you.',
- 'Reminder: you are the nice part of somebody’s mortgage story.',
- 'Breathe in. Breathe out. Leave a voicemail.',
- 'Purple was the color of royalty. Just saying.',
- 'Even superheroes start with the first call.',
- 'It’s only a cold call until you warm it up.',
- 'You’re one “hey, how’s business?” away from a great afternoon.',
- 'Slow progress still beats fast excuses.',
- 'Rome wasn’t built in a day, but they did log their activity.',
- 'You make hard things look like small talk.'
+ 'Be the call they answer, not the one they watch ring.',
+ 'A Realtor said “let’s grab coffee.” That’s basically a contract.',
+ 'Follow up like you left your favorite hoodie at their house.',
+ 'Somebody on this list is about to say “I was just thinking about you.”',
+ 'They said “call me after the holidays.” Oh, we will.',
+ '“I’ll keep you in mind.” Great. Go live there rent-free.',
+ 'You miss 100% of the calls you only rehearse in your head.',
+ 'Be so good at follow-up they think you have a twin.',
+ 'Some people chase dreams. You chase Realtors. Same cardio.',
+ 'Main character energy. Ten-second voicemail.',
+ 'Nobody remembers the rate sheet. Everybody remembers who called.',
+ 'Eat the frog first. The frog is the call you’ve moved three times.',
+ 'Sometimes “no” just means “not until my other lender ghosts me.”',
+ 'You don’t need motivation. You need one call and a decent playlist.',
+ 'Today’s goal: hard to forget, easy to text back.',
+ 'If they say “who’s this?”, congratulations, it’s a comeback story.',
+ 'Fortune favors the bold. Also the ones who wrote it down.',
+ 'Every favorite agent was once a stranger who picked up.',
+ 'Left on read? Cute. We have a follow-up date for that.',
+ 'Plot twist: the call you’re dreading is the one with a buyer.',
+ 'Charm gets the coffee. Follow-up gets the closing.',
+ 'Do it scared. Do it tired. Do it on speaker while the coffee brews.',
+ 'Not every call goes well. Some go to a full mailbox.',
+ 'You’re not bothering them. That was the other lender.',
+ 'Consistency: less glamorous than talent, closes more houses.',
+ 'Behind every great closing is someone who called one more time.',
+ 'Small talk is just market research with better manners.',
+ 'Realtors never sleep. They also never check voicemail. Text too.',
+ 'New day, same coffee order, stronger follow-up.',
+ 'Confidence level: calling without texting “is now a good time?” first.'
 ];
-const CHEERS=['Look at you go!','One more relationship, watered and thriving.','That’s how it’s done.','Somebody give this woman a snack.','Logged like a legend.','Tiny victory dance, now.','Future you says thank you.','The tracker is blushing.','Smooth. Very smooth.','Another one! You’re on a roll.','Gold star. The big shiny kind.','And the crowd goes mild! (They’re Realtors, they’re on the phone.)'];
-const POPS=['Halfway check: you’re doing better than you think.','Stretch break? Your shoulders have filed a complaint.','Just one more call before a treat. Those are the rules.','Quick reminder that you’re very good at this.','Coffee refill? Consider this your permission slip.','One tiny win before the hour’s up. Pick an easy one!','If today had a leaderboard, you’d be on it.','You’ve got this, and also great hair.'];
+const CHEERS=[
+ 'Logged. Who’s next?',
+ 'And it’s in writing. Love that for you.',
+ 'One down. The list felt that.',
+ 'Receipts: saved.',
+ 'Smooth. They’ll be telling people about you.',
+ 'That’s one less thing living in your head.',
+ 'Look at that, it took ten seconds.',
+ 'Somebody get her a snack.',
+ 'The follow-up queen has logged on.',
+ 'If you didn’t log it, it didn’t happen. It happened.',
+ 'Clean. Quick. Iconic.',
+ 'No sticky notes were harmed.'
+];
+const POPS=[
+ 'Quick one before lunch? Pick the easiest name and run.',
+ 'Unclench your jaw. Now call someone nice.',
+ 'You’ve had worse days with worse coffee.',
+ 'Someone on your list is bored at an open house right now.',
+ 'Two calls, then a snack. That’s the whole plan.',
+ 'Stand up, stretch, terrify a voicemail.',
+ 'Future you would like this logged now, please.',
+ 'Call the one who always talks for 40 minutes. Fine, call someone else.'
+];
 const now=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return {day:p.year+'-'+p.month+'-'+p.day,h:+p.hour,min:+p.hour*60+ +p.minute};};
 const num=d=>Math.round(Date.parse(d+'T12:00:00Z')/864e5);
 const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -46,7 +68,7 @@ let count=null,cheerAt=Math.floor(Math.random()*CHEERS.length);
 const line=()=>{const n=now();return LINES[(num(n.day)*4+(n.h<11?0:n.h<14?1:n.h<16?2:3))%LINES.length];}; // four a day, no repeat within a week
 const hello=()=>{const h=now().h;return (h<12?'Good morning':h<17?'Good afternoon':'Good evening')+', Amanda';};
 const cheer=()=>CHEERS[cheerAt++%CHEERS.length];
-const tally=()=>count==null?'':count?count+' logged today'+(count>=20?' 👑':count>=10?' 🔥':count>=5?' ⭐':' 💜'):'Your first one starts the streak 💜';
+const tally=()=>count==null?'':count?count+' logged today'+(count>=20?' 👑':count>=10?' 🔥':count>=5?' ⭐':' 💜'):'';
 const html=()=>'<p class="joyLine" id="rm27JoyLine">'+esc(line())+'</p><p class="joyTally" id="rm27JoyTally">'+esc(tally())+'</p>';
 const SYSTEM=/snapshot|classification|override|data sync|power bi|tier migration|^lp |^new contract$|^clear to close$|portfolio ·|missing/i;
 async function recount(){
