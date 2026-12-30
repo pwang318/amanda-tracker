@@ -1053,10 +1053,11 @@ function availability(day){return AV.available(day,availabilityDates(),cfgVal('h
 // First working day after an absence, even when a weekend or company holiday sits in between.
 function backFromAbsence(t){const dates=availabilityDates();let d=AV.add(t,-1);for(let n=0;n<10;n++,d=AV.add(d,-1)){if(dates[d]===0)return true;if(AV.available(d,dates,cfgVal('holidays',[]))>0)return false;}return false;}
 // Days off when Nyny is out too (her instruction): nobody covers, so dated work waits for Amanda's next working day and isn't late.
-const NO_COVER=['2027-01-04'];
+const NO_COVER=['2026-12-31','2027-01-04'];
 const uncovered=d=>NO_COVER.includes(d)&&availability(d)===0;
 function nextWorkday(d){let x=AV.add(d,1);for(let n=0;n<30&&!(availability(x)>0);n++)x=AV.add(x,1);return x;}
-const holdUncovered=(items,t)=>items.map(i=>i.owner===EMP&&i.g!=='weekly'&&i.g!=='promotion'&&(uncovered(i.due)||uncovered(t)&&i.due<=t)?{...i,originalDue:i.originalDue||i.due,due:nextWorkday(i.due<t?t:i.due),availabilityDeferred:true}:i);
+// The new date is fixed: the first working day after the day off. After that day the work can be late like anything else.
+const holdUncovered=(items,t)=>items.map(i=>{if(i.owner!==EMP||i.g==='weekly'||i.g==='promotion'||!(uncovered(i.due)||uncovered(t)&&i.due<=t))return i;const due=nextWorkday(uncovered(t)&&i.due<t?t:i.due);return {...i,...(i.g==='overdue'&&due>=t?{g:'followup',reason:'Follow-ups due'}:{}),originalDue:i.originalDue||i.due,due,availabilityDeferred:true};});
 const txCalls=(M,k)=>M&&M.tx?(uncovered(todayISO())?0:M.tx.calls.filter(c=>c.kind===k).length):null;
 function dailyDue(i,t,owner){
   if(i.due>t||i.g==='weekly'||i.g==='promotion')return false;
