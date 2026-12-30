@@ -8,6 +8,8 @@ const FROM='2027-01-04';
 const EXEMPT=/snapshot|classification|override|^new contract$|^clear to close$|buddy|new build client|missing contact|ownership|sync|power bi/i;
 // A greeting that was only sent or left as a message needs no story. If the agent talked back, it is a conversation like any other.
 const GREETING=/holiday|birthday|market update|appreciation/i;
+// A cold call nobody picked up is one tap, no note (Nyny, Dec 30 2026). Once the agent talks, the full note applies.
+const coldMiss=(type,out)=>/^cold calls?$/i.test(String(type||'').trim())&&/voicemail|\bvm\b|no answer/i.test(String(out||''));
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date());
 // Her words only: tags, checklist data and the text the forms add around them are removed first.
 function words(notes){
@@ -34,13 +36,14 @@ function check(r,day){
   // The day the contact happened decides, so fixing a typo in an older note is never blocked.
   const now=day||today(),did=String(r.act_date||now).slice(0,10);if((did<now?did:now)<FROM)return null;
   const type=String(r.act_type||''),raw=String(r.notes||''),out=String(r.outcome||'');
+  if(coldMiss(type,out))return null;
   if(EXEMPT.test(type)||/\[TXN_TRIGGER\]|^\s*✉️ Year-end/.test(raw)||/non-call|^updated$|^pending$|cancel|no.?show/i.test(out)||/\[RM_OWNER:Nyny\]/.test(raw)&&!/\[RM_ATTENDEES:[^\]]*Amanda/.test(raw))return null;
   const attempt=ATTEMPT.test(out);if(GREETING.test(type)&&(attempt||/sent|deliver|complete/i.test(out)))return null;
   return message(parts(raw,{attempt,follow:r.follow_up_date,hasNext:r.hasNext||/no further contact/i.test(out)}),attempt)||null;
 }
 // Her shorthand, written out wherever a note is shown.
 function plain(s){return String(s||'').replace(/(^|[\s.;,(])TT\b\s*[-–:]?\s*(\S+)?/g,(m,a,w)=>a+(!w?'Talked to them':/^(with|about|to|and)$/i.test(w)?'Talked '+w:'Talked to them: '+w)).replace(/(^|[\s.;,(])(?:LM|Lm)\b\s*[-–:]?\s*/g,'$1Left a message ').replace(/\s{2,}/g,' ').replace(/ ([.,;])/g,'$1').trim();}
-const api={FROM,words,parts,check,plain,message};
+const api={FROM,coldMiss,words,parts,check,plain,message};
 if(typeof module==='object'&&module.exports)module.exports=api;
 root.RM27Notes=api;
 if(!root.document)return;
@@ -51,11 +54,12 @@ function context(t){
   const box=t.closest('.qlSheet,.tue-form,.rc27-form,.tx-side,[data-txcard],form,.pad,.modal,.v175-modal,#view-log')||t.parentElement.parentElement,d=[...box.querySelectorAll('input[type=date]')].filter(x=>!/act_?date|date$/i.test((x.id||'')+(x.dataset.k||'')+(x.name||''))||/follow/i.test((x.id||'')+(x.dataset.k||''))).some(x=>x.value);
   let out='';const how=box.querySelector('[data-qls="how"][aria-pressed="true"]'),sel=box.querySelector('[data-tuef="outcome"],select[data-txf="outcome"],#activityOutcome,#v175OutreachOutcome,#editOutcome,[data-rcf="outcome"],select[name="outcome"]'),group=box.querySelector('[data-g][aria-pressed="true"]');
   if(how)out=/voicemail|text|none/.test(how.dataset.v)?'voicemail':'';else if(sel)out=sel.name==='outcome'&&sel.selectedOptions[0]?sel.selectedOptions[0].textContent:sel.value;else if(group)out=group.dataset.g;
-  return {attempt:ATTEMPT.test(out),follow:d,hasNext:t.matches('[data-k="learned"]'),file:t.matches('[data-txf],[data-tuef]')||!!box.querySelector('[data-qls="file"][aria-pressed="true"]')};
+  return {free:t.id==='activityNotes'&&coldMiss(doc.getElementById('activityType')?.value,out),attempt:ATTEMPT.test(out),follow:d,hasNext:t.matches('[data-k="learned"]'),file:t.matches('[data-txf],[data-tuef]')||!!box.querySelector('[data-qls="file"][aria-pressed="true"]')};
 }
 function paint(t){
   let b=t._ns;if(!b||!b.isConnected){b=doc.createElement('div');b.className='nsBox';b.setAttribute('aria-live','polite');const mic=t.nextElementSibling;(mic&&mic.matches('.qlMic')?mic:t.closest('.qlTalk')||t).insertAdjacentElement('afterend',b);t._ns=b;}
-  const c=context(t),p=parts(t.value,c),open=b.querySelector('details')?.open,item=(k,l)=>'<li class="'+(p[k]?'ok':'')+'"><span aria-hidden="true">'+(p[k]?'✓':'○')+'</span>'+l+'</li>';
+  const c=context(t);if(c.free){b.innerHTML='<b>No note needed for a voicemail or no answer. Just save. 💜</b>';return;}
+  const p=parts(t.value,c),open=b.querySelector('details')?.open,item=(k,l)=>'<li class="'+(p[k]?'ok':'')+'"><span aria-hidden="true">'+(p[k]?'✓':'○')+'</span>'+l+'</li>';
   b.innerHTML='<b>'+(p.story&&p.next&&p.when?'Great note. Anyone could pick this up. 💜':'Could someone else pick this up from here?')+'</b><ul>'+item('story',c.attempt?'Why you reached out':'What’s going on')+(c.hasNext?'':item('next','What happens next')+item('when','When'))+'</ul>'+(today()<FROM?'<p>Good practice now. Required starting January 4.</p>':'')+'<details'+(open?' open':'')+'><summary>See an example</summary><p>'+(c.attempt?EX.miss:c.file?EX.file:EX.rel)+'</p></details>';
 }
 if(root.self===root.top){

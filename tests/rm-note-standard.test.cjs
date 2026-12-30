@@ -17,7 +17,10 @@ const tx=f=>N.check({act_type:'CTC Call',outcome:'Connected',notes:'[TXN_STATUS:
 assert.ok(tx('TT- all good'));assert.equal(tx('Told Dana the file is clear to close and she was happy with how smooth it went. Next, I will confirm the closing time with title tomorrow.'),null);
 // Every kind of agent contact is covered: cold calls, greetings that turned into a talk, lunches and notes edited later.
 const k=(act_type,outcome,notes,o={})=>N.check({act_type,outcome,notes,...o},D);
-assert.ok(k('Cold Calls','Left voicemail','☎️📱 LM and texted',{follow_up_date:'2027-01-08'}));assert.ok(k('Cold Calls','Positive','☎️ TT- she is open to meeting'));
+// A cold call nobody answered needs no note; a talk still does, and other missed calls are unchanged.
+for(const o of ['No answer','Left voicemail'])for(const n of [null,'','☎️ LM'])assert.equal(k('Cold Calls',o,n),null);
+assert.ok(k('Cold Calls','Meeting Scheduled','Meeting booked.'));assert.ok(k('Cold Calls','Requires follow-up',''));assert.ok(k('Reconnect Outreach','Left voicemail','LM'));assert.ok(k('New Agent Follow-up','No answer','no answer'));
+assert.ok(k('Cold Calls','Positive','☎️ TT- she is open to meeting'));
 assert.equal(k('Cold Calls','Left voicemail','☎️📱 Left Sam a message about our January realtor class and texted my number. Next, I will call him.',{follow_up_date:'2027-01-08'}),null);
 assert.ok(k('Holiday Outreach','Positive','TT all good'));assert.equal(k('Holiday Outreach','Left voicemail','Happy New Year text'),null);assert.equal(k('Agent Appreciation','Completed','Sent cookies'),null);
 assert.ok(k('Break Breads','Positive','Face Time completed.'));assert.ok(k('New Realtor Meeting','Meeting Held','✅ New Realtor Meeting quick checklist complete: format ✓ · Top 3 ✓ · pain point ✓ · Standards of Service ✓ · contact info ✓ · opportunity ask ✓\n\ngood'));

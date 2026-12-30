@@ -37,7 +37,7 @@ async function save(e,ui){
   if(outcome==='Meeting Scheduled'&&!followupDate)return fail('Add the date it’s scheduled for so the tracker records the meeting.');
   if(outcome==='Needs manager attention'&&countWords(notes)<MIN)return fail("Explain what's being escalated — minimum "+MIN+' words.');
   if(outcome!=='Meeting Scheduled'&&list('NOTES_REQUIRED_TYPES').indexOf(activityType)>=0&&countWords(notes)<MIN)return fail(activityType+' needs detailed notes — minimum '+MIN+' words.');
-  if(list('NOTES_MANDATORY_NO_MIN').indexOf(activityType)>=0&&countWords(notes)<1)return fail(activityType+' needs a note before saving: why you reached out and what happens next.');
+  if(list('NOTES_MANDATORY_NO_MIN').indexOf(activityType)>=0&&countWords(notes)<1&&!(root.RM27Notes&&root.RM27Notes.coldMiss(activityType,outcome)))return fail(activityType+' needs a note before saving: why you reached out and what happens next.');
   const rmAttendees=(e.rmAttendees||[]).filter(x=>x==='Amanda'||x==='Nyny');
   if(!rmAttendees.length)return fail('Select at least one RM involved.');
   const thin=rmAttendees.includes('Amanda')&&root.RM27Notes&&root.RM27Notes.check({act_type:activityType,act_date:date,outcome,notes,follow_up_date:followupDate});if(thin)return fail(thin);

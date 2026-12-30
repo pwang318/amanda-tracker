@@ -2889,8 +2889,9 @@ function updateNotesRequirementHint(){
     hint.textContent="("+MIN_NOTE_WORDS+"+ words for a live conversation)";
     if(notesEl)notesEl.placeholder="What happened? Feedback, opportunities and next steps."; 
   }else if(NOTES_MANDATORY_NO_MIN.indexOf(type)>=0){
-    hint.textContent="— a note is required (e.g. left VM, texted, double-dial) — any length";
-    if(notesEl)notesEl.placeholder="Required — even one line (e.g. left VM, texted, double-dialed).";
+    const cold=type==="Cold Calls";
+    hint.textContent=cold?"— needed when you talk with them, not for a voicemail or no answer":"— a note is required (e.g. left VM, texted, double-dial) — any length";
+    if(notesEl)notesEl.placeholder=cold?"What did they tell you, what happens next and when?":"Required — even one line (e.g. left VM, texted, double-dialed).";
   }else{
     hint.textContent="";
     if(notesEl)notesEl.placeholder="Details, referrals mentioned, next steps...";
@@ -8299,7 +8300,7 @@ async function v124RefreshSharedData(){
      +(coldRows.length?renderRows(coldRows,false):'<div style="padding:14px;color:#81778A">No new agents ready to call. Import a prospect list.</div>');
    try{window.rmRenderSnapshotProspecting&&window.rmRenderSnapshotProspecting(coldRows)}catch(e){}
  }
- window.rmRenderNewAgentCallList=list;window.rmNewProspectStart=function(s){const n=decodeURIComponent(s||'');try{if(typeof prefillActivityLog==='function')return prefillActivityLog(n,'Cold Calls')}catch(e){}try{switchTab('log');document.getElementById('agentInput').value=n;document.getElementById('activityType').value='Cold Calls'}catch(e){}};
+ window.rmRenderNewAgentCallList=list;window.rmNewProspectStart=function(s){const n=decodeURIComponent(s||'');const fast=document.getElementById('rmFastAgent');if(fast)fast.value=n; /* one tap on No answer or Voicemail finishes it */try{if(typeof prefillActivityLog==='function')return prefillActivityLog(n,'Cold Calls')}catch(e){}try{switchTab('log');document.getElementById('agentInput').value=n;document.getElementById('activityType').value='Cold Calls'}catch(e){}};
  window.rmNewProspectFollowupStart=function(s){const n=decodeURIComponent(s||'');try{if(typeof prefillActivityLog==='function')return prefillActivityLog(n,'New Agent Follow-up')}catch(e){}try{switchTab('log');document.getElementById('agentInput').value=n;document.getElementById('activityType').value='New Agent Follow-up'}catch(e){}};
  function decorate(){const c=document.querySelector('#rmStableNewMeetingHost .v191-smart-prospect-card .v191-head');if(!c||c.querySelector('.rm-open-prospect-list'))return;const w=document.createElement('div');w.className='rm-open-prospect-list';w.style.cssText='display:flex;gap:6px;flex-wrap:wrap';w.innerHTML='<button class="v191-btn" onclick="switchTab(\'pipeline\');setTimeout(()=>document.getElementById(\'rmNewAgentCallList\')?.scrollIntoView({behavior:\'smooth\',block:\'start\'}),80)">Open full call list</button><button class="v191-btn" onclick="switchTab(\'pipeline\');setTimeout(()=>document.getElementById(\'rmProspectImportManager\')?.scrollIntoView({behavior:\'smooth\',block:\'start\'}),80)">Upload prospect list</button>';c.appendChild(w)}
  const L=window.loadPipeline;if(typeof L==='function'&&!L.__pim){const w=async function(){const r=await L.apply(this,arguments);ensure();ensureList();await list();return r};w.__pim=true;window.loadPipeline=w}const R=window.v191Refresh;if(typeof R==='function'&&!R.__pim){const w=async function(){const r=await R.apply(this,arguments);decorate();return r};w.__pim=true;window.v191Refresh=w}function boot(){ensure();ensureList();decorate()}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,500),{once:true});else setTimeout(boot,100)
@@ -10556,7 +10557,7 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/rm-b-path-2027.js?v=20261224-lanes"></script>
 <script defer src="./ui/rm-workspace-sections-2027.js?v=20261230-jan5"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261230-one1"></script>
-<script defer src="./ui/rm-log-service-2027.js?v=20261230-note2"></script>
+<script defer src="./ui/rm-log-service-2027.js?v=20261230-cold1"></script>
 <script defer src="./ui/rm-tuesday-2027.js?v=20261230-clean1"></script>
 <script defer src="./ui/rm-reconnect-2027.js?v=20261230-note2"></script>
 <script defer src="./ui/rm-contacts-2027.js?v=20261229-relsort"></script>
@@ -10567,7 +10568,7 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/rm-recap-2027.js?v=20261230-prosp2"></script>
 <script defer src="./ui/rm-reasons-2027.js?v=20261224-reasons"></script>
 <script defer src="./ui/rm-assignments-2027.js?v=20261230-event1"></script>
-<script defer src="./ui/rm-note-standard-2027.js?v=20261230-note2"></script>
+<script defer src="./ui/rm-note-standard-2027.js?v=20261230-cold1"></script>
 <script defer src="./ui/rm-voice-parse-2027.js?v=20261230-joy1"></script>
 <script defer src="./ui/rm-joy-2027.js?v=20261230-clean1"></script>
 <script defer src="./ui/rm-quick-log-2027.js?v=20261230-nfm1"></script>
