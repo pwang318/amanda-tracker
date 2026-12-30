@@ -4868,7 +4868,7 @@ async function doSearchHistory(name,selected=false){
       }
       html+='<div style="background:#EEEBF8;border:0.5px solid #D9D3EE;border-radius:10px;padding:16px;margin-bottom:14px">'
         +'<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">'
-        +'<div><div style="font-size:16px;font-weight:500;color:#4E3D8A">'+properCase(p.agent_name)+'</div>'
+        +'<div><div style="font-size:16px;font-weight:500;color:#4E3D8A">'+escHtml(p.display_name&&!/^__/.test(p.display_name)?p.display_name:properCase(p.agent_name))+'</div>'
         +(function(){const o=getAgentOwnership(p.agent_name);return '<div style="font-size:11.5px;color:var(--text-3);margin-top:2px">RM: <strong>'+escHtml(o.rm||"Unassigned")+'</strong> · LP: <strong>'+escHtml((o.lp&&o.lp!=="Unassigned")?o.lp:"Unassigned")+'</strong></div>';})()+'</div>'
         +'<button onclick="openContactModal(\''+p.agent_name.replace(/'/g,"\\'")+'\''+')" style="padding:4px 12px;background:#fff;color:var(--brand-dark);border:1px solid var(--border);border-radius:6px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit">Contact / relationship</button>'
         +'</div>'
