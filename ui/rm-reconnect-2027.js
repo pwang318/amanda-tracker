@@ -97,6 +97,8 @@ async function saveLog(id,agentName,v,confirmFn){
   if(outcome==='Needs manager attention'&&words(notes)<G.MIN)throw new Error("Explain what's being escalated (min "+G.MIN+' words).');
   if(G.NOTES_REQUIRED_TYPES.indexOf(actType)>=0&&words(notes)<G.MIN)throw new Error(actType+' needs notes (min '+G.MIN+' words).');
   if(G.NOTES_MANDATORY_NO_MIN.indexOf(actType)>=0&&words(notes)<1)throw new Error(actType+' needs a note before saving.');
+  // Checked before anything is written, so a refused note never marks the agent contacted.
+  const thin=root.RM27Notes&&root.RM27Notes.check({act_type:actType,outcome,notes,follow_up_date:fu});if(thin)throw new Error(thin);
   try{const ex=await sb('amanda_activities?agent_name=ilike.'+encodeURIComponent(agentName)+'&act_type=eq.'+encodeURIComponent(actType)+'&act_date=eq.'+today()+'&limit=1');
     if(ex&&ex.length>0&&!confirmFn('⚠️ '+actType+' is already logged for '+agentName+' today.\n\nIf this was the SAME touch, cancel and edit the existing activity instead of creating a duplicate.\n\nLog another separate activity anyway?'))return false;}
   catch(e){console.warn('Reconnect duplicate check could not run:',e);}

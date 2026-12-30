@@ -4,14 +4,17 @@
 (function(root){
 'use strict';
 const FROM='2027-01-04';
-const EXEMPT=/snapshot|classification|override|cold call|^new contract$|^clear to close$|holiday|birthday|market update|buddy|new build client|missing contact|ownership|sync|power bi|appreciation/i;
+// Records the tracker writes itself, plus the one-tap buddy buttons.
+const EXEMPT=/snapshot|classification|override|^new contract$|^clear to close$|buddy|new build client|missing contact|ownership|sync|power bi/i;
+// A greeting that was only sent or left as a message needs no story. If the agent talked back, it is a conversation like any other.
+const GREETING=/holiday|birthday|market update|appreciation/i;
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date());
 // Her words only: tags, checklist data and the text the forms add around them are removed first.
 function words(notes){
   let s=String(notes||'').replace(/\u2063{3}[\s\S]*?\u2064{3}/g,' ').replace(/\[[A-Z0-9_]+(?::[^\]]*)?\]/g,' ').replace(/INTAKE PENDING\s*\{[^}]*\}/gi,' ').replace(/[\u200B-\u200F\u2060-\u206F\uFEFF]/g,'');
   const fb=/\|\s*Feedback:\s*([\s\S]*?)(?:\s*\|\s*File note:|$)/i.exec(s);
   if(fb)s=fb[1];else if(/^\s*(CTC|NEW CONTRACT) · /.test(s))s='';
-  return s.replace(/^\s*RM assignment:[^.|]*[.|]\s*/i,'').replace(/\s*\|\s*Assignment reason:[\s\S]*$/i,'').replace(/\s+/g,' ').trim();
+  return s.replace(/✅ New Realtor Meeting quick checklist complete:[^\n]*✓/g,' ').replace(/^\s*RM assignment:[^.|]*[.|]\s*/i,'').replace(/\s*\|\s*Assignment reason:[\s\S]*$/i,'').replace(/\s+/g,' ').trim();
 }
 const FILLER=/\b(tt|lm|vm|talked to (?:them|him|her)|left (?:a )?(?:message|voicemail|vm)|(?:sent|send|gave)(?: (?:an?|the|them|him|her))?(?: follow[- ]?up)? (?:update|text|email)|(?:and )?texted|touch(?:ed)?[- ]?base|check(?:ed|ing) in|follow(?:ed|ing)? up|reached out|all set|no updates?)\b/gi;
 const NEXT=/\b(next steps?|next[:,]|next (?:i|we|he|she|they|amanda|gavin|karen|osgood|said|isaak|nyny)\b|(?:i|we|he|she|they|it)(?:['’]ll| will)|will (?:call|text|email|send|follow|check|update|reach|meet|confirm|let|share|set|schedule|introduce|ask|try|get)|going to|plan(?:s|ning)? to|needs? to|waiting (?:on|for)|follow(?:ing)?[- ]?up (?:on|with|in|by|next|after|monday|tuesday|wednesday|thursday|friday)|call (?:him|her|them|back)|try (?:again|back)|nothing (?:else )?(?:is )?needed|no next step|scheduled (?:for|a))/i;
@@ -27,11 +30,13 @@ const ASK={story:a=>a?'say why you reached out and what you left them':'say what
 function message(p,attempt){const l=['story','next','when'].filter(k=>!p[k]).map(k=>ASK[k](attempt));return l.length?'This note needs a little more so anyone can pick it up. Please '+l.join('; ')+'.':'';}
 // null = fine (or not covered by the rule). Otherwise the sentence to show her.
 function check(r,day){
-  if((day||today())<FROM||!r)return null;
+  if(!r)return null;
+  // The day the contact happened decides, so fixing a typo in an older note is never blocked.
+  const now=day||today(),did=String(r.act_date||now).slice(0,10);if((did<now?did:now)<FROM)return null;
   const type=String(r.act_type||''),raw=String(r.notes||''),out=String(r.outcome||'');
   if(EXEMPT.test(type)||/\[TXN_TRIGGER\]|^\s*✉️ Year-end/.test(raw)||/non-call|^updated$|^pending$|cancel|no.?show/i.test(out)||/\[RM_OWNER:Nyny\]/.test(raw)&&!/\[RM_ATTENDEES:[^\]]*Amanda/.test(raw))return null;
-  const attempt=ATTEMPT.test(out);
-  return message(parts(raw,{attempt,follow:r.follow_up_date,hasNext:r.hasNext}),attempt)||null;
+  const attempt=ATTEMPT.test(out);if(GREETING.test(type)&&(attempt||/sent|deliver|complete/i.test(out)))return null;
+  return message(parts(raw,{attempt,follow:r.follow_up_date,hasNext:r.hasNext||/no further contact/i.test(out)}),attempt)||null;
 }
 // Her shorthand, written out wherever a note is shown.
 function plain(s){return String(s||'').replace(/(^|[\s.;,(])TT\b\s*[-–:]?\s*(\S+)?/g,(m,a,w)=>a+(!w?'Talked to them':/^(with|about|to|and)$/i.test(w)?'Talked '+w:'Talked to them: '+w)).replace(/(^|[\s.;,(])(?:LM|Lm)\b\s*[-–:]?\s*/g,'$1Left a message ').replace(/\s{2,}/g,' ').replace(/ ([.,;])/g,'$1').trim();}
@@ -39,13 +44,13 @@ const api={FROM,words,parts,check,plain,message};
 if(typeof module==='object'&&module.exports)module.exports=api;
 root.RM27Notes=api;
 if(!root.document)return;
-const doc=root.document,BOX='[data-qltext],[data-txf="feedback"],[data-tuef="notes"],[data-k="learned"],#activityNotes,#v175OutreachNotes';
+const doc=root.document,BOX='[data-qltext],[data-txf="feedback"],[data-tuef="notes"],[data-k="learned"],#activityNotes,#v175OutreachNotes,#editNotes,[data-rcf="notes"],.rx-card textarea[name="notes"]';
 const css='.nsBox{margin:6px 0 10px;padding:9px 11px;border-radius:10px;background:#f6f1ff;border:1px solid #ddd0f5;font-size:13px;line-height:1.5;color:#3b2b5c;text-align:left;font-weight:400;text-transform:none;letter-spacing:normal}.nsBox ul{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:3px 14px}.nsBox li{display:inline-flex;gap:5px}.nsBox li.ok{color:#25664f;font-weight:650}.nsBox details{margin-top:4px}.nsBox summary{cursor:pointer;font-weight:650;padding:4px 0}.nsBox p{margin:3px 0}';
 const EX={file:'“Talked to Don Grey on Theresa’s team. The appraisal came back at value and we’re still on track to close January 8. Next, I’ll send Don the clear to close as soon as underwriting signs off, likely Tuesday.”',rel:'“Talked to Zach. He has two buyers looking in Hilliard, and one needs a preapproval. He’s been slow since the holidays. Next, Osgood will call the buyer tomorrow and I’ll check in with Zach on Friday.”',miss:'“Left a message asking about his buyers for January and offered a business planning session. Next, I’ll try a text Thursday morning.”'};
 function context(t){
-  const box=t.closest('.qlSheet,.tue-form,.tx-side,[data-txcard],form,.pad,.modal,.v175-modal,#view-log')||t.parentElement.parentElement,d=[...box.querySelectorAll('input[type=date]')].filter(x=>!/act_?date|date$/i.test((x.id||'')+(x.dataset.k||'')+(x.name||''))||/follow/i.test((x.id||'')+(x.dataset.k||''))).some(x=>x.value);
-  let out='';const how=box.querySelector('[data-qls="how"][aria-pressed="true"]'),sel=box.querySelector('[data-tuef="outcome"],select[data-txf="outcome"],#activityOutcome,#v175OutreachOutcome'),group=box.querySelector('[data-g][aria-pressed="true"]');
-  if(how)out=/voicemail|text|none/.test(how.dataset.v)?'voicemail':'';else if(sel)out=sel.value;else if(group)out=group.dataset.g;
+  const box=t.closest('.qlSheet,.tue-form,.rc27-form,.tx-side,[data-txcard],form,.pad,.modal,.v175-modal,#view-log')||t.parentElement.parentElement,d=[...box.querySelectorAll('input[type=date]')].filter(x=>!/act_?date|date$/i.test((x.id||'')+(x.dataset.k||'')+(x.name||''))||/follow/i.test((x.id||'')+(x.dataset.k||''))).some(x=>x.value);
+  let out='';const how=box.querySelector('[data-qls="how"][aria-pressed="true"]'),sel=box.querySelector('[data-tuef="outcome"],select[data-txf="outcome"],#activityOutcome,#v175OutreachOutcome,#editOutcome,[data-rcf="outcome"],select[name="outcome"]'),group=box.querySelector('[data-g][aria-pressed="true"]');
+  if(how)out=/voicemail|text|none/.test(how.dataset.v)?'voicemail':'';else if(sel)out=sel.name==='outcome'&&sel.selectedOptions[0]?sel.selectedOptions[0].textContent:sel.value;else if(group)out=group.dataset.g;
   return {attempt:ATTEMPT.test(out),follow:d,hasNext:t.matches('[data-k="learned"]'),file:t.matches('[data-txf],[data-tuef]')||!!box.querySelector('[data-qls="file"][aria-pressed="true"]')};
 }
 function paint(t){

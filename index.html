@@ -4646,7 +4646,7 @@ function renderFeed(data){
       +'</div>';
   }).join("");
 }
-let editingActivityId=null,editingActivityType=null,editingActivityMeta=null;
+let editingActivityId=null,editingActivityType=null,editingActivityMeta=null,editingActivityDate=null;
 
 async function openEditModal(id){
   let a=(allFeedData||[]).find(x=>String(x.id)===String(id));
@@ -4659,7 +4659,7 @@ async function openEditModal(id){
   }
   if(!a){toast("Could not load that activity to edit. Refresh Agent History and try again.","error",4500);return;}
   editingActivityId=a.id!=null?a.id:id;
-  editingActivityType=a.act_type||a._type||"";
+  editingActivityType=a.act_type||a._type||"";editingActivityDate=a.act_date||a._date||"";
   const rawNotes=a.notes!=null?a.notes:(a._note||"");
   editingActivityMeta=extractRmMeta(rawNotes);
   document.getElementById("editModalAgent").textContent=(a.agent_name||a._agent||"")+" — "+editingActivityType;
@@ -4691,6 +4691,7 @@ async function saveEditModal(){
   }
   try{
     if(editingActivityMeta){const rms=[document.getElementById("editRmAmanda")?.checked?"Amanda":"",document.getElementById("editRmNyny")?.checked?"Nyny":""].filter(Boolean);if(!rms.length){toast("Select at least one RM involved.","error");return;}const lp=document.getElementById("editLpAttendee")?.value||"",next=document.getElementById("editNextStepOwner")?.value||"";notes=appendRmMeta(notes,rms[0],editingActivityMeta.focus,"",rms,lp?[lp]:[],next);}
+    const thin=window.RM27Notes&&window.RM27Notes.check({act_type:editingActivityType,act_date:editingActivityDate,outcome:document.getElementById("editOutcome").value,notes,follow_up_date:document.getElementById("editFollowupDate").value});if(thin){toast(thin,"error",7000);return;}
     await sbFetch("amanda_activities?id=eq."+editingActivityId,{method:"PATCH",prefer:"return=minimal",body:JSON.stringify({notes,outcome:document.getElementById("editOutcome").value||null,follow_up_date:document.getElementById("editFollowupDate").value||null,edited_at:new Date().toISOString()})});
     toast("Updated! 🌸","success");closeEditModal();loadFeed();loadFollowups();loadWeek();
   }catch(e){toast("Save failed: "+e.message,"error");}
@@ -6428,7 +6429,7 @@ async function v101SaveFaceTime(){
   }finally{window._v139FaceTimeBooking=false;}
 }
 async function v101CancelFaceTime(){var id=document.getElementById('v101FtId').value;if(!id)return;try{await sbFetch('face_time_events?id=eq.'+encodeURIComponent(id),{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({status:'cancelled',updated_at:new Date().toISOString()})});v101CloseFaceTimeModal();toast('Face Time booking cancelled.','success');}catch(e){toast('Could not cancel booking.','error');}}
-async function v101CompleteFaceTime(){if(window._v139FaceTimeSaving)return;var id=document.getElementById('v101FtId').value,name=document.getElementById('v101FtAgent').value,date=document.getElementById('v101FtDate').value||today(),lp=document.getElementById('v101FtLp').value||null,rm=document.getElementById('v101FtRm').value||'Amanda',notes=document.getElementById('v101FtNotes').value.trim()||'Face Time completed.';if(!name)return;window._v139FaceTimeSaving=true;try{var bb=await sbFetch('break_breads?agent_name=eq.'+encodeURIComponent(name)+'&date=eq.'+encodeURIComponent(date)+'&select=id,agent_name,date&limit=5').catch(()=>[]);if(!(bb||[]).length)await sbFetch('break_breads',{method:'POST',prefer:'return=minimal',body:JSON.stringify({agent_name:name,date:date,logged_by:rm+(lp?' + '+lp:''),notes:notes})});if(id)await sbFetch('face_time_events?id=eq.'+encodeURIComponent(id),{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({status:'completed',completed_by:rm+(lp?' + '+lp:''),notes:notes,updated_at:new Date().toISOString()})});if(/Amanda/i.test(rm)){var acts=await sbFetch('amanda_activities?agent_name=eq.'+encodeURIComponent(name)+'&act_type=eq.'+encodeURIComponent('Break Breads')+'&act_date=eq.'+encodeURIComponent(date)+'&select=id,notes&limit=10').catch(()=>[]);if(!(acts||[]).length)await sbFetch('amanda_activities',{method:'POST',prefer:'return=minimal',body:JSON.stringify({agent_name:name,act_type:'Break Breads',act_date:date,outcome:'Positive',notes:notes+' [RM_ATTENDEES:'+rm+']'+(lp?' [LP_ATTENDEE:'+lp+']':''),follow_up_date:null})});}v101CloseFaceTimeModal();toast('Face Time completed and shared ✓','success',3000);await rmRefreshAfterMutation('Face Time completed');}catch(e){console.error('Face Time save failed',e);toast('Could not fully save Face Time: '+(e.message||'Unknown error')+'. Nothing is being silently marked complete.','error',5200);}finally{window._v139FaceTimeSaving=false;}}
+async function v101CompleteFaceTime(){if(window._v139FaceTimeSaving)return;var id=document.getElementById('v101FtId').value,name=document.getElementById('v101FtAgent').value,date=document.getElementById('v101FtDate').value||today(),lp=document.getElementById('v101FtLp').value||null,rm=document.getElementById('v101FtRm').value||'Amanda',notes=document.getElementById('v101FtNotes').value.trim()||'Face Time completed.';if(!name)return;var thin=/Amanda/i.test(rm)&&window.RM27Notes&&window.RM27Notes.check({act_type:'Break Breads',act_date:date,outcome:'Positive',notes:notes});if(thin){toast(thin,'error',7000);return;}window._v139FaceTimeSaving=true;try{var bb=await sbFetch('break_breads?agent_name=eq.'+encodeURIComponent(name)+'&date=eq.'+encodeURIComponent(date)+'&select=id,agent_name,date&limit=5').catch(()=>[]);if(!(bb||[]).length)await sbFetch('break_breads',{method:'POST',prefer:'return=minimal',body:JSON.stringify({agent_name:name,date:date,logged_by:rm+(lp?' + '+lp:''),notes:notes})});if(id)await sbFetch('face_time_events?id=eq.'+encodeURIComponent(id),{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({status:'completed',completed_by:rm+(lp?' + '+lp:''),notes:notes,updated_at:new Date().toISOString()})});if(/Amanda/i.test(rm)){var acts=await sbFetch('amanda_activities?agent_name=eq.'+encodeURIComponent(name)+'&act_type=eq.'+encodeURIComponent('Break Breads')+'&act_date=eq.'+encodeURIComponent(date)+'&select=id,notes&limit=10').catch(()=>[]);if(!(acts||[]).length)await sbFetch('amanda_activities',{method:'POST',prefer:'return=minimal',body:JSON.stringify({agent_name:name,act_type:'Break Breads',act_date:date,outcome:'Positive',notes:notes+' [RM_ATTENDEES:'+rm+']'+(lp?' [LP_ATTENDEE:'+lp+']':''),follow_up_date:null})});}v101CloseFaceTimeModal();toast('Face Time completed and shared ✓','success',3000);await rmRefreshAfterMutation('Face Time completed');}catch(e){console.error('Face Time save failed',e);toast('Could not fully save Face Time: '+(e.message||'Unknown error')+'. Nothing is being silently marked complete.','error',5200);}finally{window._v139FaceTimeSaving=false;}}
 </script>
 <script>
 var V107_SHARED_FT_ROWS=[];
@@ -7991,7 +7992,7 @@ async function v124RefreshSharedData(){
     const textSent=!!document.getElementById('v238ProspectTextSent')?.checked;
     if(!name)return err('Agent name is required.');
     if(!outcome)return err('Choose what happened on the call.');
-    if(!notes)return err('Add a quick note — even “left VM + text” is enough.');
+    if(!notes)return err('Add a note: why you reached out and what happens next.');
     if((outcome==='Left voicemail'||outcome==='No answer')&&!textSent)return err('Send the follow-up text, then check the box before saving.');
     if(outcome==='Meeting Scheduled'&&!follow)return err('Add the scheduled meeting date.');
     if(!follow&&(outcome==='Left voicemail'||outcome==='No answer'||outcome==='Requires follow-up')){follow=(outcome==='Requires follow-up')?bizDate(3):(window.rmV450DefaultProspectFollowUp?window.rmV450DefaultProspectFollowUp(typeof today==='function'?today():new Date().toISOString().slice(0,10)):bizDate(4));if(fu)fu.value=follow;}
@@ -10553,11 +10554,11 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/operating-plan-2027.js?v=20261218a"></script>
 <script defer src="./ui/rm-tier-goals-2027.js?v=20261222-leads"></script>
 <script defer src="./ui/rm-b-path-2027.js?v=20261224-lanes"></script>
-<script defer src="./ui/rm-workspace-sections-2027.js?v=20261230-note1"></script>
+<script defer src="./ui/rm-workspace-sections-2027.js?v=20261230-note2"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261230-one1"></script>
-<script defer src="./ui/rm-log-service-2027.js?v=20261230-clean1"></script>
+<script defer src="./ui/rm-log-service-2027.js?v=20261230-note2"></script>
 <script defer src="./ui/rm-tuesday-2027.js?v=20261230-clean1"></script>
-<script defer src="./ui/rm-reconnect-2027.js?v=20261229-relsort"></script>
+<script defer src="./ui/rm-reconnect-2027.js?v=20261230-note2"></script>
 <script defer src="./ui/rm-contacts-2027.js?v=20261229-relsort"></script>
 <script defer src="./ui/rm-prospecting-2027.js?v=20261221-pp1"></script>
 <script defer src="./ui/rm-more-lists-2027.js?v=20261221-ml1"></script>
@@ -10566,11 +10567,11 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/rm-recap-2027.js?v=20261230-recap1"></script>
 <script defer src="./ui/rm-reasons-2027.js?v=20261224-reasons"></script>
 <script defer src="./ui/rm-assignments-2027.js?v=20261230-cover1"></script>
-<script defer src="./ui/rm-note-standard-2027.js?v=20261230-note1"></script>
+<script defer src="./ui/rm-note-standard-2027.js?v=20261230-note2"></script>
 <script defer src="./ui/rm-voice-parse-2027.js?v=20261230-joy1"></script>
 <script defer src="./ui/rm-joy-2027.js?v=20261230-clean1"></script>
 <script defer src="./ui/rm-quick-log-2027.js?v=20261230-joy1"></script>
-<script defer src="./ui/rm-2027-app.js?v=20261230-note1"></script>
+<script defer src="./ui/rm-2027-app.js?v=20261230-note2"></script>
 </body>
 
 <script id="rm-transaction-call-route">

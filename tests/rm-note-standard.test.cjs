@@ -15,8 +15,15 @@ assert.equal(N.check({act_type:'Agent Talk-to',outcome:'Relationship going well'
 // Transaction calls: only her feedback counts, not the file details around it.
 const tx=f=>N.check({act_type:'CTC Call',outcome:'Connected',notes:'[TXN_STATUS:COMPLETE] CTC · Listing agent | Client: Camara, Muhammed | Property: 2110 Dry Ridge Rd | Contact: Connected | Feedback: '+f+' | File note: Est close 2026-12-18'},D);
 assert.ok(tx('TT- all good'));assert.equal(tx('Told Dana the file is clear to close and she was happy with how smooth it went. Next, I will confirm the closing time with title tomorrow.'),null);
-// Not covered: before January 4, prospecting, imports, contact changes and Nyny’s own entries.
+// Every kind of agent contact is covered: cold calls, greetings that turned into a talk, lunches and notes edited later.
+const k=(act_type,outcome,notes,o={})=>N.check({act_type,outcome,notes,...o},D);
+assert.ok(k('Cold Calls','Left voicemail','☎️📱 LM and texted',{follow_up_date:'2027-01-08'}));assert.ok(k('Cold Calls','Positive','☎️ TT- she is open to meeting'));
+assert.equal(k('Cold Calls','Left voicemail','☎️📱 Left Sam a message about our January realtor class and texted my number. Next, I will call him.',{follow_up_date:'2027-01-08'}),null);
+assert.ok(k('Holiday Outreach','Positive','TT all good'));assert.equal(k('Holiday Outreach','Left voicemail','Happy New Year text'),null);assert.equal(k('Agent Appreciation','Completed','Sent cookies'),null);
+assert.ok(k('Break Breads','Positive','Face Time completed.'));assert.ok(k('New Realtor Meeting','Meeting Held','✅ New Realtor Meeting quick checklist complete: format ✓ · Top 3 ✓ · pain point ✓ · Standards of Service ✓ · contact info ✓ · opportunity ask ✓\n\ngood'));
+assert.equal(k('Follow-up','Talked','TT',{act_date:'2026-12-30'}),null);assert.ok(k('Follow-up','Talked','TT',{act_date:'2027-01-04'}));
+// Not covered: before January 4, imports, contact changes and Nyny’s own entries.
 assert.equal(N.check({act_type:'Listing Agent Update',outcome:'Reached / talked',notes:'TT'},'2027-01-03'),null);
-for(const r of [{act_type:'Cold Calls',outcome:'Left voicemail',notes:'LM'},{act_type:'Transaction Snapshot',notes:''},{act_type:'New Contract',outcome:'Pending',notes:'[TXN_TRIGGER]'},{act_type:'Transaction Contact Override',outcome:'Updated',notes:'x'},{act_type:'Agent Talk-to',outcome:'Talked',notes:'[RM_OWNER:Nyny] Spoke today'}])assert.equal(N.check(r,D),null);
+for(const r of [{act_type:'Transaction Snapshot',notes:''},{act_type:'New Contract',outcome:'Pending',notes:'[TXN_TRIGGER]'},{act_type:'Transaction Contact Override',outcome:'Updated',notes:'x'},{act_type:'Agent Talk-to',outcome:'Talked',notes:'[RM_OWNER:Nyny] Spoke today'}])assert.equal(N.check(r,D),null);
 assert.equal(N.plain('TT- sent update'),'Talked to them: sent update');assert.equal(N.plain('LM and texted'),'Left a message and texted');assert.equal(N.plain('TT with Dana'),'Talked with Dana');
 console.log('note standard ok');
