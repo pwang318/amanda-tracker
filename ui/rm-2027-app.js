@@ -1040,8 +1040,8 @@ function scopeLabel(){return S.goalScope==='team'?'CORE Team':S.goalScope+'’s 
 /* --- Today's Work --- */
 const AV=window.RM27Availability;
 function availabilityDates(){return AV.map(cfgVal('amanda_availability',{}),S.data.availability||[]);}
-// Prospecting is required every working day from Tuesday, January 5, 2027 (Director rule): both the calls and the minutes, scaled for partial days off.
-const PROSP_START='2027-01-05';
+// Prospecting is required every working day from December 30, 2026 (Director rule): both the calls and the minutes, scaled for partial days off.
+const PROSP_START='2026-12-30';
 function prospGoal(day){const a=day<PROSP_START?0:availability(day)||0;return {calls:Math.ceil(25*a),min:Math.round(60*a)};}
 function prospNeed(){
   if(S.scope==='team'||!S.data.coldToday||!S.data.prospecting)return null;

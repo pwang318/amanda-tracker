@@ -420,7 +420,7 @@ async function vActivity(){
   let goalCold=0,goalMin=0,goalsKnown=true;
   // Use the same approved availability and holiday calendar as Today, including partial days.
   if(window.RM2027&&window.RM2027.state&&!window.RM2027.state.loaded)await window.RM2027.load();
-  for(let d=A.from;d<=A.to;d=addDays(d,1)){const f=window.RM2027?.availability?.(d);if(f==null){goalsKnown=false;break;}if(d>='2027-01-05'){goalCold+=Math.ceil(25*f);goalMin+=Math.round(60*f);}}
+  for(let d=A.from;d<=A.to;d=addDays(d,1)){const f=window.RM2027?.availability?.(d);if(f==null){goalsKnown=false;break;}if(d>='2026-12-30'){goalCold+=Math.ceil(25*f);goalMin+=Math.round(60*f);}}
   const target=n=>goalsKnown&&n?' / '+n:'',goalSub=!goalsKnown?'Goal unavailable':goalCold?'Adjusted working-day goal':'No goal for these dates';
   return '<section class="hero slim"><div><h2>Activity History</h2><p class="sub">Recorded work for the selected dates.</p></div></section>'+
    '<div class="card"><div class="filters act-filters"><button class="btn ghost sm" data-actday="-1" aria-label="Previous day">‹</button><label>From <input type="date" data-actf="from" value="'+A.from+'" max="'+t+'"></label><label>To <input type="date" data-actf="to" value="'+A.to+'" max="'+t+'"></label><button class="btn ghost sm" data-actday="1" aria-label="Next day"'+(A.to>=t?' disabled':'')+'>›</button><button class="btn ghost sm" data-actday="0">Today</button></div></div>'+

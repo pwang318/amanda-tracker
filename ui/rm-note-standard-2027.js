@@ -1,9 +1,9 @@
-/* Notes that explain themselves (Nyny, Dec 30 2026). From January 4, 2027 a logged conversation or attempt has to say
+/* Notes that explain themselves (Nyny, Dec 30 2026). From the afternoon of December 30, 2026 a logged conversation or attempt has to say
  * what is going on, what happens next and when, so anyone can pick up the account without asking Amanda for an update.
  * check() is the one rule. Every save path calls it, and the checklist under each note box shows the same answer while she types. */
 (function(root){
 'use strict';
-const FROM='2027-01-04';
+const FROM='2026-12-30',SINCE='2026-12-30T18:50'; // UTC, the way the database saves it: anything logged before this is never sent back for a better note
 // Records the tracker writes itself, plus the one-tap buddy buttons.
 const EXEMPT=/snapshot|classification|override|^new contract$|^clear to close$|buddy|new build client|missing contact|ownership|sync|power bi/i;
 // A greeting that was only sent or left as a message needs no story. If the agent talked back, it is a conversation like any other.
@@ -33,8 +33,8 @@ function message(p,attempt){const l=['story','next','when'].filter(k=>!p[k]).map
 // null = fine (or not covered by the rule). Otherwise the sentence to show her.
 function check(r,day){
   if(!r)return null;
-  // The day the contact happened decides, so fixing a typo in an older note is never blocked.
-  const now=day||today(),did=String(r.act_date||now).slice(0,10);if((did<now?did:now)<FROM)return null;
+  // Everything newly logged is covered, whatever day it happened. Fixing a typo in an entry saved before the rule is never blocked.
+  if((day||today())<FROM||r.created_at&&String(r.created_at).replace(' ','T').slice(0,16)<SINCE)return null;
   const type=String(r.act_type||''),raw=String(r.notes||''),out=String(r.outcome||'');
   if(coldMiss(type,out))return null;
   if(/^no update needed$/i.test(out))return count(words(raw))+(words(raw)?1:0)>=2?null:'Say why no update is needed, like “already closed” or “Dave Summers file.”';
@@ -61,7 +61,7 @@ function paint(t){
   let b=t._ns;if(!b||!b.isConnected){b=doc.createElement('div');b.className='nsBox';b.setAttribute('aria-live','polite');const mic=t.nextElementSibling;(mic&&mic.matches('.qlMic')?mic:t.closest('.qlTalk')||t).insertAdjacentElement('afterend',b);t._ns=b;}
   const c=context(t);if(c.free){b.innerHTML='<b>No note needed for a voicemail or no answer. Just save. 💜</b>';return;}
   const p=parts(t.value,c),open=b.querySelector('details')?.open,item=(k,l)=>'<li class="'+(p[k]?'ok':'')+'"><span aria-hidden="true">'+(p[k]?'✓':'○')+'</span>'+l+'</li>';
-  b.innerHTML='<b>'+(p.story&&p.next&&p.when?'Great note. Anyone could pick this up. 💜':'Could someone else pick this up from here?')+'</b><ul>'+item('story',c.attempt?'Why you reached out':'What’s going on')+(c.hasNext?'':item('next','What happens next')+item('when','When'))+'</ul>'+(today()<FROM?'<p>Good practice now. Required starting January 4.</p>':'')+'<details'+(open?' open':'')+'><summary>See an example</summary><p>'+(c.attempt?EX.miss:c.file?EX.file:EX.rel)+'</p></details>';
+  b.innerHTML='<b>'+(p.story&&p.next&&p.when?'Great note. Anyone could pick this up. 💜':'Could someone else pick this up from here?')+'</b><ul>'+item('story',c.attempt?'Why you reached out':'What’s going on')+(c.hasNext?'':item('next','What happens next')+item('when','When'))+'</ul>'+'<details'+(open?' open':'')+'><summary>See an example</summary><p>'+(c.attempt?EX.miss:c.file?EX.file:EX.rel)+'</p></details>';
 }
 if(root.self===root.top){
   const st=doc.createElement('style');st.textContent=css;(doc.head||doc.documentElement).appendChild(st);

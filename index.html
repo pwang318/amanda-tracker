@@ -4647,7 +4647,7 @@ function renderFeed(data){
       +'</div>';
   }).join("");
 }
-let editingActivityId=null,editingActivityType=null,editingActivityMeta=null,editingActivityDate=null;
+let editingActivityId=null,editingActivityType=null,editingActivityMeta=null,editingActivityDate=null,editingActivityMade=null;
 
 async function openEditModal(id){
   let a=(allFeedData||[]).find(x=>String(x.id)===String(id));
@@ -4660,7 +4660,7 @@ async function openEditModal(id){
   }
   if(!a){toast("Could not load that activity to edit. Refresh Agent History and try again.","error",4500);return;}
   editingActivityId=a.id!=null?a.id:id;
-  editingActivityType=a.act_type||a._type||"";editingActivityDate=a.act_date||a._date||"";
+  editingActivityType=a.act_type||a._type||"";editingActivityDate=a.act_date||a._date||"";editingActivityMade=a.created_at||null;
   const rawNotes=a.notes!=null?a.notes:(a._note||"");
   editingActivityMeta=extractRmMeta(rawNotes);
   document.getElementById("editModalAgent").textContent=(a.agent_name||a._agent||"")+" — "+editingActivityType;
@@ -4692,7 +4692,7 @@ async function saveEditModal(){
   }
   try{
     if(editingActivityMeta){const rms=[document.getElementById("editRmAmanda")?.checked?"Amanda":"",document.getElementById("editRmNyny")?.checked?"Nyny":""].filter(Boolean);if(!rms.length){toast("Select at least one RM involved.","error");return;}const lp=document.getElementById("editLpAttendee")?.value||"",next=document.getElementById("editNextStepOwner")?.value||"";notes=appendRmMeta(notes,rms[0],editingActivityMeta.focus,"",rms,lp?[lp]:[],next);}
-    const thin=window.RM27Notes&&window.RM27Notes.check({act_type:editingActivityType,act_date:editingActivityDate,outcome:document.getElementById("editOutcome").value,notes,follow_up_date:document.getElementById("editFollowupDate").value});if(thin){toast(thin,"error",7000);return;}
+    const thin=window.RM27Notes&&window.RM27Notes.check({act_type:editingActivityType,act_date:editingActivityDate,created_at:editingActivityMade||'2026-01-01',outcome:document.getElementById("editOutcome").value,notes,follow_up_date:document.getElementById("editFollowupDate").value});if(thin){toast(thin,"error",7000);return;}
     await sbFetch("amanda_activities?id=eq."+editingActivityId,{method:"PATCH",prefer:"return=minimal",body:JSON.stringify({notes,outcome:document.getElementById("editOutcome").value||null,follow_up_date:document.getElementById("editFollowupDate").value||null,edited_at:new Date().toISOString()})});
     toast("Updated! 🌸","success");closeEditModal();loadFeed();loadFollowups();loadWeek();
   }catch(e){toast("Save failed: "+e.message,"error");}
@@ -10544,7 +10544,7 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/core-weekly-review.js?v=20261215-final"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.2/dist/umd/supabase.js"></script>
 <script defer src="./ui/shared-relationship-history.js?v=20261230-next1"></script>
-<script defer src="./ui/director-hub.js?v=20261230-jan5"></script>
+<script defer src="./ui/director-hub.js?v=20261230-now1"></script>
 <script defer src="./ui/director-session-2027.js?v=20261218a"></script>
 <script defer src="./ui/core-team-sync.js?v=20261207-performance-only"></script>
 
@@ -10555,7 +10555,7 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/operating-plan-2027.js?v=20261218a"></script>
 <script defer src="./ui/rm-tier-goals-2027.js?v=20261222-leads"></script>
 <script defer src="./ui/rm-b-path-2027.js?v=20261224-lanes"></script>
-<script defer src="./ui/rm-workspace-sections-2027.js?v=20261230-count1"></script>
+<script defer src="./ui/rm-workspace-sections-2027.js?v=20261230-now1"></script>
 <script defer src="./ui/rm-today-engine-2027.js?v=20261230-one1"></script>
 <script defer src="./ui/rm-log-service-2027.js?v=20261230-cold1"></script>
 <script defer src="./ui/rm-tuesday-2027.js?v=20261230-guard1"></script>
@@ -10568,11 +10568,11 @@ window.rm494CallBrief=function(r,kind){
 <script defer src="./ui/rm-recap-2027.js?v=20261230-prosp2"></script>
 <script defer src="./ui/rm-reasons-2027.js?v=20261230-else1"></script>
 <script defer src="./ui/rm-assignments-2027.js?v=20261230-event1"></script>
-<script defer src="./ui/rm-note-standard-2027.js?v=20261230-guard1"></script>
+<script defer src="./ui/rm-note-standard-2027.js?v=20261230-now1"></script>
 <script defer src="./ui/rm-voice-parse-2027.js?v=20261230-joy1"></script>
 <script defer src="./ui/rm-joy-2027.js?v=20261230-clean1"></script>
 <script defer src="./ui/rm-quick-log-2027.js?v=20261230-skip1"></script>
-<script defer src="./ui/rm-2027-app.js?v=20261230-week1"></script>
+<script defer src="./ui/rm-2027-app.js?v=20261230-now1"></script>
 </body>
 
 <script id="rm-transaction-call-route">
